@@ -409,9 +409,24 @@ static void rethook (lua_State *L, CallInfo *ci, int nres) {
 ** stack, below original 'func', so that 'luaD_precall' can call it. Raise
 ** an error if there is no '__call' metafield.
 */
-static StkId tryfuncTM (lua_State *L, StkId func) {
+/* SNES Duo: a self-referential '__call' (mt.__call = t) made precall loop here forever, shifting
+** the arguments on every hop (O(k^2)) with no hook: minutes on the emulation thread. Each hop is
+** now reported to the embedder (LUA_TMCALL_HOOK, charged to the script's budget) and a chain is
+** capped at SD_MAXCALLCHAIN hops. Both may raise here, before the stack is touched, where the
+** stock "attempt to call" error is raised too. */
+#define SD_MAXCALLCHAIN	2000
+#if defined(LUA_TMCALL_HOOK)
+void LUA_TMCALL_HOOK (lua_State *L);
+#endif
+
+static StkId tryfuncTM (lua_State *L, StkId func, int *hops) {
   const TValue *tm;
   StkId p;
+#if defined(LUA_TMCALL_HOOK)
+  LUA_TMCALL_HOOK(L);
+#endif
+  if (l_unlikely(++*hops > SD_MAXCALLCHAIN))
+    luaG_runerror(L, "'__call' chain too long; possible loop");
   checkstackGCp(L, 1, func);  /* space for metamethod */
   tm = luaT_gettmbyobj(L, s2v(func), TM_CALL);  /* (after previous GC) */
   if (l_unlikely(ttisnil(tm)))
@@ -542,6 +557,7 @@ l_sinline int precallC (lua_State *L, StkId func, int nresults,
 */
 int luaD_pretailcall (lua_State *L, CallInfo *ci, StkId func,
                                     int narg1, int delta) {
+  int hops = 0;  /* SNES Duo: '__call' chain length */
  retry:
   switch (ttypetag(s2v(func))) {
     case LUA_VCCL:  /* C closure */
@@ -568,7 +584,7 @@ int luaD_pretailcall (lua_State *L, CallInfo *ci, StkId func,
       return -1;
     }
     default: {  /* not a function */
-      func = tryfuncTM(L, func);  /* try to get '__call' metamethod */
+      func = tryfuncTM(L, func, &hops);  /* try to get '__call' metamethod */
       /* return luaD_pretailcall(L, ci, func, narg1 + 1, delta); */
       narg1++;
       goto retry;  /* try again */
@@ -586,6 +602,7 @@ int luaD_pretailcall (lua_State *L, CallInfo *ci, StkId func,
 ** original function position.
 */
 CallInfo *luaD_precall (lua_State *L, StkId func, int nresults) {
+  int hops = 0;  /* SNES Duo: '__call' chain length */
  retry:
   switch (ttypetag(s2v(func))) {
     case LUA_VCCL:  /* C closure */
@@ -609,7 +626,7 @@ CallInfo *luaD_precall (lua_State *L, StkId func, int nresults) {
       return ci;
     }
     default: {  /* not a function */
-      func = tryfuncTM(L, func);  /* try to get '__call' metamethod */
+      func = tryfuncTM(L, func, &hops);  /* try to get '__call' metamethod */
       /* return luaD_precall(L, func, nresults); */
       goto retry;  /* try again with metamethod */
     }

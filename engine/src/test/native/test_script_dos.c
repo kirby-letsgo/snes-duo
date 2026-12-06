@@ -218,6 +218,50 @@ static void sort_with_c_metamethods_is_charged(void) {
       "{\"r\":[\"1,2,3\"]}");
 }
 
+/* X1: a self-referential __call (mt.__call = t) made luaD_precall loop through tryfuncTM, shifting
+ * the arguments each hop (O(k^2)) with no hook: minutes before "stack overflow". Hops are now
+ * charged and capped at 2000. */
+static void call_chains_are_bounded(void) {
+  static const char loop[] = "local mt = {} local t = setmetatable({}, mt) mt.__call = t ";
+  char source[512];
+  snprintf(source, sizeof(source), "%s function update() t() return {} end", loop);
+  tick_case("__call loop in update", source, "'__call' chain too long", 100);
+  snprintf(source, sizeof(source), "%s function update() return (t(1, 2, 3)) end", loop);
+  tick_case("__call loop with arguments", source, "'__call' chain too long", 100);
+  snprintf(source, sizeof(source), "%s function update() local ok, e = pcall(t) error(e, 0) end",
+           loop);
+  tick_case("__call loop called from C", source, "'__call' chain too long", 100);
+  snprintf(source, sizeof(source),
+           "%s function update() local o = setmetatable({}, { __index = function() return t end }) "
+           "o.f() return {} end",
+           loop);
+  tick_case("__call loop through __index", source, "'__call' chain too long", 100);
+  snprintf(source, sizeof(source),
+           "%s function update() return { tostring(setmetatable({}, { __tostring = t })) } end",
+           loop);
+  tick_case("__call loop through __tostring", source, "'__call' chain too long", 100);
+  snprintf(source, sizeof(source),
+           "%s function update() return { (function() return t() end)() } end", loop);
+  tick_case("__call loop as a tail call", source, "'__call' chain too long", 100);
+
+  snprintf(source, sizeof(source),
+           "%s function update() return {} end actions = { a = function() t() end }", loop);
+  CHECK(fx_load(source, SD_CART_NONE, NULL));
+  double t0 = now_ms();
+  CHECK(fx_action("a", NULL) == NULL);
+  double took = now_ms() - t0;
+  printf("__call loop in an action: %.1f ms (%s)\n", took, sd_script_last_error());
+  CHECK(took < 100);
+  CHECK_ERROR_HAS("'__call' chain too long");
+
+  /* Ordinary callable tables still work, chained a few levels too. */
+  CHECK_JSON(fx_eval("setmetatable({}, { __call = function(self, x) return x * 2 end })(21), "
+                     "setmetatable({}, { __call = setmetatable({}, { __call = function(a, b, c) "
+                     "return c end }) })('z')",
+                     SD_CART_NONE),
+             "{\"r\":[42,\"z\"]}");
+}
+
 int main(void) {
   fx_reset(0, 0);
   pattern_steps_are_metered();
@@ -228,6 +272,7 @@ int main(void) {
   float_keys_do_not_collide();
   metatable_chains_are_charged();
   sort_with_c_metamethods_is_charged();
+  call_chains_are_bounded();
   sd_script_unload();
   TEST_EXIT("script_dos");
 }

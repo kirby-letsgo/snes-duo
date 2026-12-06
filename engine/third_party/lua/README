@@ -43,3 +43,10 @@ so these patches keep such work metered or linear:
    metamethod (__lt = rawequal, __index = getmetatable) called from a C loop (table.sort,
    table.unpack, ...) never executes a VM instruction, so the count hook never fires. (The
    embedder also pre-charges table.sort n*ceil(log2 n) when it has no Lua comparator.)
+
+7. ldo.c (tryfuncTM, luaD_precall, luaD_pretailcall): each '__call' hop calls
+   LUA_TMCALL_HOOK (charged to the budget) and a chain is capped at 2000 hops ("'__call'
+   chain too long"). A self-referential __call (mt.__call = t) otherwise looped in precall,
+   shifting the arguments every hop (O(k^2)) with no hook, for minutes before "stack
+   overflow". Both raise before the stack is modified, where stock Lua raises its own
+   "attempt to call" error.
