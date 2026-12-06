@@ -5,7 +5,8 @@ package com.kirbyletsgo.snesduo.engine
  * everything from the emulation thread, between frames (the game's memory is read directly).
  *
  * Pack Lua differs from stock Lua 5.4: no io/os/debug/package/coroutine/load*, `setmetatable` refuses `__gc`,
- * weak keys are ignored (`__mode = "k"` keeps keys strong; `"v"` works), and patterns are at most 4 KiB.
+ * weak keys are ignored (`__mode = "k"` keeps keys strong; `"v"` works), patterns are at most 4 KiB, objects
+ * print with a per-load id instead of an address (`%p` is refused), and `mem.write8/16` refuse out-of-range values.
  */
 object NativeScript {
     init {

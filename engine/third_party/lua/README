@@ -25,3 +25,7 @@ so these patches keep such work metered or linear:
    always strong). Ephemeron tables make the atomic GC phase quadratic
    (convergeephemerons), stalling the thread inside the collector (a 60k-entry chain:
    ~10 s). Weak values ('v') still work: their traversal is linear.
+
+4. lauxlib.c (luaL_tolstring): tables, functions and userdata print as "<type>: <name>",
+   where the embedder supplies the name (LUAL_OBJECT_NAME, a keyed hash in pack_script.c)
+   instead of "%p", so scripts can't read heap addresses through tostring or %s.

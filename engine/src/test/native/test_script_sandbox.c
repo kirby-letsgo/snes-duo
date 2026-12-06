@@ -196,6 +196,50 @@ static void budgets_cannot_be_dodged(void) {
   CHECK_ERROR_HAS("arguments");
 }
 
+/* Review follow-ups (M1, M2, M4, M6). */
+static void minor_hardening(void) {
+  /* M1: library work proportional to argument bytes is charged (bytes / 16): 64 calls over 64 KiB
+   * cost 64 * 4096 units on top of the loop itself. */
+  CHECK(fx_load("local s = string.rep('a', 65536) "
+                "function update() for i = 1, 64 do utf8.len(s) end "
+                "local n = 0 for i = 1, 400000 do n = n + 1 end return {} end",
+                SD_CART_NONE, NULL));
+  CHECK(fx_tick(0) == NULL);
+  CHECK_ERROR_HAS("instruction budget");
+
+  /* M2: the engine reads `actions` and writes `ui` raw, past _G/actions metamethods. */
+  CHECK(fx_load("actions = setmetatable({}, { __index = function() error('boom') end }) "
+                "function update(ui) return { p = rawget(_G, 'ui').page } end "
+                "setmetatable(_G, { __newindex = function() error('no globals') end, "
+                "  __index = function() error('undefined') end })",
+                SD_CART_NONE, NULL));
+  CHECK(fx_action("x", NULL) == NULL);
+  CHECK_ERROR_HAS("no actions.x");
+  CHECK(sd_script_set_ui(push_ui, NULL));
+  CHECK_JSON(fx_tick(0), "{\"p\":\"items\"}");
+
+  /* M4: a pack folder path that doesn't fit is refused, not truncated. */
+  char dir[1100];
+  memset(dir, 'd', sizeof(dir) - 1);
+  dir[sizeof(dir) - 1] = '\0';
+  CHECK(!sd_script_load("x = 1", dir));
+  CHECK_ERROR_HAS("too long");
+
+  /* M6: no heap addresses: tostring/%s show a per-state id, %p is refused, randomseed returns
+   * nothing. */
+  CHECK_JSON(fx_eval("tostring({}):find('0x') == nil, tostring(nil) == 'nil', "
+                     "(function() local t = {} return tostring(t) == tostring(t) end)(), "
+                     "tostring({}) ~= tostring({}), tostring({}):match('^table: %x+$') ~= nil, "
+                     "string.format('%s', math.floor):match('^function: ') ~= nil, "
+                     "select('#', math.randomseed()), select('#', math.randomseed(1, 2))",
+                     SD_CART_NONE),
+             "{\"r\":[true,true,true,true,true,true,0,0]}");
+  CHECK(fx_eval("string.format('%p', {})", SD_CART_NONE) == NULL);
+  CHECK_ERROR_HAS("%p");
+  CHECK(fx_eval("string.format('%-10p', {})", SD_CART_NONE) == NULL);
+  CHECK_JSON(fx_eval("string.format('%%p %d', 5)", SD_CART_NONE), "{\"r\":[\"%p 5\"]}");
+}
+
 static void pack_require_loads_pack_modules(void) {
   const char *dir = "script_pack_tmp";
   mkdir(dir, 0755); /* may already exist */
@@ -228,6 +272,7 @@ int main(void) {
   update_results_become_json();
   ui_frame_and_actions();
   budgets_cannot_be_dodged();
+  minor_hardening();
   pack_require_loads_pack_modules();
   sd_script_unload();
   CHECK(!sd_script_loaded());

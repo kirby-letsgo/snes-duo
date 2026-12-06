@@ -895,6 +895,12 @@ LUALIB_API lua_Integer luaL_len (lua_State *L, int idx) {
 }
 
 
+/* SNES Duo: objects print as "<type>: <name>" where the embedder names them
+** (pack_script.c: a keyed hash, not the heap address). */
+#if defined(LUAL_OBJECT_NAME)
+void LUAL_OBJECT_NAME (lua_State *L, const void *p, char *out, size_t size);
+#endif
+
 LUALIB_API const char *luaL_tolstring (lua_State *L, int idx, size_t *len) {
   idx = lua_absindex(L,idx);
   if (luaL_callmeta(L, idx, "__tostring")) {  /* metafield? */
@@ -923,7 +929,15 @@ LUALIB_API const char *luaL_tolstring (lua_State *L, int idx, size_t *len) {
         int tt = luaL_getmetafield(L, idx, "__name");  /* try name */
         const char *kind = (tt == LUA_TSTRING) ? lua_tostring(L, -1) :
                                                  luaL_typename(L, idx);
+#if defined(LUAL_OBJECT_NAME)
+        {
+          char name[32];
+          LUAL_OBJECT_NAME(L, lua_topointer(L, idx), name, sizeof(name));
+          lua_pushfstring(L, "%s: %s", kind, name);
+        }
+#else
         lua_pushfstring(L, "%s: %p", kind, lua_topointer(L, idx));
+#endif
         if (tt != LUA_TNIL)
           lua_remove(L, -2);  /* remove '__name' */
         break;

@@ -17,7 +17,8 @@ struct lua_State;
  *
  * Differences from stock Lua 5.4 that pack authors see: no io/os/debug/package/coroutine/load*;
  * setmetatable refuses __gc; weak keys are ignored (__mode = "k" keeps keys strong; "v" works);
- * find/match/gmatch/gsub patterns are at most 4 KiB. */
+ * find/match/gmatch/gsub patterns are at most 4 KiB; tostring of a table/function shows a per-load
+ * id, not an address, and string.format refuses %p; math.randomseed returns nothing. */
 
 #define SD_SCRIPT_WRITE_MAX_PER_CALL 64u
 #define SD_SCRIPT_WRITE_MAX_PER_ACTION 256u

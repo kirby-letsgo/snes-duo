@@ -19,6 +19,8 @@ static const char *ACTIONS =
     "function actions.huge() return { r = { mem.write8(math.maxinteger, 1), mem.write8(-1, 1) } } "
     "end "
     "function actions.io() return { r = { mem.write8(0x002100, 1) } } end "
+    "function actions.range() return { mem.write8(0x7E0030, 256), mem.write16(0x7E0030, 65536), "
+    "  mem.write8(0x7E0030, -129), mem.write8(0x7E0031, -1), mem.write16(0x7E0032, -2) } end "
     "function actions.keep() saved = function() return mem.write8(0x7E0000, 7) end end "
     "function actions.later() return { r = { saved() } } end ";
 
@@ -51,6 +53,10 @@ int main(void) {
   CHECK(fx_wram[0x1FFF] == 0);
   CHECK_JSON(fx_action("huge", NULL),
              "{\"r\":[false,false,\"only work RAM (WRAM) can be written\"]}");
+  /* M8: values out of range are refused, not truncated; signed values are accepted. */
+  CHECK_JSON(fx_action("range", NULL), "[false,false,false,true,true]");
+  CHECK(fx_wram[0x30] == 0 && fx_wram[0x31] == 0xFF && fx_wram[0x32] == 0xFE &&
+        fx_wram[0x33] == 0xFF);
   CHECK_JSON(fx_action("io", NULL), "{\"r\":[false,\"only work RAM (WRAM) can be written\"]}");
   CHECK_JSON(fx_action("many", NULL),
              "{\"r\":[true,true,true,true,\"at most 256 bytes per action\"]}");

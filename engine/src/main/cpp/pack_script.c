@@ -39,6 +39,7 @@
 #define MODULE_MAX_BYTES ((size_t)1 << 20)
 #define MODULE_MAX_NAME 64u
 #define LOG_MAX_CHARS 1024
+#define LOG_MAX_PER_SECOND 50u
 /* Library results are charged one instruction per this many bytes (copying is cheaper than a VM
  * instruction). */
 #define RESULT_BYTES_PER_UNIT 16u
@@ -69,6 +70,35 @@ struct script {
 };
 
 static struct script S;
+
+/* ---- object names ------------------------------------------------------------------------------
+ */
+
+/* tostring/%s of a table, function or userdata shows "table: 1a2b3c4d": a keyed hash of its
+ * address (lauxlib.c patch, LUAL_OBJECT_NAME), stable within a load, without leaking the heap
+ * layout. The key is re-drawn on every load. */
+static uint64_t object_secret;
+
+static uint64_t mix64(uint64_t x) {
+  x ^= x >> 30;
+  x *= 0xBF58476D1CE4E5B9u;
+  x ^= x >> 27;
+  x *= 0x94D049BB133111EBu;
+  x ^= x >> 31;
+  return x;
+}
+
+static void object_secret_init(void) {
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  object_secret = mix64((uint64_t)now.tv_nsec ^ ((uint64_t)now.tv_sec << 32) ^
+                        (uint64_t)(uintptr_t)&now ^ object_secret);
+}
+
+void sd_lua_object_name(lua_State *L, const void *p, char *out, size_t size) {
+  (void)L;
+  snprintf(out, size, "%08x", (unsigned)(mix64((uint64_t)(uintptr_t)p ^ object_secret) >> 32));
+}
 
 /* ---- allocator and budget -------------------------------------------------------------------- */
 
@@ -282,14 +312,16 @@ static int write_checked(lua_State *L, lua_Integer address, const uint8_t *bytes
 static int l_mem_write8(lua_State *L) {
   lua_Integer address = luaL_checkinteger(L, 1);
   lua_Integer value = luaL_checkinteger(L, 2);
-  uint8_t b[1] = {(uint8_t)value};
+  if (value < -128 || value > 255) return refused(L, "write8 values are -128 to 255");
+  uint8_t b[1] = {(uint8_t)(value & 0xFF)};
   return write_checked(L, address, b, sizeof(b));
 }
 
 static int l_mem_write16(lua_State *L) {
   lua_Integer address = luaL_checkinteger(L, 1);
   lua_Integer value = luaL_checkinteger(L, 2);
-  uint8_t b[2] = {(uint8_t)value, (uint8_t)(value >> 8)};
+  if (value < -32768 || value > 65535) return refused(L, "write16 values are -32768 to 65535");
+  uint8_t b[2] = {(uint8_t)(value & 0xFF), (uint8_t)((value >> 8) & 0xFF)};
   return write_checked(L, address, b, sizeof(b));
 }
 
@@ -307,11 +339,26 @@ static int l_emu_frame(lua_State *L) {
   return 1;
 }
 
+/* log() writes at most LOG_MAX_PER_SECOND lines a second, then one note until the next second. */
+static bool log_allowed(void) {
+  static struct timespec window;
+  static unsigned lines;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  if (now.tv_sec != window.tv_sec) {
+    window = now;
+    lines = 0;
+  }
+  if (++lines <= LOG_MAX_PER_SECOND) return true;
+  if (lines == LOG_MAX_PER_SECOND + 1) LOGI("(pack log suppressed for the rest of this second)");
+  return false;
+}
+
 static int l_log(lua_State *L) {
   size_t len = 0;
   const char *text = luaL_tolstring(L, 1, &len);
   sd_pack_charge(L, 100 + len / RESULT_BYTES_PER_UNIT);
-  LOGI("%.*s", LOG_MAX_CHARS, text);
+  if (log_allowed()) LOGI("%.*s", LOG_MAX_CHARS, text);
   lua_pop(L, 1);
   return 0;
 }
@@ -724,7 +771,10 @@ enum guard_kind {
   GUARD_INSERT,
   GUARD_REMOVE,
   GUARD_FIND,
-  GUARD_PATTERN
+  GUARD_PATTERN,
+  GUARD_ARGBYTES,  /* work proportional to the string arguments (pack, utf8.len, ...) */
+  GUARD_FORMAT,    /* string.format: argument bytes, and no %p (heap addresses) */
+  GUARD_RANDOMSEED /* math.randomseed: returns nothing (its seeds can include an address) */
 };
 
 static void raise_abort(lua_State *L) {
@@ -764,8 +814,37 @@ static void check_pattern(lua_State *L) {
     luaL_error(L, "pattern too long (at most %d bytes)", (int)PATTERN_MAX_BYTES);
 }
 
+/* Charges the string arguments' bytes, RESULT_BYTES_PER_UNIT per instruction. */
+static void charge_string_args(lua_State *L) {
+  size_t bytes = 0;
+  for (int i = 1; i <= lua_gettop(L); i++) {
+    if (lua_type(L, i) == LUA_TSTRING) bytes += lua_rawlen(L, i);
+  }
+  sd_pack_charge(L, bytes / RESULT_BYTES_PER_UNIT);
+}
+
+/* string.format's %p prints a heap address (an ASLR leak): refused. */
+static void check_format(lua_State *L) {
+  size_t len = 0;
+  const char *f = lua_type(L, 1) == LUA_TSTRING ? lua_tolstring(L, 1, &len) : NULL;
+  for (size_t i = 0; f && i < len; i++) {
+    if (f[i] != '%') continue;
+    i++;
+    if (i < len && f[i] == '%') continue;
+    while (i < len && strchr("-+ #0123456789.", f[i]) && f[i] != '\0') i++;
+    if (i < len && f[i] == 'p') luaL_error(L, "string.format: %%p is not available in packs");
+  }
+}
+
 static void pre_charge(lua_State *L, int kind) {
   switch (kind) {
+  case GUARD_ARGBYTES:
+    charge_string_args(L);
+    break;
+  case GUARD_FORMAT:
+    check_format(L);
+    charge_string_args(L);
+    break;
   case GUARD_PATTERN:
     check_pattern(L);
     break;
@@ -918,6 +997,10 @@ static int l_guarded(lua_State *L) {
       return lua_error(L);
     }
     nres = lua_gettop(L);
+    if (kind == GUARD_RANDOMSEED) {
+      lua_settop(L, 0);
+      nres = 0;
+    }
   } else {
     base = lua_gettop(L) - nres;
   }
@@ -971,9 +1054,30 @@ static void guard_globals(lua_State *L) {
     lua_pushcclosure(L, l_guarded, 3);
     lua_setfield(L, g, base[i]);
   }
-  static const struct guard_override string_kinds[] = {
-      {"rep", GUARD_REP},        {"find", GUARD_FIND},    {"match", GUARD_PATTERN},
-      {"gmatch", GUARD_PATTERN}, {"gsub", GUARD_PATTERN}, {NULL, 0}};
+  lua_getfield(L, g, "math");
+  lua_getfield(L, -1, "randomseed");
+  lua_pushliteral(L, "math.randomseed");
+  lua_pushinteger(L, GUARD_RANDOMSEED);
+  lua_pushcclosure(L, l_guarded, 3);
+  lua_setfield(L, -2, "randomseed");
+  lua_pop(L, 1);
+  static const struct guard_override string_kinds[] = {{"rep", GUARD_REP},
+                                                       {"find", GUARD_FIND},
+                                                       {"match", GUARD_PATTERN},
+                                                       {"gmatch", GUARD_PATTERN},
+                                                       {"gsub", GUARD_PATTERN},
+                                                       {"format", GUARD_FORMAT},
+                                                       {"pack", GUARD_ARGBYTES},
+                                                       {"packsize", GUARD_ARGBYTES},
+                                                       {"unpack", GUARD_ARGBYTES},
+                                                       {"upper", GUARD_ARGBYTES},
+                                                       {"lower", GUARD_ARGBYTES},
+                                                       {"reverse", GUARD_ARGBYTES},
+                                                       {NULL, 0}};
+  static const struct guard_override utf8_kinds[] = {{"len", GUARD_ARGBYTES},
+                                                     {"offset", GUARD_ARGBYTES},
+                                                     {"codepoint", GUARD_ARGBYTES},
+                                                     {NULL, 0}};
   static const struct guard_override table_kinds[] = {{"move", GUARD_MOVE},
                                                       {"sort", GUARD_SORT},
                                                       {"insert", GUARD_INSERT},
@@ -982,7 +1086,7 @@ static void guard_globals(lua_State *L) {
   static const char *const libs[] = {"string", "table", "utf8"};
   for (size_t i = 0; i < sizeof(libs) / sizeof(libs[0]); i++) {
     lua_getfield(L, g, libs[i]);
-    guard_table(L, libs[i], i == 0 ? string_kinds : i == 1 ? table_kinds : NULL);
+    guard_table(L, libs[i], i == 0 ? string_kinds : i == 1 ? table_kinds : utf8_kinds);
     lua_pop(L, 1);
   }
   lua_pop(L, 1);
@@ -1110,7 +1214,13 @@ bool sd_script_load_buffer(const char *source, size_t size, const char *pack_dir
   sd_script_unload();
   S.last_error[0] = '\0';
   S.frame = 0;
-  snprintf(S.pack_dir, sizeof(S.pack_dir), "%s", pack_dir ? pack_dir : ".");
+  if (!pack_dir) pack_dir = ".";
+  if (strlen(pack_dir) >= sizeof(S.pack_dir)) {
+    set_error("the pack folder path is too long");
+    return false;
+  }
+  snprintf(S.pack_dir, sizeof(S.pack_dir), "%s", pack_dir);
+  object_secret_init();
   lua_State *L = lua_newstate(script_alloc, &S);
   if (!L) {
     set_error("could not create the Lua state (out of memory)");
@@ -1165,9 +1275,10 @@ struct action_call {
 static int action_body(lua_State *L) {
   struct action_call *c = lua_touserdata(L, 1);
   lua_settop(L, 0);
-  if (lua_getglobal(L, "actions") != LUA_TTABLE)
+  if (raw_global(L, "actions") != LUA_TTABLE)
     return luaL_error(L, "pack has no 'actions' table (for '%s')", c->name);
-  if (lua_getfield(L, 1, c->name) != LUA_TFUNCTION)
+  lua_pushstring(L, c->name);
+  if (lua_rawget(L, 1) != LUA_TFUNCTION)
     return luaL_error(L, "pack has no actions.%s() function", c->name);
   lua_remove(L, 1);
   luaL_checkstack(L, c->nargs, "too many action arguments");
@@ -1223,7 +1334,10 @@ static int ui_body(lua_State *L) {
   lua_settop(L, 0);
   c->push(L, c->userdata);
   if (!lua_istable(L, 1)) return luaL_error(L, "ui must be a table");
-  lua_setglobal(L, "ui");
+  lua_pushglobaltable(L);
+  lua_pushliteral(L, "ui");
+  lua_pushvalue(L, 1);
+  lua_rawset(L, -3); /* raw: past a strict-mode _G's __newindex */
   return 0;
 }
 
