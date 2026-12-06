@@ -17,6 +17,10 @@ static char save_dir[1024];
 static char srm_path[1100];
 static char pal_rom_path[1024];
 static char pal_save_dir[1024];
+static char sa1_rom_path[1024];
+static char sa1_srm_path[1100];
+static char gsu_rom_path[1024];
+static char gsu_srm_path[1100];
 
 static void test_missing_rom_fails(void) {
   CHECK(!sd_core_load("/nonexistent/game.sfc", save_dir));
@@ -47,6 +51,12 @@ static void test_sram_and_wram_bridge(void) {
   CHECK(sram != NULL);
   CHECK(sram_size == 2048);
   CHECK(sram != NULL && sram[0] == 0x42);
+  size_t mem_size = 0;
+  CHECK(sd_mem(SD_MEM_CART_RAM, &mem_size) == sram);
+  CHECK(mem_size == 2048);
+  mem_size = 1;
+  CHECK(sd_mem(SD_MEM_SA1_IRAM, &mem_size) == NULL); /* not an SA-1 cartridge */
+  CHECK(mem_size == 0);
 
   size_t wram_size = 0;
   uint8_t *wram = sd_wram(&wram_size);
@@ -174,6 +184,84 @@ static void test_output_rate_survives_reload(void) {
   sd_core_set_output_rate(48000.0);
 }
 
+static void run_frames(int n) {
+  for (int i = 0; i < n; i++) sd_core_run_frame(0);
+}
+
+static int first_byte(const char *path) {
+  FILE *f = fopen(path, "rb");
+  if (!f) return -1;
+  int c = fgetc(f);
+  fclose(f);
+  return c;
+}
+
+/* SA-1 keeps the cartridge's battery RAM (BW-RAM) and I-RAM inside the coprocessor, not in
+ * bsnes's cartridge.ram. */
+static void test_sa1_cart_ram_and_iram(void) {
+  CHECK(sd_core_load(sa1_rom_path, save_dir));
+  run_frames(5);
+
+  size_t size = 0;
+  uint8_t *bwram = sd_mem(SD_MEM_CART_RAM, &size);
+  CHECK(bwram != NULL);
+  CHECK(size == SD_TEST_SA1_BWRAM_SIZE);
+  CHECK(bwram != NULL && bwram[0] == 0xA5); /* S-CPU $00:6000 window */
+  CHECK(bwram != NULL && bwram[1] == 0xC3); /* S-CPU $40:0001 */
+  size_t sram_size = 0;
+  CHECK(sd_sram(&sram_size) == bwram);
+  CHECK(sram_size == SD_TEST_SA1_BWRAM_SIZE);
+
+  uint8_t *iram = sd_mem(SD_MEM_SA1_IRAM, &size);
+  CHECK(iram != NULL);
+  CHECK(size == 2048);
+  CHECK(iram != NULL && iram[0] == 0x5A); /* S-CPU $00:3000 */
+
+  size_t wram_size = 0;
+  uint8_t *wram = sd_wram(&wram_size);
+  uint8_t before = wram[0x10];
+  run_frames(1);
+  CHECK(wram[0x10] != before); /* the S-CPU is still running its loop */
+
+  sd_core_unload();
+  CHECK(first_byte(sa1_srm_path) == 0xA5); /* bsnes saves BW-RAM as the battery save */
+}
+
+static void test_superfx_cart_ram(void) {
+  CHECK(sd_core_load(gsu_rom_path, save_dir));
+  run_frames(5);
+
+  size_t size = 0;
+  uint8_t *ram = sd_mem(SD_MEM_CART_RAM, &size);
+  CHECK(ram != NULL);
+  CHECK(size == SD_TEST_SUPERFX_RAM_SIZE);
+  CHECK(ram != NULL && ram[0] == 0x33); /* S-CPU $70:0000 */
+  CHECK(ram != NULL && ram[1] == 0xCC); /* S-CPU $00:6001 window */
+  CHECK(ram != NULL && ram[2] == 0x99); /* S-CPU $71:0002, mirrored */
+  size_t sram_size = 0;
+  CHECK(sd_sram(&sram_size) == ram);
+  CHECK(sram_size == SD_TEST_SUPERFX_RAM_SIZE);
+
+  size = 1;
+  CHECK(sd_mem(SD_MEM_SA1_IRAM, &size) == NULL);
+  CHECK(size == 0);
+
+  sd_core_unload();
+  CHECK(first_byte(gsu_srm_path) == 0x33);
+}
+
+/* Chip detection follows the loaded cartridge, not the previous one. */
+static void test_plain_cart_after_sa1(void) {
+  CHECK(sd_core_load(sa1_rom_path, save_dir));
+  CHECK(sd_core_load(rom_path, save_dir));
+  size_t size = 1;
+  CHECK(sd_mem(SD_MEM_SA1_IRAM, &size) == NULL);
+  CHECK(size == 0);
+  CHECK(sd_mem(SD_MEM_CART_RAM, &size) != NULL);
+  CHECK(size == 2048);
+  sd_core_unload();
+}
+
 static void test_save_dir_too_long_is_rejected(void) {
   char long_dir[2048];
   memset(long_dir, 'a', sizeof long_dir - 1);
@@ -194,13 +282,20 @@ int main(int argc, char **argv) {
   snprintf(srm_path, sizeof srm_path, "%s/game.srm", save_dir);
   snprintf(pal_rom_path, sizeof pal_rom_path, "%s/pal.sfc", argv[1]);
   snprintf(pal_save_dir, sizeof pal_save_dir, "%s/saves-pal", argv[1]);
+  snprintf(sa1_rom_path, sizeof sa1_rom_path, "%s/sa1.sfc", argv[1]);
+  snprintf(sa1_srm_path, sizeof sa1_srm_path, "%s/sa1.srm", save_dir);
+  snprintf(gsu_rom_path, sizeof gsu_rom_path, "%s/gsu.sfc", argv[1]);
+  snprintf(gsu_srm_path, sizeof gsu_srm_path, "%s/gsu.srm", save_dir);
   mkdir(save_dir, 0755);
   remove(srm_path);
+  remove(sa1_srm_path);
+  remove(gsu_srm_path);
   char pal_srm[1100];
   snprintf(pal_srm, sizeof pal_srm, "%s/pal.srm", pal_save_dir);
   remove(pal_srm);
   rmdir(pal_save_dir);
-  if (!sd_build_test_rom(rom_path, false) || !sd_build_test_rom(pal_rom_path, true)) {
+  if (!sd_build_test_rom(rom_path, false) || !sd_build_test_rom(pal_rom_path, true) ||
+      !sd_build_test_sa1_rom(sa1_rom_path) || !sd_build_test_superfx_rom(gsu_rom_path)) {
     fprintf(stderr, "could not write test ROMs in %s\n", argv[1]);
     return 1;
   }
@@ -215,5 +310,8 @@ int main(int argc, char **argv) {
   test_save_dir_too_long_is_rejected();
   test_pal_then_ntsc();
   test_output_rate_survives_reload();
+  test_sa1_cart_ram_and_iram();
+  test_superfx_cart_ram();
+  test_plain_cart_after_sa1();
   TEST_EXIT("host");
 }

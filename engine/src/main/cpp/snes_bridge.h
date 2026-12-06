@@ -10,10 +10,39 @@ extern "C" {
  * emulation thread between frames. bsnes's own retro_get_memory_data returns NULL, so these
  * replace it. */
 
-/* Work RAM, 128 KiB: SNES bus $7E0000-$7FFFFF maps to offsets 0x00000-0x1FFFF. */
+/* Memory regions for sd_mem(). Offsets are into each region's own buffer; mapping SNES bus
+ * addresses onto them is the caller's job (documented per region; no translation here). */
+enum sd_mem_region {
+  /* Work RAM, 128 KiB. Bus $7E:0000-$7F:FFFF -> offsets 0x00000-0x1FFFF; $0000-$1FFF of
+   * banks $00-$3F/$80-$BF mirror offsets 0x0000-0x1FFF. */
+  SD_MEM_WRAM = 0,
+
+  /* The cartridge's battery-backed / work RAM (what bsnes saves as the .srm), whichever chip
+   * owns it; NULL with size 0 when the cartridge has none.
+   *  - Standard carts (bsnes cartridge.ram): LoROM $70-$7D(,$F0-$FF):0000-7FFF, HiROM
+   *    $20-$3F(,$A0-$BF):6000-7FFF, each mirrored to fill the window.
+   *  - SA-1 carts (BW-RAM, sa1.bwram): $40-$4F:0000-FFFF linear (offset = (bank-$40)*$10000 +
+   *    addr, mirrored to the size); the S-CPU also sees an 8 KiB window at
+   *    $00-$3F/$80-$BF:6000-7FFF selecting block BMAPS ($2224) * $2000.
+   *  - Super FX carts (GSU RAM, superfx.ram): $70-$71(,$F0-$F1):0000-FFFF linear (offset =
+   *    (bank&1)*$10000 + addr, mirrored to the size); the first 8 KiB also appear at
+   *    $00-$3F/$80-$BF:6000-7FFF. */
+  SD_MEM_CART_RAM = 1,
+
+  /* SA-1 internal I-RAM, 2 KiB; NULL with size 0 unless the cartridge has an SA-1.
+   * Bus $00-$3F/$80-$BF:3000-37FF -> offsets 0x000-0x7FF (the SA-1 CPU also sees it at
+   * $0000-$07FF). */
+  SD_MEM_SA1_IRAM = 2,
+};
+
+/* Returns the buffer for `region` (an sd_mem_region) and stores its size in *size, or NULL
+ * with *size == 0 when the loaded cartridge lacks it or `region` is unknown. */
+uint8_t *sd_mem(int region, size_t *size);
+
+/* Same as sd_mem(SD_MEM_WRAM, size). */
 uint8_t *sd_wram(size_t *size);
 
-/* Cartridge save RAM; NULL with *size == 0 when the cartridge has none. */
+/* Same as sd_mem(SD_MEM_CART_RAM, size). */
 uint8_t *sd_sram(size_t *size);
 
 #ifdef __cplusplus
