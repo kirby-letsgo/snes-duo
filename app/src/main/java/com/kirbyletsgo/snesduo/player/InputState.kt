@@ -40,7 +40,7 @@ class InputState {
             KeyEvent.KEYCODE_DPAD_UP to SnesButtons.UP,
             KeyEvent.KEYCODE_DPAD_DOWN to SnesButtons.DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT to SnesButtons.LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT to SnesButtons.RIGHT,
+            KeyEvent.KEYCODE_DPAD_RIGHT to SnesButtons.RIGHT
         )
     }
 }

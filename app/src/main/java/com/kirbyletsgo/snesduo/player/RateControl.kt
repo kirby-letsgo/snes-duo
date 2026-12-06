@@ -6,11 +6,7 @@ package com.kirbyletsgo.snesduo.player
  * Returns the rate to resample to: more output frames when the queue is short, fewer when long,
  * never more than [maxDrift] (0.5%, inaudible) from [nominal].
  */
-class RateControl(
-    private val nominal: Double,
-    private val targetFrames: Int,
-    private val maxDrift: Double = 0.005,
-) {
+class RateControl(private val nominal: Double, private val targetFrames: Int, private val maxDrift: Double = 0.005) {
     fun next(queuedFrames: Long): Double {
         val error = (targetFrames - queuedFrames).toDouble() / targetFrames
         val adjust = (error * maxDrift).coerceIn(-maxDrift, maxDrift)

@@ -7,5 +7,5 @@ package com.kirbyletsgo.snesduo.player
 enum class AspectMode(val ratio: Float?) {
     FOUR_THREE(4f / 3f),
     PIXEL_PERFECT(null),
-    STRETCH(null),
+    STRETCH(null)
 }

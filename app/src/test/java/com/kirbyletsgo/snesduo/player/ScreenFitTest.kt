@@ -17,7 +17,7 @@ class ScreenFitTest {
     @Test fun `hi-res frames fit like their base resolution`() {
         assertEquals(
             ScreenFit.viewport(1920, 1080, 256, 224, AspectMode.PIXEL_PERFECT, true),
-            ScreenFit.viewport(1920, 1080, 512, 448, AspectMode.PIXEL_PERFECT, true),
+            ScreenFit.viewport(1920, 1080, 512, 448, AspectMode.PIXEL_PERFECT, true)
         )
     }
 

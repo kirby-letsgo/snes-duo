@@ -18,7 +18,7 @@ object ScreenFit {
         videoWidth: Int,
         videoHeight: Int,
         aspect: AspectMode,
-        integer: Boolean,
+        integer: Boolean
     ): Viewport {
         if (aspect == AspectMode.STRETCH) return Viewport(0, 0, surfaceWidth, surfaceHeight)
         val (baseW, baseH) = baseSize(videoWidth, videoHeight)
