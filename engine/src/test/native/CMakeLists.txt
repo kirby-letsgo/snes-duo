@@ -16,3 +16,14 @@ add_executable(test_resampler test_resampler.c "${ENGINE_SRC}/resampler.c")
 target_include_directories(test_resampler PRIVATE "${ENGINE_SRC}")
 target_link_libraries(test_resampler PRIVATE m)
 add_test(NAME resampler COMMAND test_resampler)
+
+add_library(sd_host STATIC
+  "${ENGINE_SRC}/host.c" "${ENGINE_SRC}/resampler.c" "${ENGINE_SRC}/snes_bridge.cpp")
+target_include_directories(sd_host PUBLIC "${ENGINE_SRC}")
+target_link_libraries(sd_host PUBLIC bsnes_core)
+set_target_properties(sd_host PROPERTIES CXX_STANDARD 17)
+
+add_executable(test_host test_host.c rom_builder.c)
+target_link_libraries(test_host PRIVATE sd_host m)
+set_target_properties(test_host PROPERTIES LINKER_LANGUAGE CXX)
+add_test(NAME host COMMAND test_host "${CMAKE_CURRENT_BINARY_DIR}/tmp")
