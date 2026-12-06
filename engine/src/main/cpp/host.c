@@ -4,7 +4,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
+#include "bsnes_libretro.h"
 #include "libretro.h"
 #include "resampler.h"
 
@@ -23,6 +25,8 @@ static bool g_loaded;
 static uint32_t g_buttons;
 static char g_save_dir[1024];
 static double g_fps;
+static double g_out_rate = SD_CORE_RATE;
+static size_t g_state_size;
 
 static uint32_t *g_video;
 static size_t g_video_cap; /* pixels */
@@ -128,11 +132,21 @@ static bool readable_rom(const char *path) {
   return ok;
 }
 
+static bool ensure_dir(const char *path) {
+  struct stat st;
+  if (stat(path, &st) == 0) return S_ISDIR(st.st_mode);
+  return mkdir(path, 0755) == 0;
+}
+
 bool sd_core_load(const char *rom_path, const char *save_dir) {
   if (g_loaded) sd_core_unload();
   if (!readable_rom(rom_path)) return false;
+  if (strlen(save_dir) >= sizeof g_save_dir) return false;
+  if (!ensure_dir(save_dir)) return false;
   snprintf(g_save_dir, sizeof g_save_dir, "%s", save_dir);
 
+  /* Initialise once per process: the simplest lifecycle, and retro_set_environment registers
+   * bsnes's environment info (controllers, options) only once. */
   if (!g_inited) {
     retro_set_environment(env_cb);
     retro_set_video_refresh(video_cb);
@@ -145,12 +159,16 @@ bool sd_core_load(const char *rom_path, const char *save_dir) {
   }
 
   struct retro_game_info info = {.path = rom_path, .data = NULL, .size = 0, .meta = NULL};
+  sd_bsnes_before_load();
   if (!retro_load_game(&info)) return false;
+  sd_bsnes_after_load();
 
   struct retro_system_av_info av;
   retro_get_system_av_info(&av);
   g_fps = av.timing.fps;
-  sd_resampler_init(&g_rs, SD_CORE_RATE, SD_CORE_RATE);
+  /* retro_serialize_size() runs a full serialize, so measure it once per game. */
+  g_state_size = retro_serialize_size();
+  sd_resampler_init(&g_rs, SD_CORE_RATE, g_out_rate);
   g_ring_read = g_ring_write = 0;
   g_video_w = g_video_h = 0;
   g_buttons = 0;
@@ -162,6 +180,7 @@ void sd_core_unload(void) {
   if (!g_loaded) return;
   retro_unload_game(); /* bsnes writes <save_dir>/<name>.srm here */
   g_loaded = false;
+  g_state_size = 0;
 }
 
 bool sd_core_loaded(void) { return g_loaded; }
@@ -181,7 +200,9 @@ const uint32_t *sd_core_video(int *width, int *height) {
 double sd_core_fps(void) { return g_fps; }
 
 void sd_core_set_output_rate(double rate) {
-  if (rate > 0.0) sd_resampler_set_rates(&g_rs, SD_CORE_RATE, rate);
+  if (rate <= 0.0) return;
+  g_out_rate = rate;
+  sd_resampler_set_rates(&g_rs, SD_CORE_RATE, rate);
 }
 
 size_t sd_core_audio_read(int16_t *out, size_t max_frames) {
@@ -196,12 +217,14 @@ size_t sd_core_audio_read(int16_t *out, size_t max_frames) {
   return n;
 }
 
-size_t sd_core_state_size(void) { return g_loaded ? retro_serialize_size() : 0; }
+size_t sd_core_state_size(void) { return g_loaded ? g_state_size : 0; }
 
+/* bsnes's retro_serialize copies exactly `size` bytes out of its own buffer, so always pass
+ * the measured size, never the caller's (possibly larger) capacity. */
 bool sd_core_state_save(void *buf, size_t size) {
-  return g_loaded && size >= retro_serialize_size() && retro_serialize(buf, size);
+  return g_loaded && g_state_size > 0 && size >= g_state_size && retro_serialize(buf, g_state_size);
 }
 
 bool sd_core_state_load(const void *buf, size_t size) {
-  return g_loaded && retro_unserialize(buf, size);
+  return g_loaded && g_state_size > 0 && size == g_state_size && retro_unserialize(buf, size);
 }

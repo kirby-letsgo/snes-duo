@@ -7,7 +7,9 @@ endif()
 
 set(B "${BSNES_ROOT}/bsnes")
 set(BSNES_SOURCES
-  ${B}/target-libretro/libretro.cpp
+  # target-libretro/libretro.cpp is compiled through src/main/cpp/bsnes_libretro.cpp, which
+  # #includes it and adds helpers that reset its file-static state between games.
+  "${CMAKE_CURRENT_LIST_DIR}/../src/main/cpp/bsnes_libretro.cpp"
   ${B}/emulator/emulator.cpp
   ${BSNES_ROOT}/libco/libco.c
   ${B}/filter/filter.cpp

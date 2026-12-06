@@ -32,6 +32,7 @@ JNIEXPORT jboolean JNICALL FN(copyVideo)(JNIEnv *env, jobject thiz, jobject dst,
   int w = 0, h = 0;
   const uint32_t *px = sd_core_video(&w, &h);
   if (!px) return JNI_FALSE;
+  if (!size || (*env)->GetArrayLength(env, size) < 2) return JNI_FALSE;
   void *out = (*env)->GetDirectBufferAddress(env, dst);
   jlong cap = (*env)->GetDirectBufferCapacity(env, dst);
   size_t bytes = (size_t)w * (size_t)h * 4;
