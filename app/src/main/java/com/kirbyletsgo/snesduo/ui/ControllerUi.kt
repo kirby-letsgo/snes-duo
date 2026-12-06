@@ -1,5 +1,6 @@
 package com.kirbyletsgo.snesduo.ui
 
+import android.view.KeyEvent
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -69,7 +70,8 @@ class DialogButton(val text: String, val onClick: () -> Unit)
 
 /**
  * An alert dialog a gamepad can drive. Dialogs get their own window, so the activity's [ControllerNav.translate]
- * never sees their keys; this translates gamepad A/B itself and gives [focused] (default: [confirm]) initial focus.
+ * never sees their keys; this translates gamepad A/B/Start itself and swallows other gamepad buttons. The confirm
+ * button (or the dismiss button when [focusDismiss]) gets initial focus.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,10 +93,12 @@ fun ControllerDialog(
             modifier = Modifier.onPreviewKeyEvent { event ->
                 val native = event.nativeKeyEvent
                 val window = (view.parent as? DialogWindowProvider)?.window
-                if (ControllerNav.navigationKeyFor(native.keyCode) == null || window == null) {
-                    false
+                if (ControllerNav.navigationKeyFor(native.keyCode) != null && window != null) {
+                    window.callback?.dispatchKeyEvent(ControllerNav.translate(native))
+                    true
                 } else {
-                    window.callback?.dispatchKeyEvent(ControllerNav.translate(native)) ?: false
+                    // Swallow other gamepad buttons so Android's fallbacks (BACK, DPAD_CENTER, MENU) don't fire.
+                    KeyEvent.isGamepadButton(native.keyCode)
                 }
             }
         ) {

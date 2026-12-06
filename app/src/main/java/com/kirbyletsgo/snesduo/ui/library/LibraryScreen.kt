@@ -3,6 +3,7 @@ package com.kirbyletsgo.snesduo.ui.library
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,11 +46,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.library.db.ScanErrorEntity
 import com.kirbyletsgo.snesduo.player.RunningGame
@@ -57,12 +64,13 @@ import com.kirbyletsgo.snesduo.ui.ControllerDialog
 import com.kirbyletsgo.snesduo.ui.DialogButton
 import com.kirbyletsgo.snesduo.ui.FocusRingWidth
 import com.kirbyletsgo.snesduo.ui.NavButton
+import kotlinx.coroutines.flow.Flow
 
 private const val CARTRIDGE_ASPECT = 1.4f
 
 /** The library and its folders page. [busy] is true while a game is being prepared. */
 @Composable
-fun LibraryApp(state: LibraryUiState, busy: Boolean, actions: LibraryActions) {
+fun LibraryApp(state: LibraryUiState, messages: Flow<String>, busy: Boolean, actions: LibraryActions) {
     var showFolders by rememberSaveable { mutableStateOf(false) }
     if (showFolders) {
         BackHandler { showFolders = false }
@@ -73,27 +81,36 @@ fun LibraryApp(state: LibraryUiState, busy: Boolean, actions: LibraryActions) {
             onBack = { showFolders = false }
         )
     } else {
-        LibraryScreen(state, busy, actions, onShowFolders = { showFolders = true })
+        LibraryScreen(state, messages, busy, actions, onShowFolders = { showFolders = true })
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LibraryScreen(state: LibraryUiState, busy: Boolean, actions: LibraryActions, onShowFolders: () -> Unit) {
-    var info by remember { mutableStateOf<GameEntity?>(null) }
-    var problem by remember { mutableStateOf<ScanErrorEntity?>(null) }
+private fun LibraryScreen(
+    state: LibraryUiState,
+    messages: Flow<String>,
+    busy: Boolean,
+    actions: LibraryActions,
+    onShowFolders: () -> Unit
+) {
+    // Saved by key, so an open dialog survives recreation and closes if its game leaves the library.
+    var infoCrc by rememberSaveable { mutableStateOf<Long?>(null) }
+    var problemUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var hasFocus by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(state.message) {
-        val text = state.message ?: return@LaunchedEffect
-        snackbar.showSnackbar(text)
-        actions.onDismissMessage()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(messages, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { messages.collect { snackbar.showSnackbar(it) } }
     }
     Scaffold(
+        modifier = Modifier.onFocusChanged { hasFocus = it.hasFocus },
         topBar = {
             TopAppBar(
                 title = { Text("SNES Duo") },
                 actions = {
-                    NavButton("Rescan", actions.onRescan, enabled = !state.scanning)
+                    // Stays enabled while scanning (disabling it would drop its focus); the view model queues it.
+                    NavButton("Rescan", actions.onRescan)
                     NavButton("Folders", onShowFolders)
                 }
             )
@@ -102,15 +119,27 @@ private fun LibraryScreen(state: LibraryUiState, busy: Boolean, actions: Library
         snackbarHost = { SnackbarHost(snackbar) }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            LibraryContent(state, actions, onInfo = { info = it }, onProblem = { problem = it })
+            LibraryContent(
+                state,
+                actions,
+                onInfo = { infoCrc = it.crc32 },
+                onProblem = { problemUri = it.fileUri },
+                screenHasFocus = { hasFocus }
+            )
             if (state.scanning || busy || !state.loaded) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
             }
         }
     }
-    info?.let { GameInfoDialog(it) { info = null } }
-    problem?.let { ProblemDialog(it) { problem = null } }
+    infoCrc?.let { crc -> state.items.gameWithCrc(crc) }?.let { GameInfoDialog(it) { infoCrc = null } }
+    problemUri?.let { uri -> state.items.errorForFile(uri) }?.let { ProblemDialog(it) { problemUri = null } }
 }
+
+private fun List<LibraryItem>.gameWithCrc(crc: Long): GameEntity? =
+    firstNotNullOfOrNull { (it as? LibraryItem.Game)?.game?.takeIf { game -> game.crc32 == crc } }
+
+private fun List<LibraryItem>.errorForFile(uri: String): ScanErrorEntity? =
+    firstNotNullOfOrNull { (it as? LibraryItem.Unreadable)?.error?.takeIf { error -> error.fileUri == uri } }
 
 @Composable
 private fun HintBar() {
@@ -128,7 +157,8 @@ private fun LibraryContent(
     state: LibraryUiState,
     actions: LibraryActions,
     onInfo: (GameEntity) -> Unit,
-    onProblem: (ScanErrorEntity) -> Unit
+    onProblem: (ScanErrorEntity) -> Unit,
+    screenHasFocus: () -> Boolean
 ) {
     when {
         !state.loaded -> Unit
@@ -143,7 +173,7 @@ private fun LibraryContent(
             button = "Rescan",
             onClick = actions.onRescan
         )
-        else -> CartridgeGrid(state.items, actions.onPlay, onInfo, onProblem)
+        else -> CartridgeGrid(state.items, actions.onPlay, onInfo, onProblem, screenHasFocus)
     }
 }
 
@@ -169,17 +199,28 @@ private fun CartridgeGrid(
     items: List<LibraryItem>,
     onPlay: (GameEntity) -> Unit,
     onInfo: (GameEntity) -> Unit,
-    onProblem: (ScanErrorEntity) -> Unit
+    onProblem: (ScanErrorEntity) -> Unit,
+    screenHasFocus: () -> Boolean
 ) {
     val first = remember { FocusRequester() }
+    val grid = remember { FocusRequester() }
+    val gridState = rememberLazyGridState()
     // Give the grid focus when it appears, so the D-pad works without touching the screen first.
     LaunchedEffect(Unit) { first.requestFocus() }
+    // Coming back from the player can leave nothing focused: put focus back on the first visible cartridge.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (!screenHasFocus()) {
+            runCatching { if (gridState.firstVisibleItemIndex == 0) first.requestFocus() else grid.requestFocus() }
+        }
+    }
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Adaptive(minSize = 168.dp),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxSize()
+        // A focus group, so requesting focus on the grid enters its first visible cartridge.
+        modifier = Modifier.fillMaxSize().focusRequester(grid).focusGroup()
     ) {
         itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
             val modifier = if (index == 0) Modifier.focusRequester(first) else Modifier

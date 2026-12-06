@@ -7,10 +7,13 @@ import androidx.lifecycle.viewModelScope
 import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.library.db.RomFolderEntity
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -19,33 +22,33 @@ class LibraryActions(
     val onPlay: (GameEntity) -> Unit,
     val onAddFolder: () -> Unit,
     val onRemoveFolder: (String) -> Unit,
-    val onRescan: () -> Unit,
-    val onDismissMessage: () -> Unit
+    val onRescan: () -> Unit
 )
 
 data class LibraryUiState(
     val items: List<LibraryItem> = emptyList(),
     val folders: List<RomFolderEntity> = emptyList(),
     val scanning: Boolean = false,
-    val loaded: Boolean = false,
-    val message: String? = null
+    val loaded: Boolean = false
 )
 
 class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = app.graph
     private val dao = graph.database.library()
     private val scanning = MutableStateFlow(false)
-    private val message = MutableStateFlow<String?>(null)
+    private val messageQueue = Channel<String>(Channel.BUFFERED)
+
+    /** One-shot messages for the snackbar; the same text twice shows twice. */
+    val messages: Flow<String> = messageQueue.receiveAsFlow()
     private var rescanRequested = false
 
     val state: StateFlow<LibraryUiState> = combine(
         dao.observeGames(),
         dao.observeErrors(),
         dao.observeFolders(),
-        scanning,
-        message
-    ) { games, errors, folders, busy, text ->
-        LibraryUiState(LibraryItems.build(games, errors), folders, busy, loaded = true, message = text)
+        scanning
+    ) { games, errors, folders, busy ->
+        LibraryUiState(LibraryItems.build(games, errors), folders, busy, loaded = true)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), LibraryUiState())
 
     init {
@@ -63,7 +66,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 do {
                     rescanRequested = false
-                    LibraryItems.scanMessage(graph.scanner.scanAll())?.let { message.value = it }
+                    LibraryItems.scanMessage(graph.scanner.scanAll())?.let(::showMessage)
                 } while (rescanRequested)
             } finally {
                 scanning.value = false
@@ -77,7 +80,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 graph.folders.add(uri)
                 rescan()
             } catch (ignored: SecurityException) {
-                message.value = "Couldn't keep access to that folder. Pick it again."
+                showMessage("Couldn't keep access to that folder. Pick it again.")
             }
         }
     }
@@ -87,11 +90,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun showMessage(text: String) {
-        message.value = text
-    }
-
-    fun dismissMessage() {
-        message.value = null
+        messageQueue.trySend(text)
     }
 
     private companion object {

@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     private val viewModel: LibraryViewModel by viewModels()
     private var launching by mutableStateOf(false)
+    private var idleTimeouts = 0
     private var pendingSwitch by mutableStateOf<Pair<RunningGame, GameEntity>?>(null)
 
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -44,13 +45,12 @@ class MainActivity : ComponentActivity() {
             onPlay = ::play,
             onAddFolder = { pickFolder.launch(null) },
             onRemoveFolder = viewModel::removeFolder,
-            onRescan = viewModel::rescan,
-            onDismissMessage = viewModel::dismissMessage
+            onRescan = viewModel::rescan
         )
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 val state by viewModel.state.collectAsStateWithLifecycle()
-                LibraryApp(state, launching, actions)
+                LibraryApp(state, viewModel.messages, launching, actions)
                 pendingSwitch?.let { (current, next) ->
                     SwitchGameDialog(
                         current = current,
@@ -68,8 +68,11 @@ class MainActivity : ComponentActivity() {
     }
 
     // androidx marks ComponentActivity.dispatchKeyEvent @RestrictTo, but overriding it is the intended way.
+    // Gamepad buttons nothing handled are swallowed: Android's default key map would turn them into BACK (closing a
+    // page or the app), DPAD_CENTER (pressing the focused button, e.g. Remove) or MENU.
     @SuppressLint("RestrictedApi")
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean = super.dispatchKeyEvent(ControllerNav.translate(event))
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        super.dispatchKeyEvent(ControllerNav.translate(event)) || KeyEvent.isGamepadButton(event.keyCode)
 
     private fun play(game: GameEntity) {
         if (launching) return
@@ -84,13 +87,22 @@ class MainActivity : ComponentActivity() {
     private fun startGame(game: GameEntity) {
         launching = true
         lifecycleScope.launch {
-            if (!graph.sessions.awaitIdle()) {
+            // Longer than EmuThread's 8 s wait for the core, so a slow save isn't mistaken for a hang.
+            if (!graph.sessions.awaitIdle(IDLE_TIMEOUT_MS)) {
                 // Its thread still holds the process-wide core; a new player couldn't start.
                 Log.w(TAG, "Previous game didn't finish closing")
                 launching = false
-                viewModel.showMessage("The previous game isn't responding — restart SNES Duo.")
+                idleTimeouts++
+                viewModel.showMessage(
+                    if (idleTimeouts == 1) {
+                        "Still saving the previous game — try again in a moment."
+                    } else {
+                        "The previous game isn't responding — restart SNES Duo."
+                    }
+                )
                 return@launch
             }
+            idleTimeouts = 0
             val result = withContext(Dispatchers.IO) {
                 runCatching { graph.launcher.prepare(game.fileUri, game.fileName, game.title) }
             }
@@ -103,5 +115,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val TAG = "Library"
+        const val IDLE_TIMEOUT_MS = 10_000L
     }
 }
