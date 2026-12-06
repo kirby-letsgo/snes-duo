@@ -55,4 +55,20 @@ object NativeCore {
     external fun saveState(out: ByteArray): Boolean
 
     external fun loadState(state: ByteArray): Boolean
+
+    /**
+     * Keeps a rewind history for the loaded game in up to [budgetBytes] of memory (0 turns rewind off). False when
+     * nothing is loaded or there isn't enough memory (rewind is then off). Loading another game, [reset] and
+     * [loadState] empty the history; it is never written to disk.
+     */
+    external fun rewindConfigure(budgetBytes: Long): Boolean
+
+    /** Records the current moment in the rewind history. False when rewind is off. */
+    external fun rewindCapture(): Boolean
+
+    /**
+     * Steps back to the newest recorded moment (the oldest one stays once reached). The picture changes when the next
+     * frame runs. False when rewind is off or nothing is recorded.
+     */
+    external fun rewindStep(): Boolean
 }

@@ -33,7 +33,9 @@ jobs:
       - name: Test
         run: ctest --test-dir build/native --output-on-failure
       - name: clang-tidy
-        run: clang-tidy-18 -p build/native engine/src/main/cpp/host.c engine/src/main/cpp/resampler.c
+        run: >
+          clang-tidy-18 -p build/native
+          engine/src/main/cpp/host.c engine/src/main/cpp/resampler.c engine/src/main/cpp/rewind.c
 
   android:
     name: Android build, lint and unit tests

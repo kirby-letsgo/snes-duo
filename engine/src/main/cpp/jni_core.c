@@ -109,3 +109,22 @@ JNIEXPORT jboolean JNICALL FN(loadState)(JNIEnv *env, jobject thiz, jbyteArray s
   (*env)->ReleasePrimitiveArrayCritical(env, state, buf, JNI_ABORT);
   return ok ? JNI_TRUE : JNI_FALSE;
 }
+
+JNIEXPORT jboolean JNICALL FN(rewindConfigure)(JNIEnv *env, jobject thiz, jlong budget_bytes) {
+  (void)env;
+  (void)thiz;
+  if (budget_bytes < 0) return JNI_FALSE;
+  return sd_core_rewind_configure((size_t)budget_bytes) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL FN(rewindCapture)(JNIEnv *env, jobject thiz) {
+  (void)env;
+  (void)thiz;
+  return sd_core_rewind_capture() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL FN(rewindStep)(JNIEnv *env, jobject thiz) {
+  (void)env;
+  (void)thiz;
+  return sd_core_rewind_step() ? JNI_TRUE : JNI_FALSE;
+}
