@@ -190,6 +190,34 @@ static void metatable_chains_are_charged(void) {
              "{\"r\":[5]}");
 }
 
+/* R1: table.sort with a C-function comparison (__lt = rawequal) never runs pack code, so the count
+ * hook never fired: sort is pre-charged n*ceil(log2 n), and metamethod calls made from C are
+ * charged one instruction each. */
+static void sort_with_c_metamethods_is_charged(void) {
+  tick_case("sort with a C __lt",
+            "local a function init() local mt = { __lt = rawequal } a = {} "
+            "for i = 1, 200000 do a[i] = setmetatable({}, mt) end end "
+            "function update() table.sort(a) return {} end",
+            "script exceeded", 40);
+  tick_case("sort through a C-metamethod proxy",
+            "local t function init() local mt = {} mt.__lt = rawequal mt.__index = getmetatable "
+            "mt.__newindex = rawequal mt.__len = function() return 800000 end setmetatable(mt, mt) "
+            "t = setmetatable({}, mt) end function update() table.sort(t) return {} end",
+            "script exceeded", 40);
+  /* Metamethod calls from C are charged on their own: 150k __index = rawequal calls from
+   * table.unpack (150k units for results) plus a 750k-instruction loop fit the budget only when
+   * the calls are free. */
+  tick_case("C __index calls from unpack",
+            "local t function init() t = setmetatable({}, { __index = rawequal }) end "
+            "function update() local n = select('#', table.unpack(t, 1, 150000)) "
+            "for i = 1, 375000 do n = n + 1 end return { n } end",
+            "instruction budget", 100);
+  CHECK_JSON(
+      fx_eval("(function() local t = { 3, 1, 2 } table.sort(t) return table.concat(t, ',') end)()",
+              SD_CART_NONE),
+      "{\"r\":[\"1,2,3\"]}");
+}
+
 int main(void) {
   fx_reset(0, 0);
   pattern_steps_are_metered();
@@ -199,6 +227,7 @@ int main(void) {
   gsub_replacement_is_metered();
   float_keys_do_not_collide();
   metatable_chains_are_charged();
+  sort_with_c_metamethods_is_charged();
   sd_script_unload();
   TEST_EXIT("script_dos");
 }

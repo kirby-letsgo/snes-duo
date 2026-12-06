@@ -170,6 +170,14 @@ void sd_lua_tagloop_step(lua_State *L) {
   if ((++hops & 255u) == 0) check_budget(L);
 }
 
+/* ltm.c calls this before every metamethod call (LUA_TMCALL_HOOK): C functions used as
+ * metamethods (__lt = rawequal) from C loops never reach the count hook. Same charge. */
+void sd_lua_tmcall_step(lua_State *L) {
+  static unsigned calls;
+  S.left--;
+  if ((++calls & 255u) == 0) check_budget(L);
+}
+
 void sd_pack_charge(lua_State *L, size_t units) {
   S.left -= units > (size_t)BUDGET_LOAD ? BUDGET_LOAD : (long)units;
   check_budget(L);
@@ -931,9 +939,22 @@ static void pre_charge(lua_State *L, int kind) {
                      span >= (lua_Unsigned)BUDGET_LOAD ? (size_t)BUDGET_LOAD : (size_t)span + 1u);
     break;
   }
-  case GUARD_SORT:
-    sd_pack_charge(L, clamp_units(table_len(L)));
+  case GUARD_SORT: {
+    /* Without a Lua comparator (none, or a C function, or C __lt metamethods) no VM instruction
+     * runs while sorting: charge the n*ceil(log2 n) comparisons up front. */
+    lua_Integer n = table_len(L);
+    bool c_compare = lua_isnoneornil(L, 2) || lua_iscfunction(L, 2);
+    if (!c_compare || n <= 1) {
+      sd_pack_charge(L, clamp_units(n));
+    } else if (n >= BUDGET_LOAD) {
+      sd_pack_charge(L, (size_t)BUDGET_LOAD);
+    } else {
+      size_t log2n = 0;
+      while (((size_t)1 << log2n) < (size_t)n) log2n++;
+      sd_pack_charge(L, clamp_units(n * (lua_Integer)log2n)); /* n < 5M, log2n <= 23: no overflow */
+    }
     break;
+  }
   case GUARD_INSERT: /* insert(t, pos, v) shifts len - pos + 1 elements */
     if (lua_gettop(L) == 3) {
       lua_Integer n = table_len(L);

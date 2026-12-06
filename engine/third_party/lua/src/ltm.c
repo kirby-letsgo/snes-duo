@@ -100,9 +100,21 @@ const char *luaT_objtypename (lua_State *L, const TValue *o) {
 }
 
 
+/* SNES Duo: every metamethod call is reported to the embedder, which charges it to the script's
+** budget (pack_script.c). A C function as metamethod (__lt = rawequal) called from a C loop
+** (table.sort, table.unpack, ...) never runs a VM instruction, so the count hook never fires. */
+#if defined(LUA_TMCALL_HOOK)
+void LUA_TMCALL_HOOK (lua_State *L);
+#define TMCALL_STEP(L)	LUA_TMCALL_HOOK(L)
+#else
+#define TMCALL_STEP(L)	((void)0)
+#endif
+
 void luaT_callTM (lua_State *L, const TValue *f, const TValue *p1,
                   const TValue *p2, const TValue *p3) {
-  StkId func = L->top.p;
+  StkId func;
+  TMCALL_STEP(L);  /* may raise: before anything is pushed */
+  func = L->top.p;
   setobj2s(L, func, f);  /* push function (assume EXTRA_STACK) */
   setobj2s(L, func + 1, p1);  /* 1st argument */
   setobj2s(L, func + 2, p2);  /* 2nd argument */
@@ -118,8 +130,11 @@ void luaT_callTM (lua_State *L, const TValue *f, const TValue *p1,
 
 void luaT_callTMres (lua_State *L, const TValue *f, const TValue *p1,
                      const TValue *p2, StkId res) {
-  ptrdiff_t result = savestack(L, res);
-  StkId func = L->top.p;
+  ptrdiff_t result;
+  StkId func;
+  TMCALL_STEP(L);  /* may raise: before anything is pushed */
+  result = savestack(L, res);
+  func = L->top.p;
   setobj2s(L, func, f);  /* push function (assume EXTRA_STACK) */
   setobj2s(L, func + 1, p1);  /* 1st argument */
   setobj2s(L, func + 2, p2);  /* 2nd argument */

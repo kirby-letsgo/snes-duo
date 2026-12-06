@@ -37,3 +37,9 @@ so these patches keep such work metered or linear:
    chain calls LUA_TAGLOOP_HOOK, which charges it to the script's budget. A ~2000-table chain
    otherwise multiplies the cost of each lookup made from C (table.unpack/move/sort, gsub
    table replacements, ...) 2000-fold where no budget check runs.
+
+6. ltm.c (luaT_callTM/luaT_callTMres): every metamethod call first calls LUA_TMCALL_HOOK,
+   which charges it to the script's budget (budget checked every 256 calls). A C function as
+   metamethod (__lt = rawequal, __index = getmetatable) called from a C loop (table.sort,
+   table.unpack, ...) never executes a VM instruction, so the count hook never fires. (The
+   embedder also pre-charges table.sort n*ceil(log2 n) when it has no Lua comparator.)
