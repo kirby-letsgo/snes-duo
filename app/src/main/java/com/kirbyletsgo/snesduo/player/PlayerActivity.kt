@@ -12,42 +12,60 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.launch.LaunchTarget
+import java.io.File
 
-/** Plays one game full-screen on the display it was opened on. BACK quits (quick menu arrives in plan 2). */
+/**
+ * Plays one game full-screen on the display it was opened on. BACK quits (the quick menu arrives in plan 2b).
+ * Stopping the activity pauses the game, which writes the battery save; quitting unloads it, which writes it again.
+ */
 class PlayerActivity : ComponentActivity() {
     private val input = InputState()
     private val frames = FrameExchange()
-    private lateinit var gameView: GameView
+    private var gameView: GameView? = null
     private var emu: EmuThread? = null
     private var lastHatX = 0f
     private var lastHatY = 0f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val romPath = intent.getStringExtra(EXTRA_ROM_PATH)
+        val saveDir = intent.getStringExtra(EXTRA_SAVE_DIR)
+        if (romPath == null || saveDir == null) {
+            // A bring-forward intent that arrived after the game had already closed.
+            finish()
+            return
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        gameView = GameView(this, frames)
-        setContentView(gameView)
+        val view = GameView(this, frames).also { gameView = it }
+        setContentView(view)
         window.insetsController?.let {
             it.hide(WindowInsets.Type.systemBars())
             it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
-        val romPath = requireNotNull(intent.getStringExtra(EXTRA_ROM_PATH))
-        val saveDir = requireNotNull(intent.getStringExtra(EXTRA_SAVE_DIR))
-        emu = EmuThread(
-            romPath = romPath,
-            saveDir = saveDir,
-            input = input,
-            frames = frames,
-            onFrame = gameView::requestRender,
-            onError = { message ->
-                runOnUiThread {
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                    finish()
-                }
-            }
-        ).also { it.start() }
+        val sessions = graph.sessions
+        val game = RunningGame(intent.getLongExtra(EXTRA_CRC, 0L), intent.getStringExtra(EXTRA_TITLE).orEmpty())
+        val token = sessions.begin(game) { runOnUiThread { finish() } }
+        emu = EmuThread(romPath, File(saveDir), input, frames, Events(sessions, token)).also { it.start() }
+    }
+
+    private inner class Events(private val sessions: PlayerSessions, private val token: Any) : EmuEvents {
+        override fun onFrame() {
+            gameView?.requestRender()
+        }
+
+        override fun onError(message: String) = runOnUiThread {
+            Toast.makeText(this@PlayerActivity, message, Toast.LENGTH_LONG).show()
+            finish()
+        }
+
+        override fun onNotice(message: String) = runOnUiThread {
+            Toast.makeText(this@PlayerActivity, message, Toast.LENGTH_SHORT).show()
+        }
+
+        override fun onExit() = sessions.end(token)
     }
 
     // onStart/onStop rather than onResume/onPause: with two screens, focus moving to the other
@@ -55,13 +73,13 @@ class PlayerActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         emu?.paused = false
-        gameView.onResume()
+        gameView?.onResume()
     }
 
     override fun onStop() {
         input.clear()
-        emu?.paused = true
-        gameView.onPause()
+        emu?.paused = true // the emulation thread writes the battery save when it pauses
+        gameView?.onPause()
         super.onStop()
     }
 
@@ -111,5 +129,9 @@ class PlayerActivity : ComponentActivity() {
             .putExtra(EXTRA_SAVE_DIR, target.saveDir.absolutePath)
             .putExtra(EXTRA_CRC, target.crc32)
             .putExtra(EXTRA_TITLE, target.title)
+
+        /** Brings the running player to the front without restarting it. */
+        fun bringForward(context: Context): Intent =
+            Intent(context, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
     }
 }
