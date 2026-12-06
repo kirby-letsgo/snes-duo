@@ -105,12 +105,28 @@ static const TValue absentkey = {ABSTKEYCONSTANT};
 ** remainder, which is faster. Otherwise, use an unsigned-integer
 ** remainder, which uses all bits and ensures a non-negative result.
 */
+/* SNES Duo: integer and float keys are mixed with a per-state random seed before indexing.
+** Stock Lua hashes them as n % ((size-1)|1), so chosen keys (e.g. i*131071) all land in one
+** chain and every insertion/rehash walks it: O(n^2) work in C, out of reach of the budget
+** hooks. The seed is process-wide (set by lua_newstate; SNES Duo runs one state at a time). */
+static lua_Unsigned sd_hash_seed = 0x9E3779B97F4A7C15u;
+
+void luaH_sdseed (unsigned int seed) {
+  lua_Unsigned x = (lua_Unsigned)seed * 0xD6E8FEB86659FD93u;
+  sd_hash_seed = (x ^ (x >> 32)) | 1u;
+}
+
+static unsigned int sd_mixhash (lua_Unsigned x) {
+  x ^= sd_hash_seed;
+  x *= 0xBF58476D1CE4E5B9u;
+  x ^= x >> 31;
+  x *= 0x94D049BB133111EBu;
+  x ^= x >> 29;
+  return cast_uint(x);
+}
+
 static Node *hashint (const Table *t, lua_Integer i) {
-  lua_Unsigned ui = l_castS2U(i);
-  if (ui <= cast_uint(INT_MAX))
-    return hashmod(t, cast_int(ui));
-  else
-    return hashmod(t, ui);
+  return hashpow2(t, sd_mixhash(l_castS2U(i)));
 }
 
 
@@ -156,7 +172,7 @@ static Node *mainpositionTV (const Table *t, const TValue *key) {
     }
     case LUA_VNUMFLT: {
       lua_Number n = fltvalue(key);
-      return hashmod(t, l_hashfloat(n));
+      return hashpow2(t, sd_mixhash(cast(lua_Unsigned, l_hashfloat(n))));
     }
     case LUA_VSHRSTR: {
       TString *ts = tsvalue(key);

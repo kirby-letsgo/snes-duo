@@ -1,6 +1,7 @@
-/* Work in C that the count hook never sees: each case must end with a budget error (or succeed)
- * quickly instead of stalling the emulation thread. Before the fixes these took seconds to minutes
- * (security review of Plan 4b, probes pb1-pb4, hash*, eph*, json2). */
+/* Work in C that the count hook never sees: each case must end with a budget
+ * error (or succeed) quickly instead of stalling the emulation thread. Before
+ * the fixes these took seconds to minutes (security review of Plan 4b, probes
+ * pb1-pb4, hash*, eph*, json2). */
 #include <time.h>
 
 #include "script_fixture.h"
@@ -13,8 +14,8 @@ static double now_ms(void) {
   return (double)t.tv_sec * 1e3 + (double)t.tv_nsec / 1e6;
 }
 
-/* Loads [source] and ticks once; checks the tick ends within [max_ms] and its error contains
- * [error] (NULL: the tick must succeed). */
+/* Loads [source] and ticks once; checks the tick ends within [max_ms] and its
+ * error contains [error] (NULL: the tick must succeed). */
 static void tick_case(const char *name, const char *source, const char *error, double max_ms) {
   if (!fx_load(source, SD_CART_NONE, NULL)) {
     fprintf(stderr, "%s: load failed\n", name);
@@ -37,7 +38,8 @@ static void tick_case(const char *name, const char *source, const char *error, d
   }
 }
 
-/* C1: scanning loops inside one pattern step (max_expand over a long bracket class, %b). */
+/* C1: scanning loops inside one pattern step (max_expand over a long bracket
+ * class, %b). */
 static void pattern_steps_are_metered(void) {
   tick_case("bracket class",
             "local s, p function init() s = string.rep('a', 1 << 18) "
@@ -63,26 +65,43 @@ static void pattern_steps_are_metered(void) {
     tick_case(calls[i], source, "pattern too long", 500);
   }
   tick_case("plain find of a long needle",
-            "function update() return { (string.rep('a', 9000)):find(string.rep('a', 5000), 1, "
+            "function update() return { (string.rep('a', "
+            "9000)):find(string.rep('a', 5000), 1, "
             "true) } end",
             NULL, 500);
 }
 
+/* C2: integer keys chosen to collide under stock Lua's n % ((size-1)|1). */
+static void integer_keys_do_not_collide(void) {
+  double t0 = now_ms();
+  CHECK(fx_load("local t = {} function init() for i = 1, 70000 do t[i * "
+                "131071] = true end "
+                "for i = 1, 70000 do t[i * 131071 + 0.5] = true end end "
+                "function update() return { n = t[131071 * 5] } end",
+                SD_CART_NONE, NULL));
+  double took = now_ms() - t0;
+  printf("int keys: load %.1f ms\n", took);
+  CHECK(took < 250);
+  CHECK_JSON(fx_tick(0), "{\"n\":true}");
+}
+
 /* I1: turning the result into JSON is charged to the call's budget. */
 static void json_walk_is_charged(void) {
-  /* update() spends ~40% of the budget (2 instructions per iteration); the 750k-entry walk would
-   * take it over. */
-  tick_case(
-      "json walk",
-      "init = function() local t = {} for i = 1, 150000 do t[i + 0.5] = true end "
-      "big = { t, t, t, t, t } end "
-      "function update() local n = 0 for i = 1, 200000 do n = n + i end return { x = big } end",
-      "script exceeded", 250);
+  /* update() spends ~40% of the budget (2 instructions per iteration); the
+   * 750k-entry walk would take it over. */
+  tick_case("json walk",
+            "init = function() local t = {} for i = 1, 150000 do t[i + 0.5] = "
+            "true end "
+            "big = { t, t, t, t, t } end "
+            "function update() local n = 0 for i = 1, 200000 do n = n + i end "
+            "return { x = big } end",
+            "script exceeded", 250);
 }
 
 int main(void) {
   fx_reset(0, 0);
   pattern_steps_are_metered();
+  integer_keys_do_not_collide();
   json_walk_is_charged();
   sd_script_unload();
   TEST_EXIT("script_dos");
