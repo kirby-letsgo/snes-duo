@@ -67,3 +67,4 @@ endfunction()
 
 sd_script_test(script_sandbox)
 sd_script_test(script_mem)
+sd_script_test(script_write)

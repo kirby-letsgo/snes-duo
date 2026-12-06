@@ -236,6 +236,49 @@ static int l_mem_sram(lua_State *L) {
   return 1;
 }
 
+static int write_checked(lua_State *L, lua_Integer address, const uint8_t *bytes, size_t size) {
+  if (!S.write_window)
+    return refused(L, S.deny_reason ? S.deny_reason : "writes only work inside an action (a tap)");
+  if (size == 0 || size > SD_SCRIPT_WRITE_MAX_PER_CALL)
+    return refused(L, "a write must be 1 to 64 bytes");
+  if (size > S.action_bytes_left) return refused(L, "at most 256 bytes per action");
+  if (address < 0 || address > 0xFFFFFF) return refused(L, "only work RAM (WRAM) can be written");
+  /* Every byte must be WRAM before any is written. */
+  for (size_t i = 0; i < size; i++) {
+    struct sd_bus_ref ref;
+    uint32_t a = (uint32_t)address + (uint32_t)i;
+    if (a > 0xFFFFFFu || !sd_bus_map(a, SD_CART_NONE, S.mem, &ref) || ref.region != SD_MEM_WRAM)
+      return refused(L, "only work RAM (WRAM) can be written");
+  }
+  for (size_t i = 0; i < size; i++)
+    sd_bus_write_wram8((uint32_t)address + (uint32_t)i, S.mem, bytes[i]);
+  S.action_bytes_left -= (uint32_t)size;
+  LOGI("pack wrote %u byte(s) at $%06X", (unsigned)size, (unsigned)address);
+  lua_pushboolean(L, 1);
+  return 1;
+}
+
+static int l_mem_write8(lua_State *L) {
+  lua_Integer address = luaL_checkinteger(L, 1);
+  lua_Integer value = luaL_checkinteger(L, 2);
+  uint8_t b[1] = {(uint8_t)value};
+  return write_checked(L, address, b, sizeof(b));
+}
+
+static int l_mem_write16(lua_State *L) {
+  lua_Integer address = luaL_checkinteger(L, 1);
+  lua_Integer value = luaL_checkinteger(L, 2);
+  uint8_t b[2] = {(uint8_t)value, (uint8_t)(value >> 8)};
+  return write_checked(L, address, b, sizeof(b));
+}
+
+static int l_mem_write_bytes(lua_State *L) {
+  lua_Integer address = luaL_checkinteger(L, 1);
+  size_t size = 0;
+  const char *bytes = luaL_checklstring(L, 2, &size);
+  return write_checked(L, address, (const uint8_t *)bytes, size);
+}
+
 /* ---- emu, log -------------------------------------------------------------------------------- */
 
 static int l_emu_frame(lua_State *L) {
@@ -901,9 +944,17 @@ static void remove_global(lua_State *L, const char *name) {
 }
 
 static void register_api(lua_State *L) {
-  static const luaL_Reg mem_funcs[] = {
-      {"u8", l_mem_u8},   {"u16", l_mem_u16},     {"u24", l_mem_u24},   {"s8", l_mem_s8},
-      {"s16", l_mem_s16}, {"bytes", l_mem_bytes}, {"sram", l_mem_sram}, {NULL, NULL}};
+  static const luaL_Reg mem_funcs[] = {{"u8", l_mem_u8},
+                                       {"u16", l_mem_u16},
+                                       {"u24", l_mem_u24},
+                                       {"s8", l_mem_s8},
+                                       {"s16", l_mem_s16},
+                                       {"bytes", l_mem_bytes},
+                                       {"sram", l_mem_sram},
+                                       {"write8", l_mem_write8},
+                                       {"write16", l_mem_write16},
+                                       {"writeBytes", l_mem_write_bytes},
+                                       {NULL, NULL}};
   luaL_newlib(L, mem_funcs);
   lua_setglobal(L, "mem");
 
