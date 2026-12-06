@@ -66,6 +66,10 @@ void sd_core_set_output_rate(double rate);
 /* Copies up to max_frames interleaved stereo frames at the output rate. Returns frames copied. */
 size_t sd_core_audio_read(int16_t *out, size_t max_frames);
 
+/* Save states. sd_core_state_size() is the full size of a state: bsnes's blob plus a small
+ * gamepad trailer that bsnes itself does not save. sd_core_state_save needs at least that many
+ * bytes and writes exactly that many. sd_core_state_load takes exactly that size, or a legacy
+ * state of exactly the bsnes part (saved before the trailer existed). */
 size_t sd_core_state_size(void);
 bool sd_core_state_save(void *buf, size_t size);
 bool sd_core_state_load(const void *buf, size_t size);

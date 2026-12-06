@@ -52,8 +52,18 @@ jobs:
       - name: Install NDK and CMake
         run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Cache Robolectric runtime jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('**/robolectric.properties', '**/build.gradle.kts') }}
+          restore-keys: robolectric-
       - name: Check, test, build
-        run: ./gradlew ktlintCheck detekt lint testDebugUnitTest assembleDebug
+        # Robolectric downloads its android-all jar on first use; a network hiccup
+        # fails every Robolectric test, so retry the unit tests once.
+        run: |
+          ./gradlew ktlintCheck detekt lint assembleDebug
+          ./gradlew testDebugUnitTest || ./gradlew testDebugUnitTest --rerun-tasks
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
