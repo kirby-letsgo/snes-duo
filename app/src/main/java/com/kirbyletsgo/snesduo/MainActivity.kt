@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import com.kirbyletsgo.snesduo.player.PlayerActivity
 import com.kirbyletsgo.snesduo.rom.RomStaging
 import com.kirbyletsgo.snesduo.rom.StagedRom
 import java.io.File
@@ -61,7 +62,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun play(staged: StagedRom) {
-        status = "Staged ${staged.romFile.length()} bytes (player arrives in a later task)"
+        startActivity(PlayerActivity.intent(this, staged))
     }
 
     private fun stageFromUri(uri: Uri): StagedRom {
