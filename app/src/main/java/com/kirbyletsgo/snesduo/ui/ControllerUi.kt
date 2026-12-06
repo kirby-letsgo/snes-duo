@@ -1,0 +1,142 @@
+package com.kirbyletsgo.snesduo.ui
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+
+/** Width of the ring around the focused control; thick enough to spot at arm's length. */
+val FocusRingWidth = 3.dp
+
+/**
+ * A text button (or a filled one when [filled]) that shows a clear ring while it has D-pad focus; Material's own
+ * focus highlight is too faint on a handheld.
+ */
+@Composable
+fun NavButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    filled: Boolean = false
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val ring = if (focused) {
+        Modifier.border(FocusRingWidth, MaterialTheme.colorScheme.onSurface, ButtonDefaults.shape)
+    } else {
+        Modifier
+    }
+    if (filled) {
+        Button(onClick, modifier.then(ring), enabled, interactionSource = interaction) { Text(text) }
+    } else {
+        TextButton(onClick, modifier.then(ring), enabled, interactionSource = interaction) { Text(text) }
+    }
+}
+
+/** One choice in a [ControllerDialog]. */
+class DialogButton(val text: String, val onClick: () -> Unit)
+
+/**
+ * An alert dialog a gamepad can drive. Dialogs get their own window, so the activity's [ControllerNav.translate]
+ * never sees their keys; this translates gamepad A/B itself and gives [focused] (default: [confirm]) initial focus.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ControllerDialog(
+    title: String,
+    confirm: DialogButton,
+    onDismiss: () -> Unit,
+    dismiss: DialogButton? = null,
+    focusDismiss: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    BasicAlertDialog(onDismissRequest = onDismiss) {
+        val view = LocalView.current
+        val initial = remember { FocusRequester() }
+        LaunchedEffect(Unit) { initial.requestFocus() }
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.onPreviewKeyEvent { event ->
+                val native = event.nativeKeyEvent
+                val window = (view.parent as? DialogWindowProvider)?.window
+                if (ControllerNav.navigationKeyFor(native.keyCode) == null || window == null) {
+                    false
+                } else {
+                    window.callback?.dispatchKeyEvent(ControllerNav.translate(native)) ?: false
+                }
+            }
+        ) {
+            Column(Modifier.padding(24.dp)) {
+                Text(title, style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(16.dp))
+                Box(Modifier.weight(1f, fill = false)) { content() }
+                Spacer(Modifier.height(24.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    val dismissFocused = dismiss != null && focusDismiss
+                    dismiss?.let {
+                        val mod = if (dismissFocused) Modifier.focusRequester(initial) else Modifier
+                        NavButton(it.text, it.onClick, mod)
+                    }
+                    NavButton(
+                        confirm.text,
+                        confirm.onClick,
+                        if (dismissFocused) Modifier else Modifier.focusRequester(initial)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A gamepad button glyph and what it does, for the hint bar. */
+@Composable
+fun ButtonHint(button: String, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(button, style = MaterialTheme.typography.labelLarge)
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp).widthIn(max = 200.dp)
+        )
+    }
+}

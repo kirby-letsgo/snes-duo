@@ -1,0 +1,322 @@
+package com.kirbyletsgo.snesduo.ui.library
+
+import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.kirbyletsgo.snesduo.library.db.GameEntity
+import com.kirbyletsgo.snesduo.library.db.ScanErrorEntity
+import com.kirbyletsgo.snesduo.player.RunningGame
+import com.kirbyletsgo.snesduo.ui.ButtonHint
+import com.kirbyletsgo.snesduo.ui.ControllerDialog
+import com.kirbyletsgo.snesduo.ui.DialogButton
+import com.kirbyletsgo.snesduo.ui.FocusRingWidth
+import com.kirbyletsgo.snesduo.ui.NavButton
+
+private const val CARTRIDGE_ASPECT = 1.4f
+
+/** The library and its folders page. [busy] is true while a game is being prepared. */
+@Composable
+fun LibraryApp(state: LibraryUiState, busy: Boolean, actions: LibraryActions) {
+    var showFolders by rememberSaveable { mutableStateOf(false) }
+    if (showFolders) {
+        BackHandler { showFolders = false }
+        FoldersScreen(
+            folders = state.folders,
+            onAdd = actions.onAddFolder,
+            onRemove = actions.onRemoveFolder,
+            onBack = { showFolders = false }
+        )
+    } else {
+        LibraryScreen(state, busy, actions, onShowFolders = { showFolders = true })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibraryScreen(state: LibraryUiState, busy: Boolean, actions: LibraryActions, onShowFolders: () -> Unit) {
+    var info by remember { mutableStateOf<GameEntity?>(null) }
+    var problem by remember { mutableStateOf<ScanErrorEntity?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(state.message) {
+        val text = state.message ?: return@LaunchedEffect
+        snackbar.showSnackbar(text)
+        actions.onDismissMessage()
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("SNES Duo") },
+                actions = {
+                    NavButton("Rescan", actions.onRescan, enabled = !state.scanning)
+                    NavButton("Folders", onShowFolders)
+                }
+            )
+        },
+        bottomBar = { if (state.items.isNotEmpty()) HintBar() },
+        snackbarHost = { SnackbarHost(snackbar) }
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            LibraryContent(state, actions, onInfo = { info = it }, onProblem = { problem = it })
+            if (state.scanning || busy || !state.loaded) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+            }
+        }
+    }
+    info?.let { GameInfoDialog(it) { info = null } }
+    problem?.let { ProblemDialog(it) { problem = null } }
+}
+
+@Composable
+private fun HintBar() {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(32.dp)
+    ) {
+        ButtonHint("A", "Play")
+        ButtonHint("Y", "Game info")
+    }
+}
+
+@Composable
+private fun LibraryContent(
+    state: LibraryUiState,
+    actions: LibraryActions,
+    onInfo: (GameEntity) -> Unit,
+    onProblem: (ScanErrorEntity) -> Unit
+) {
+    when {
+        !state.loaded -> Unit
+        state.folders.isEmpty() -> EmptyLibrary(
+            text = "Add a folder with your SNES games (.sfc, .smc or .zip).",
+            button = "Add ROM folder",
+            onClick = actions.onAddFolder
+        )
+        state.items.isEmpty() && state.scanning -> EmptyLibrary(text = "Looking for games…", button = null) {}
+        state.items.isEmpty() -> EmptyLibrary(
+            text = "No SNES games found in your folders.",
+            button = "Rescan",
+            onClick = actions.onRescan
+        )
+        else -> CartridgeGrid(state.items, actions.onPlay, onInfo, onProblem)
+    }
+}
+
+@Composable
+private fun EmptyLibrary(text: String, button: String?, onClick: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        if (button != null) {
+            Spacer(Modifier.height(24.dp))
+            NavButton(button, onClick, Modifier.focusRequester(focus), filled = true)
+            LaunchedEffect(button) { focus.requestFocus() }
+        }
+    }
+}
+
+@Composable
+private fun CartridgeGrid(
+    items: List<LibraryItem>,
+    onPlay: (GameEntity) -> Unit,
+    onInfo: (GameEntity) -> Unit,
+    onProblem: (ScanErrorEntity) -> Unit
+) {
+    val first = remember { FocusRequester() }
+    // Give the grid focus when it appears, so the D-pad works without touching the screen first.
+    LaunchedEffect(Unit) { first.requestFocus() }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 168.dp),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
+            val modifier = if (index == 0) Modifier.focusRequester(first) else Modifier
+            when (item) {
+                is LibraryItem.Game -> Cartridge(
+                    item,
+                    onClick = { onPlay(item.game) },
+                    onInfo = { onInfo(item.game) },
+                    modifier = modifier
+                )
+                is LibraryItem.Unreadable -> {
+                    val show = { onProblem(item.error) }
+                    Cartridge(item, onClick = show, onInfo = show, modifier = modifier)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A cartridge label: title and region. A (or a tap) plays; Y, or the ⋮ menu on touch, shows details. Unreadable files
+ * get a ! badge and explain themselves instead. The focused cartridge gets a thick ring.
+ */
+@Composable
+private fun Cartridge(item: LibraryItem, onClick: () -> Unit, onInfo: () -> Unit, modifier: Modifier = Modifier) {
+    val error = item is LibraryItem.Unreadable
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = if (focused) colors.surfaceContainerHighest else colors.surfaceContainer,
+        border = if (focused) BorderStroke(FocusRingWidth, colors.onSurface) else null,
+        interactionSource = interaction,
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(CARTRIDGE_ASPECT)
+            .onPreviewKeyEvent { event ->
+                val native = event.nativeKeyEvent
+                if (native.keyCode != KeyEvent.KEYCODE_BUTTON_Y) return@onPreviewKeyEvent false
+                if (native.action == KeyEvent.ACTION_UP && !native.isCanceled) onInfo()
+                true
+            }
+    ) {
+        Box(Modifier.fillMaxSize().padding(14.dp)) {
+            CartridgeLabel(item, error, Modifier.align(Alignment.BottomStart).padding(end = 8.dp))
+            if (error) {
+                Text(
+                    "!",
+                    color = colors.error,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.TopEnd)
+                )
+            } else {
+                Box(Modifier.align(Alignment.TopEnd)) { InfoMenu(onInfo) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CartridgeLabel(item: LibraryItem, error: Boolean, modifier: Modifier) {
+    Column(modifier) {
+        Text(
+            item.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            item.subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** The touch-only ⋮ menu; the D-pad skips it (Y does the same thing). */
+@Composable
+private fun InfoMenu(onInfo: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = true }, modifier = Modifier.focusProperties { canFocus = false }) { Text("⋮") }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenuItem(text = { Text("Game info") }, onClick = {
+            open = false
+            onInfo()
+        })
+    }
+}
+
+@Composable
+private fun GameInfoDialog(game: GameEntity, onDismiss: () -> Unit) {
+    ControllerDialog(title = game.title, confirm = DialogButton("Close", onDismiss), onDismiss = onDismiss) {
+        // Eight short rows always fit, so the dialog needs no D-pad scrolling.
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LibraryItems.info(game).forEach { (label, value) ->
+                Row {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(120.dp)
+                    )
+                    Text(value, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProblemDialog(error: ScanErrorEntity, onDismiss: () -> Unit) {
+    ControllerDialog(title = error.fileName, confirm = DialogButton("OK", onDismiss), onDismiss = onDismiss) {
+        Text("This file can't be played: ${error.message}", style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** Asked before starting [next] while [current] is still running. "Keep playing" has focus, so A-mashing is safe. */
+@Composable
+fun SwitchGameDialog(current: RunningGame, next: GameEntity, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    ControllerDialog(
+        title = "Quit ${current.title}?",
+        confirm = DialogButton("Quit and play ${next.title}", onConfirm),
+        dismiss = DialogButton("Keep playing", onDismiss),
+        focusDismiss = true,
+        onDismiss = onDismiss
+    ) {
+        Text(
+            "${current.title} is still running. Its battery save is written when it quits; " +
+                "progress since your last in-game save or save state is lost.",
+            style = MaterialTheme.typography.bodyLarge
+        )
+    }
+}
