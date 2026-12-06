@@ -15,7 +15,8 @@ void sd_resampler_init(sd_resampler *rs, double in_rate, double out_rate) {
 
 /* Frame i of the virtual sequence [prev, in[0], in[1], ...]. */
 static int16_t frame_at(const sd_resampler *rs, const int16_t *in, size_t i, int ch) {
-  return i == 0 ? rs->prev[ch] : in[(i - 1) * 2 + ch];
+  if (i == 0) return rs->prev[ch];
+  return in[(i - 1) * 2 + ch];
 }
 
 size_t sd_resampler_process(sd_resampler *rs, const int16_t *in, size_t in_frames, int16_t *out,
