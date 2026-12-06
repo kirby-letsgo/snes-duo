@@ -214,20 +214,85 @@ static bool promote_files(const char *from, const char *to) {
   return fsync_path(to, O_RDONLY | O_DIRECTORY) && ok;
 }
 
-/* Runs `save` (which makes bsnes write its save files) with bsnes pointed at <save_dir>/.pending,
- * then moves what it wrote into <save_dir>. `save` always runs: if .pending can't be made, bsnes
- * writes straight into <save_dir> (not atomic) and this returns false. */
-static bool write_saves(void (*save)(void)) {
+/* True when `path` holds exactly the `size` bytes at `expected`. */
+static bool file_equals(const char *path, const uint8_t *expected, size_t size) {
+  FILE *f = fopen(path, "rb");
+  if (!f) return false;
+  uint8_t chunk[4096];
+  size_t at = 0;
+  bool ok = true;
+  while (ok) {
+    size_t n = fread(chunk, 1, sizeof chunk, f);
+    if (n == 0) break;
+    ok = at + n <= size && memcmp(chunk, expected + at, n) == 0;
+    at += n;
+  }
+  ok = ok && !ferror(f) && at == size;
+  (void)fclose(f);
+  return ok;
+}
+
+/* bsnes ignores write errors (a failed open writes nothing, a short write is not reported), so
+ * check what it left in `pending`: exactly one .srm, holding exactly the battery RAM it was
+ * asked to save. */
+static bool pending_save_is_complete(const char *pending, const uint8_t *ram, size_t size) {
+  DIR *dir = opendir(pending);
+  if (!dir) return false;
+  int found = 0;
+  bool ok = true;
+  struct dirent *entry;
+  while ((entry = readdir(dir)) != NULL) {
+    char path[1400];
+    if (!ends_with(entry->d_name, ".srm")) continue;
+    found++;
+    ok = ok && join_path(path, sizeof path, pending, entry->d_name) && file_equals(path, ram, size);
+  }
+  (void)closedir(dir);
+  return ok && found == 1;
+}
+
+/* Runs `save` (which makes bsnes write its save files) with bsnes pointed at <save_dir>/.pending;
+ * checks the battery save it wrote against the RAM it was given, then fsyncs and renames each file
+ * over its namesake in <save_dir>. Anything already in .pending (left by a crash or a failed
+ * write) is deleted first and never promoted. On failure nothing is promoted, so the previous
+ * save stays intact.
+ *
+ * `last_chance` (unload): `save` must run regardless (it unloads the game), so if .pending can't
+ * be used bsnes writes straight into <save_dir> (not atomic, logged). Otherwise a failure skips
+ * `save`. Games without battery RAM skip the staging (and, unless last_chance, `save`). */
+static bool write_saves(void (*save)(void), bool last_chance) {
+  size_t size = 0;
+  const uint8_t *ram = sd_sram(&size);
+  if (!ram) {
+    if (last_chance) save();
+    return true;
+  }
   char pending[1100];
   int n = snprintf(pending, sizeof pending, "%s/.pending", g_save_dir);
   bool staged = n >= 0 && (size_t)n < sizeof pending && ensure_dir(pending);
-  if (staged) {
-    remove_files(pending); /* leftovers from a crash mid-save */
-    set_env_save_dir(pending);
+  /* Captured before `save`: unloading resets bsnes's memories. */
+  uint8_t *expected = staged ? malloc(size) : NULL;
+  if (!expected) {
+    log_cb(RETRO_LOG_ERROR, "battery save: cannot stage in %s\n", pending);
+    if (last_chance) {
+      log_cb(RETRO_LOG_WARN, "battery save: writing directly into %s\n", g_save_dir);
+      save();
+    }
+    return false;
   }
+  memcpy(expected, ram, size);
+  remove_files(pending);
+  set_env_save_dir(pending);
   save();
   set_env_save_dir(g_save_dir);
-  return staged && promote_files(pending, g_save_dir);
+  bool ok = pending_save_is_complete(pending, expected, size);
+  free(expected);
+  if (!ok) {
+    log_cb(RETRO_LOG_ERROR, "battery save: bsnes did not write a complete save into %s\n", pending);
+    remove_files(pending);
+    return false;
+  }
+  return promote_files(pending, g_save_dir);
 }
 
 static void remember_sram(void) {
@@ -290,7 +355,9 @@ bool sd_core_load(const char *rom_path, const char *save_dir) {
 void sd_core_unload(void) {
   if (!g_loaded) return;
   /* retro_unload_game makes bsnes write <name>.srm; write_saves makes that write atomic. */
-  if (!write_saves(retro_unload_game)) log_cb(RETRO_LOG_ERROR, "battery save write failed\n");
+  if (!write_saves(retro_unload_game, true)) {
+    log_cb(RETRO_LOG_ERROR, "battery save write failed on unload\n");
+  }
   forget_sram();
   g_loaded = false;
   g_state_size = 0;
@@ -300,7 +367,7 @@ bool sd_core_loaded(void) { return g_loaded; }
 
 bool sd_core_sram_flush(void) {
   if (!g_loaded) return false;
-  bool ok = write_saves(sd_bsnes_save_ram);
+  bool ok = write_saves(sd_bsnes_save_ram, false);
   if (ok) remember_sram();
   return ok;
 }
