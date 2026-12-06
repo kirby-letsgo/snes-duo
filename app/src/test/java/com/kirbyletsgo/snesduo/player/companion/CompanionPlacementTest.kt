@@ -68,4 +68,25 @@ class CompanionPlacementTest {
         assertEquals(Step.Close, CompanionPlacement.step(p2, Target.Presentation(3), started = false))
         assertEquals(Step.Close, CompanionPlacement.step(p2, Target.None, started = false))
     }
+
+    @Test fun `a target lost three times within ten seconds is given up`() {
+        val retries = CompanionPlacement.Retries(max = 3, windowMs = 10_000)
+        val p2 = Target.Presentation(2)
+        assertEquals(false, retries.lost(p2, now = 0))
+        assertEquals(false, retries.lost(p2, now = 4_000))
+        assertEquals(false, retries.lost(Target.Activity(0), now = 5_000))
+        assertEquals(true, retries.lost(p2, now = 9_000))
+    }
+
+    @Test fun `losses outside the window don't count and reset clears them`() {
+        val retries = CompanionPlacement.Retries(max = 3, windowMs = 10_000)
+        val p2 = Target.Presentation(2)
+        retries.lost(p2, now = 0)
+        retries.lost(p2, now = 1_000)
+        assertEquals(false, retries.lost(p2, now = 10_500))
+        retries.reset()
+        assertEquals(false, retries.lost(p2, now = 11_000))
+        assertEquals(false, retries.lost(p2, now = 11_500))
+        assertEquals(true, retries.lost(p2, now = 12_000))
+    }
 }

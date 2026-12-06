@@ -4,6 +4,7 @@ import android.app.Activity
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.WindowManager
@@ -14,15 +15,20 @@ import com.kirbyletsgo.snesduo.player.companion.CompanionPlacement.Target
 /**
  * Puts [controller] on the display the game isn't on ([CompanionPlacement]) and keeps it there as displays come and
  * go: hidden while the game is stopped (HOME), closed when its display goes away, opened again (or moved) when a
- * display is added or the game changes display. [onAvailable] says whether a companion window exists, so the caller
- * only runs the pack's script while there is somewhere to show it. Every placement decision is logged with the
- * displays it was based on. Main thread only.
+ * display is added or the game changes display. A window Android takes away is re-placed, at most a few times per
+ * target ([CompanionPlacement.Retries]) until the game's next start. [onAvailable] says whether the companion is on
+ * screen ([isShowing]), so the caller only runs the pack's script while it can be seen. Every placement decision is
+ * logged with the displays it was based on. Main thread only.
+ *
+ * The owner MUST call [close] from its onDestroy: a companion activity's session is held statically and reaches the
+ * owner's activity through [controller], so a window left open leaks it.
  */
 class CompanionWindows(
     private val activity: Activity,
     private val controller: CompanionController,
     private val input: CompanionInput,
-    private val onAvailable: (Boolean) -> Unit = {}
+    private val onAvailable: (Boolean) -> Unit = {},
+    private val clock: () -> Long = SystemClock::uptimeMillis
 ) : DisplayManager.DisplayListener {
     private val displays = activity.getSystemService(DisplayManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
@@ -30,14 +36,18 @@ class CompanionWindows(
     private var presentation: CompanionPresentation? = null
     private var session: CompanionActivity.Session? = null
 
-    /** Targets Android refused; tried again after the game comes back (onStart). */
+    /** Targets Android refused or kept taking away; tried again after the game comes back (onStart). */
     private val failed = mutableSetOf<Target>()
+    private val retries = CompanionPlacement.Retries()
     private var opened = false
     private var started = true
-    private var hidden = false
 
-    /** True while the companion has a window. */
-    val isShowing: Boolean get() = target != Target.None
+    /** The companion activity is stopped (e.g. HOME on its display) while it's still the companion's window. */
+    private var activityStopped = false
+    private var reported = false
+
+    /** True while the companion is on screen. */
+    val isShowing: Boolean get() = target != Target.None && !(target is Target.Activity && activityStopped)
 
     /** Shows the companion if there is another display; false on a one-display device. */
     fun open(): Boolean {
@@ -59,39 +69,34 @@ class CompanionWindows(
 
     fun onStop() {
         started = false
-        presentation?.let {
-            it.hide()
-            hidden = true
-        }
-        session?.let {
-            CompanionActivity.sendToBack(it)
-            hidden = true
-        }
+        presentation?.hide()
+        session?.let(CompanionActivity::sendToBack)
     }
 
     fun onStart() {
         started = true
         failed.clear()
-        if (hidden) {
-            hidden = false
-            presentation?.let(::showAgain)
-            session?.let { CompanionActivity.raise(activity, it) }
-        }
+        retries.reset()
+        presentation?.let(::showAgain)
+        session?.let { CompanionActivity.raise(activity, it) }
         if (opened) reconcile("start")
     }
 
+    /** Shows a Presentation we hid in [onStop] again, unless it ended or its display went away meanwhile. */
     private fun showAgain(p: CompanionPresentation) {
-        try {
-            p.show()
-        } catch (e: WindowManager.InvalidDisplayException) {
-            Log.w(TAG, "Companion display gone while the game was stopped", e)
+        if (!p.hiddenByUs) return
+        // Not p.isShowing: Dialog.isShowing() is false after hide() too. isEnded is set by a dismiss (onStop).
+        if (!p.isEnded && p.display.isValid) {
+            p.show() // after our hide() this only makes the window visible again
+        } else {
+            Log.i(TAG, "Companion presentation ended while the game was stopped")
             tearDown()
         }
     }
 
     private fun reconcile(reason: String) {
-        if (!opened) return
-        val gameDisplay = activity.display?.displayId ?: CompanionPlacement.MAIN_DISPLAY
+        if (!opened || activity.isFinishing || activity.isDestroyed) return
+        val gameDisplay = gameDisplayId()
         val facts = displayFacts()
         val desired = CompanionPlacement.choose(
             gameDisplay,
@@ -113,6 +118,11 @@ class CompanionWindows(
             }
         }
     }
+
+    /** The game window's display (its decor view's once attached; Activity.display otherwise). */
+    private fun gameDisplayId(): Int = activity.window?.decorView?.display?.displayId
+        ?: runCatching { activity.display?.displayId }.getOrNull()
+        ?: CompanionPlacement.MAIN_DISPLAY
 
     private fun displayFacts(): List<CompanionPlacement.DisplayFacts> {
         val manager = displays ?: return emptyList()
@@ -147,54 +157,82 @@ class CompanionWindows(
         p.setOnDismissListener {
             if (presentation === p) { // dismissed by Android (its display went away), not by tearDown()
                 presentation = null
-                setTarget(Target.None)
-                handler.post { reconcile("presentation dismissed") }
+                lost(Target.Presentation(displayId), "presentation dismissed")
             }
         }
-        return try {
+        val error = try {
             p.show()
-            presentation = p
-            true
+            null
         } catch (e: WindowManager.InvalidDisplayException) {
-            Log.w(TAG, "Companion display $displayId unavailable", e)
-            false
+            e
         } catch (e: WindowManager.BadTokenException) {
-            Log.w(TAG, "Companion window refused on display $displayId", e)
-            false
+            e
         }
+        if (error != null) {
+            Log.w(TAG, "Companion window refused on display $displayId", error)
+            p.release() // onCreate ran but no onStop will follow
+            return false
+        }
+        presentation = p
+        return true
     }
 
     private fun showActivity(displayId: Int): Boolean {
+        activityStopped = false
         lateinit var created: CompanionActivity.Session
-        val s = CompanionActivity.show(activity, displayId, controller, input) {
-            if (session === created) {
-                Log.i(TAG, "Companion activity closed outside the game")
-                session = null
-                setTarget(Target.None)
+        val events = object : CompanionActivity.Events {
+            override fun onVisible(visible: Boolean) {
+                if (session !== created) return
+                activityStopped = !visible
+                report()
             }
-        } ?: return false
-        created = s
-        session = s
+
+            override fun onLost() {
+                if (session !== created) return
+                session = null
+                lost(Target.Activity(displayId), "companion activity closed outside the game")
+            }
+        }
+        created = CompanionActivity.show(activity, displayId, controller, input, events) ?: return false
+        session = created
         return true
+    }
+
+    /** Android took the window at [at] away: re-place it, unless that keeps happening there. */
+    private fun lost(at: Target, reason: String) {
+        if (retries.lost(at, clock())) {
+            Log.w(TAG, "Companion keeps losing its window at $at; not using it until the game restarts")
+            failed += at
+        }
+        setTarget(Target.None)
+        handler.post { reconcile(reason) }
     }
 
     private fun tearDown() {
         presentation?.let {
             presentation = null
             it.dismiss()
+            it.release() // dismissing a hidden or never-shown one may not reach onStop
         }
         session?.let {
             session = null
             CompanionActivity.close(it)
         }
-        hidden = false
         setTarget(Target.None)
     }
 
     private fun setTarget(to: Target) {
-        val was = isShowing
         target = to
-        if (was != isShowing) onAvailable(isShowing)
+        if (to !is Target.Activity) activityStopped = false
+        report()
+    }
+
+    private fun report() {
+        val now = isShowing
+        if (now != reported) {
+            reported = now
+            onAvailable(now)
+        }
     }
 
     override fun onDisplayAdded(displayId: Int) = reconcile("display $displayId added")

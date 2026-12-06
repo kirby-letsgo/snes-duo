@@ -36,8 +36,9 @@ object CompanionPlacement {
     }
 
     /**
-     * Displays a Presentation may go on, best first: presentation displays, then any other public display (a
-     * built-in second screen might not be flagged as a presentation display). Private displays never.
+     * Displays a Presentation may go on, best first: presentation displays, then any other public display. Private
+     * displays never. The fallback is deliberate: a built-in second screen might not be flagged as a presentation
+     * display. Still to be checked on a device (Thor, RP Duo) using the placement log.
      */
     fun candidates(displays: List<DisplayFacts>): List<Int> =
         displays.filter { !it.private }.sortedBy { !it.presentation }.map { it.id }
@@ -63,6 +64,24 @@ object CompanionPlacement {
             Target.Activity(mainDisplayId).takeIf { it !in failed }?.let { return it }
         }
         return Target.None
+    }
+
+    /**
+     * Counts how often each target's window was lost (Android dismissed or closed it) so re-placing can't loop: the
+     * [max]th loss within [windowMs] means give up on that target until [reset] (the game's next start).
+     */
+    class Retries(private val max: Int = 3, private val windowMs: Long = 10_000) {
+        private val losses = HashMap<Target, ArrayDeque<Long>>()
+
+        /** Records a loss at [now] (ms); true when the target should be given up. */
+        fun lost(target: Target, now: Long): Boolean {
+            val times = losses.getOrPut(target) { ArrayDeque() }
+            times.addLast(now)
+            while (times.isNotEmpty() && now - times.first() >= windowMs) times.removeFirst()
+            return times.size >= max
+        }
+
+        fun reset() = losses.clear()
     }
 
     /** While the game is stopped ([started] false) nothing opens; a window whose place is gone still closes. */

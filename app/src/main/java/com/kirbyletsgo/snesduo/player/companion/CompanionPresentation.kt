@@ -25,11 +25,21 @@ class CompanionPresentation(
     private val input: CompanionInput
 ) : Presentation(context, display) {
     private val owner = ComposeHostOwner()
+    private var textFocusHook: ((Boolean) -> Unit)? = null
+
+    /** True between our own [hide] and the next [show]. */
+    var hiddenByUs = false
+        private set
+
+    /** Ended: dismissed or [release]d; can't be shown again. */
+    val isEnded: Boolean get() = owner.isDestroyed
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window?.setUpForCompanion()
-        controller.onTextFocus = { editing -> window?.setTextEntry(editing) }
+        val hook: (Boolean) -> Unit = { editing -> window?.setTextEntry(editing) }
+        textFocusHook = hook
+        controller.onTextFocus = hook
         setContentView(companionView(context, owner) { controller.Content() })
     }
 
@@ -40,6 +50,7 @@ class CompanionPresentation(
 
     /** Dialog.show() after hide() only makes the window visible again (no onStart), so resume here too. */
     override fun show() {
+        hiddenByUs = false
         super.show()
         owner.onHostStart()
     }
@@ -47,13 +58,20 @@ class CompanionPresentation(
     override fun hide() {
         owner.onHostStop()
         super.hide()
+        hiddenByUs = true
     }
 
     /** Called when dismissed (also when its display goes away). */
     override fun onStop() {
-        controller.onTextFocus = {}
-        owner.destroy()
+        release()
         super.onStop()
+    }
+
+    /** Ends this window's companion hookup; also used when [show] failed (no onStop follows then). */
+    fun release() {
+        textFocusHook?.let { if (controller.onTextFocus === it) controller.onTextFocus = {} }
+        textFocusHook = null
+        owner.destroy()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = input.onKey(event) || super.dispatchKeyEvent(event)

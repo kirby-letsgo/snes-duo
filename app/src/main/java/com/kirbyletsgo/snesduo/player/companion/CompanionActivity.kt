@@ -17,7 +17,8 @@ import com.kirbyletsgo.snesduo.companion.android.setUpForCompanion
 /**
  * The companion on the main display while the game runs on a secondary one (Android only allows a Presentation on
  * secondary displays). Its own task, started and finished by the game through [show] and [close]; never runs on its
- * own. Not focusable; keys and joystick motion go to the game. Each instance has its own [ComposeHostOwner].
+ * own (started without a session, e.g. after process death, it finishes at once). Not focusable; keys and joystick
+ * motion go to the game. Each instance has its own [ComposeHostOwner].
  */
 class CompanionActivity : Activity() {
     /** One game's link to its companion activity. Main thread only. */
@@ -25,14 +26,23 @@ class CompanionActivity : Activity() {
         internal val displayId: Int,
         internal val controller: CompanionController,
         internal val input: CompanionInput,
-        /** The activity finished without the game asking (e.g. Android or the player closed it). */
-        internal val onLost: () -> Unit
+        internal val events: Events
     ) {
         internal var activity: CompanionActivity? = null
     }
 
+    /** What the game hears about its companion activity. */
+    interface Events {
+        /** Started (true) or stopped (false), e.g. HOME pressed on its display. */
+        fun onVisible(visible: Boolean)
+
+        /** Finished without the game asking (Android or the player closed it). */
+        fun onLost()
+    }
+
     private val owner = ComposeHostOwner()
     private var session: Session? = null
+    private var textFocusHook: ((Boolean) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,23 +54,30 @@ class CompanionActivity : Activity() {
         session = s
         s.activity = this
         window.setUpForCompanion()
-        s.controller.onTextFocus = { editing -> window.setTextEntry(editing) }
+        val hook: (Boolean) -> Unit = { editing -> window.setTextEntry(editing) }
+        textFocusHook = hook
+        s.controller.onTextFocus = hook
         setContentView(companionView(this, owner) { s.controller.Content() })
     }
 
     override fun onStart() {
         super.onStart()
         owner.onHostStart()
+        mine()?.events?.onVisible(true)
     }
 
     override fun onStop() {
         owner.onHostStop()
+        mine()?.events?.onVisible(false)
         super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (current !== session) recreate() // a new game's companion
+        when {
+            current == null -> finishAndRemoveTask() // its game already closed it
+            current !== session -> recreate() // a new game's companion
+        }
     }
 
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
@@ -75,22 +92,29 @@ class CompanionActivity : Activity() {
         session?.input?.onMotion?.invoke(event) == true || super.dispatchGenericMotionEvent(event)
 
     override fun onDestroy() {
-        owner.destroy()
-        session?.let {
-            if (it.activity === this) {
-                it.activity = null
-                it.controller.onTextFocus = {}
-                if (isFinishing && current === it) {
+        owner.destroy() // no-op if onCreate finished before attaching it
+        session?.let { s ->
+            textFocusHook?.let { if (s.controller.onTextFocus === it) s.controller.onTextFocus = {} }
+            if (s.activity === this) {
+                s.activity = null
+                if (isFinishing && current === s) {
                     current = null
-                    it.onLost()
+                    s.events.onLost()
                 }
             }
         }
+        textFocusHook = null
+        session = null
         super.onDestroy()
     }
 
+    /** This instance's session while it's still the game's current one. */
+    private fun mine(): Session? = session?.takeIf { it === current && it.activity === this }
+
     companion object {
         private const val TAG = "CompanionActivity"
+
+        /** Holds the controller (and through it the game's activity) until [close]: the game must close it. */
         private var current: Session? = null
 
         /** Shows [controller] on display [displayId]; null if Android refused. */
@@ -99,10 +123,10 @@ class CompanionActivity : Activity() {
             displayId: Int,
             controller: CompanionController,
             input: CompanionInput,
-            onLost: () -> Unit
+            events: Events
         ): Session? {
             current?.let(::close)
-            val session = Session(displayId, controller, input, onLost)
+            val session = Session(displayId, controller, input, events)
             current = session
             return if (start(from, displayId)) {
                 session
