@@ -9,7 +9,10 @@ import com.kirbyletsgo.snesduo.engine.NativeCore
 
 /**
  * Streams the core's audio to the speaker at the device's native rate (low-latency path, no mixer
- * resampling). Call [pump] once per emulated frame on the emulation thread.
+ * resampling). Call [pump] once per emulated frame on the emulation thread. Samples a non-blocking write
+ * doesn't take are carried to the next call ([PcmCarry]); a track the audio server killed is rebuilt. Muted
+ * (fast-forward), the core's audio is read and dropped and the speaker is paused and emptied; unmuting starts
+ * again from a buffer primed with silence, so rate control starts from its target fill.
  */
 class AudioOut {
     private val sampleRate: Int = AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC)
@@ -23,7 +26,20 @@ class AudioOut {
 
     private val targetFrames = maxOf(minBufferFrames, sampleRate * TARGET_MS / 1000)
 
-    private val track = AudioTrack.Builder()
+    private var track: AudioTrack = buildTrack()
+
+    private val control = RateControl(sampleRate.toDouble(), targetFrames)
+    private val scratch = ShortArray(SCRATCH_SAMPLES)
+    private val carry = PcmCarry(CARRY_SAMPLES)
+    private var written = 0L
+    private var headBase = 0
+    private var errorLogged = false
+    private var muted = false
+    private var paused = false
+    private var primeOnResume = false
+    private var pumpsSinceRebuild = REBUILD_MIN_PUMPS
+
+    private fun buildTrack(): AudioTrack = AudioTrack.Builder()
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME)
@@ -41,40 +57,95 @@ class AudioOut {
         .build()
         .also { t -> runCatching { t.setBufferSizeInFrames(t.bufferCapacityInFrames) } }
 
-    private val control = RateControl(sampleRate.toDouble(), targetFrames)
-    private val scratch = ShortArray(SCRATCH_SAMPLES)
-    private var written = 0L
-    private var headBase = 0
-    private var errorLogged = false
-
     fun start() {
         NativeCore.setOutputRate(sampleRate.toDouble())
         track.play()
+        prime()
+    }
+
+    /** True while fast-forwarding: audio is dropped and the speaker silent. Unmuting starts from a primed buffer. */
+    fun setMuted(mute: Boolean) {
+        if (mute == muted) return
+        muted = mute
+        if (mute) {
+            track.pause()
+            track.flush()
+            carry.clear()
+        } else if (paused) {
+            primeOnResume = true // the flushed track is empty
+        } else {
+            track.play()
+            prime()
+        }
+    }
+
+    fun pump() {
+        pumpsSinceRebuild++
+        var frames = NativeCore.readAudio(scratch)
+        while (frames > 0) {
+            if (!muted) write(frames * 2)
+            // A short read means the core's queue is drained.
+            frames = if (frames * 2 < scratch.size) 0 else NativeCore.readAudio(scratch)
+        }
+        if (!muted) NativeCore.setOutputRate(control.next(queued()))
+    }
+
+    fun pause() {
+        paused = true
+        if (!muted) track.pause()
+    }
+
+    /** Plays on from where [pause] stopped (re-primed only if unmuted while paused). Muted, it stays silent. */
+    fun resume() {
+        if (!paused) return
+        paused = false
+        if (muted) return
+        track.play()
+        if (primeOnResume) prime()
+        primeOnResume = false
+    }
+
+    fun release() {
+        track.stop()
+        track.release()
+    }
+
+    /** Starts counting afresh and fills the speaker to its target with silence. */
+    private fun prime() {
         restartCount()
+        carry.clear()
         val silence = ShortArray(targetFrames * 2)
         val accepted = track.write(silence, 0, silence.size, AudioTrack.WRITE_NON_BLOCKING)
         if (accepted > 0) written += accepted / 2
     }
 
-    fun pump() {
-        var frames = NativeCore.readAudio(scratch)
-        while (frames > 0) {
-            val samples = track.write(scratch, 0, frames * 2, AudioTrack.WRITE_NON_BLOCKING)
-            if (samples > 0) written += samples / 2
-            if (samples < 0) logWriteError(samples)
-            // A short read means the core's queue is drained.
-            frames = if (frames * 2 < scratch.size) 0 else NativeCore.readAudio(scratch)
+    private fun write(samples: Int) {
+        val result = carry.write(scratch, samples) { data, offset, length ->
+            track.write(data, offset, length, AudioTrack.WRITE_NON_BLOCKING)
         }
-        NativeCore.setOutputRate(control.next(queued()))
+        when {
+            result >= 0 -> written += result / 2
+            result == AudioTrack.ERROR_DEAD_OBJECT -> rebuild()
+            else -> logWriteError(result)
+        }
     }
 
-    fun pause() = track.pause()
-
-    fun resume() = track.play()
-
-    fun release() {
-        track.stop()
-        track.release()
+    /**
+     * The audio server dropped our track (e.g. the output device changed): open a new one and carry on. At most once
+     * every [REBUILD_MIN_PUMPS] frames, so a server that keeps killing tracks costs some silence, not a rebuild loop.
+     */
+    private fun rebuild() {
+        if (pumpsSinceRebuild < REBUILD_MIN_PUMPS) {
+            carry.clear()
+            return
+        }
+        pumpsSinceRebuild = 0
+        Log.w(TAG, "AudioTrack died; reopening")
+        runCatching { track.release() }
+        track = buildTrack()
+        if (!muted && !paused) track.play()
+        prime()
+        primeOnResume = false
     }
 
     private fun restartCount() {
@@ -112,5 +183,7 @@ class AudioOut {
         const val TARGET_MS = 40
         const val BYTES_PER_FRAME = 4
         const val SCRATCH_SAMPLES = 8192
+        const val CARRY_SAMPLES = 8192
+        const val REBUILD_MIN_PUMPS = 60
     }
 }
