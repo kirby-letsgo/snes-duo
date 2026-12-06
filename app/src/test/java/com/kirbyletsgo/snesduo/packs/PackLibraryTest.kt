@@ -5,6 +5,7 @@ import com.kirbyletsgo.snesduo.companion.PackProblem
 import com.kirbyletsgo.snesduo.companion.runtime.CartMap
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
@@ -121,6 +122,37 @@ class PackLibraryTest {
         assertTrue(second != library.fingerprint("exact"))
         assertNull(library.fingerprint("gone"))
         assertNull(library.fingerprint("../escape"))
+    }
+
+    @Test fun `file contents containing separators can't make two packs collide`() {
+        val a = File(tmp.root, "a").apply { mkdirs() }
+        File(a, "a").writeText("x\u0000b\u0000y")
+        val b = File(tmp.root, "b").apply { mkdirs() }
+        File(b, "a").writeText("x")
+        File(b, "b").writeText("y")
+        assertTrue(PackLibrary.fingerprintDir(a)!! != PackLibrary.fingerprintDir(b)!!)
+    }
+
+    @Test fun `symlinks in a pack are not followed`() {
+        pack("exact", """{"crc32":["0000ABCD"]}""")
+        val outside = File(tmp.root, "outside.txt").apply { writeText("one") }
+        val before = library.fingerprint("exact")
+        Files.createSymbolicLink(File(tmp.root, "packs/exact/link.txt").toPath(), outside.toPath())
+        val outsideDir = File(tmp.root, "outsideDir").apply { mkdirs() }
+        File(outsideDir, "f").writeText("one")
+        Files.createSymbolicLink(File(tmp.root, "packs/exact/linkdir").toPath(), outsideDir.toPath())
+        assertEquals(before, library.fingerprint("exact"))
+        outside.writeText("two")
+        File(outsideDir, "f").writeText("two")
+        assertEquals(before, library.fingerprint("exact"))
+    }
+
+    @Test fun `fingerprinting first cleans up an interrupted install`() {
+        pack("exact", """{"crc32":["0000ABCD"]}""")
+        val packs = File(tmp.root, "packs")
+        val kept = File(packs, "exact").renameTo(File(packs, ".old-123"))
+        assertTrue(kept)
+        assertEquals(64, library.fingerprint("exact")?.length)
     }
 
     @Test fun `problem type is the loader's`() {

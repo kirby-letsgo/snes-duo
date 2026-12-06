@@ -9,8 +9,13 @@ import com.kirbyletsgo.snesduo.companion.PackProblem
 import com.kirbyletsgo.snesduo.companion.PackStore
 import com.kirbyletsgo.snesduo.companion.runtime.RuntimePack
 import com.kirbyletsgo.snesduo.saves.AtomicFiles
+import java.io.DataOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Files
+import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -80,24 +85,12 @@ class PackLibrary(
     }
 
     /**
-     * Identifies the installed files of pack [packId] (SHA-256 over every file's relative path and bytes, in path
-     * order), so a consent answer is asked again once the pack changes. Null when the pack isn't installed.
+     * Identifies the installed files of pack [packId], so a consent answer is asked again once the pack changes. Null
+     * when the pack isn't installed or can't be read. Like [PackStore.byId], first cleans up an interrupted install.
      */
     fun fingerprint(packId: String): String? {
-        if (!PackManifest.isValidId(packId)) return null
-        val root = store.dir(packId)
-        if (!root.isDirectory) return null
-        val digest = MessageDigest.getInstance("SHA-256")
-        root.walkTopDown().filter { it.isFile }
-            .map { it.relativeTo(root).invariantSeparatorsPath to it }
-            .sortedBy { it.first }
-            .forEach { (path, file) ->
-                digest.update(path.toByteArray())
-                digest.update(0)
-                digest.update(file.readBytes())
-                digest.update(0)
-            }
-        return digest.digest().joinToString("") { String.format(Locale.ROOT, "%02x", it) }
+        store.byId(packId) ?: return null
+        return fingerprintDir(store.dir(packId))
     }
 
     /** [packId] must be a valid pack id (they come from installed manifests), so the file stays inside [dataDir]. */
@@ -131,7 +124,46 @@ class PackLibrary(
         }
     }
 
-    private companion object {
-        const val COPY_BUFFER = 64 * 1024
+    internal companion object {
+        private const val COPY_BUFFER = 64 * 1024
+
+        /** Only the digest matters (OutputStream.nullOutputStream needs API 33). */
+        private object Discard : OutputStream() {
+            override fun write(b: Int) = Unit
+
+            override fun write(b: ByteArray, off: Int, len: Int) = Unit
+        }
+
+        private fun writeEntry(out: DataOutputStream, path: String, file: File) {
+            val pathBytes = path.toByteArray(Charsets.UTF_8)
+            out.writeInt(pathBytes.size)
+            out.write(pathBytes)
+            out.writeLong(file.length())
+            file.inputStream().use { it.copyTo(out, COPY_BUFFER) }
+        }
+
+        /**
+         * SHA-256 over every regular file under [root] in path order: each path's UTF-8 length and bytes, then the
+         * file's length and contents (length prefixes, so no two different folders hash the same input). Symbolic
+         * links are skipped, never followed. Null if [root] isn't a folder or a file can't be read.
+         */
+        fun fingerprintDir(root: File): String? {
+            if (!root.isDirectory || Files.isSymbolicLink(root.toPath())) return null
+            val digest = MessageDigest.getInstance("SHA-256")
+            return try {
+                val files = root.walkTopDown()
+                    .onEnter { it == root || !Files.isSymbolicLink(it.toPath()) }
+                    .filter { !Files.isSymbolicLink(it.toPath()) && it.isFile }
+                    .map { it.relativeTo(root).invariantSeparatorsPath to it }
+                    .sortedBy { it.first }
+                    .toList()
+                DataOutputStream(DigestOutputStream(Discard, digest)).use { out ->
+                    files.forEach { (path, file) -> writeEntry(out, path, file) }
+                }
+                digest.digest().joinToString("") { String.format(Locale.ROOT, "%02x", it) }
+            } catch (ignored: IOException) {
+                null // unreadable: no fingerprint, so no stored answer applies
+            }
+        }
     }
 }
