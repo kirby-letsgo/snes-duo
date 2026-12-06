@@ -27,17 +27,20 @@ interface EmuEvents {
 }
 
 /**
- * Owns the core for one game: loads it, runs frames at the game's rate (faster, muted, while fast-forward is held),
- * feeds audio and video, runs [EmuCommand]s between frames, writes the battery save when it changes and when paused,
- * and unloads the game (writing the save again) when [quit] is called. All NativeCore and AudioOut calls happen on
- * this thread: it reads [InputMapper.fastForward] each frame and applies the speed and mute itself.
+ * Owns the core for one game: loads it, runs frames at the game's rate (faster, muted, while fast-forward is held;
+ * stepping back through the rewind history, muted, while rewind is held), feeds audio and video, runs [EmuCommand]s
+ * between frames, writes the battery save when it changes and when paused, and unloads the game (writing the save
+ * again) when [quit] is called. All NativeCore and AudioOut calls happen on this thread: it reads
+ * [InputMapper.fastForward] and [InputMapper.rewind] each frame and applies the speed and mute itself.
+ * [rewindBufferMb] is the rewind history's memory budget; 0 turns rewind off.
  */
 class EmuThread(
     private val romPath: String,
     private val saveDir: File,
     private val input: InputMapper,
     private val frames: FrameExchange,
-    private val events: EmuEvents
+    private val events: EmuEvents,
+    private val rewindBufferMb: Int = 0
 ) : Thread("emu") {
     @Volatile private var running = true
 
@@ -47,6 +50,9 @@ class EmuThread(
     @Volatile var ffSpeed = GlobalSettings.DEFAULT_FF_SPEED
 
     private val commands = ConcurrentLinkedQueue<EmuCommand>()
+
+    /** The loop's last mode was rewinding (emulation thread only). */
+    private var rewinding = false
 
     /** Set once the thread stops taking commands; anything posted after that is answered right away. */
     @Volatile private var closed = false
@@ -108,18 +114,25 @@ class EmuThread(
             events.onError("Couldn't load this ROM")
             return
         }
-        val session = GameSession(NativeCoreAdapter, StateSlots(File(saveDir, "states")), events::onNotice)
+        val fps = NativeCore.fps()
+        val session = GameSession(
+            NativeCoreAdapter,
+            StateSlots(File(saveDir, "states")),
+            events::onNotice,
+            rewind = startRewind(fps)
+        )
         var created: AudioOut? = null
         try {
             val audio = AudioOut().also { created = it }
-            val pacer = FramePacer(NativeCore.fps())
+            val pacer = FramePacer(fps)
+            val rewindPacer = FramePacer(REWIND_STEPS_PER_SECOND)
             audio.start()
             while (running) {
                 runCommands(session)
                 if (paused) {
                     waitWhilePaused(session, audio, pacer)
                 } else {
-                    runOneFrame(session, audio, pacer)
+                    runOneFrame(session, audio, pacer, rewindPacer)
                 }
             }
         } catch (ignored: InterruptedException) {
@@ -130,6 +143,9 @@ class EmuThread(
             // AudioTrack and friends throw runtime exceptions; report them instead of crashing the process.
             events.onError("Playback stopped: ${e.message}")
         } finally {
+            if (session.rewindInterval > RewindPolicy.BASE_INTERVAL) {
+                Log.i(TAG, "Rewind recorded every ${session.rewindInterval}th frame to keep full speed")
+            }
             // Unload first so the battery save is written even if releasing audio throws.
             try {
                 runPendingSaves(session)
@@ -138,6 +154,19 @@ class EmuThread(
                 runCatching { created?.release() }
             }
         }
+    }
+
+    /**
+     * Sets up this game's rewind history. Null when rewind is off, or when there isn't memory for it (the player is
+     * told; the game runs without rewind).
+     */
+    private fun startRewind(fps: Double): RewindPolicy? {
+        if (rewindBufferMb <= 0) return null
+        if (!NativeCore.rewindConfigure(rewindBufferMb * BYTES_PER_MB)) {
+            events.onNotice("Not enough memory for rewind; it's off for this game")
+            return null
+        }
+        return RewindPolicy(frameNanos = (NANOS_PER_SECOND / fps).toLong())
     }
 
     private fun waitWhilePaused(session: GameSession, audio: AudioOut, pacer: FramePacer) {
@@ -185,19 +214,36 @@ class EmuThread(
         }
     }
 
-    private fun runOneFrame(session: GameSession, audio: AudioOut, pacer: FramePacer) {
-        // Rewind (input.rewind) arrives in Plan 3; holding its button does nothing yet.
-        val speed = if (input.fastForward) ffSpeed.coerceIn(GlobalSettings.FF_SPEEDS) else 1
-        if (speed != pacer.speed) {
-            // Together: the pacer runs faster, battery-save timing stays in wall-clock time, the speaker goes quiet.
-            pacer.speed = speed
-            session.speed = speed
-            audio.setMuted(speed > 1)
+    /**
+     * One step of play: a frame at the current speed, or, while rewind is held, one step back through the history
+     * ([REWIND_STEPS_PER_SECOND] a second; each step goes back [RewindPolicy.interval] frames, so with the usual 4 that
+     * is real-time reverse; at the oldest moment each step shows it again). Holding rewind with nothing recorded yet
+     * (just after starting, loading a state or resetting) freezes the game: no frame runs until rewind is released.
+     */
+    private fun runOneFrame(session: GameSession, audio: AudioOut, pacer: FramePacer, rewindPacer: FramePacer) {
+        val mode = PlaybackMode.of(input.rewind, session.canRewind, input.fastForward, ffSpeed)
+        if (mode.speed != pacer.speed) {
+            // Together: the pacer runs faster and battery-save timing stays in wall-clock time.
+            pacer.speed = mode.speed
+            session.speed = mode.speed
         }
-        session.runFrame(input.buttonsForFrame())
-        if (frames.publish()) events.onFrame()
+        audio.setMuted(mode.muted) // no-op unless it changed
+        if (mode.rewinding != rewinding) {
+            // Each clock starts afresh when its mode begins, so neither tries to catch up on the other's time.
+            rewinding = mode.rewinding
+            pacer.reset()
+            rewindPacer.reset()
+        }
+        val drawn = if (mode.rewinding) {
+            // False with an empty history: nothing runs, so the game stays frozen while rewind is held.
+            session.rewindStep()
+        } else {
+            session.runFrame(input.buttonsForFrame())
+            true
+        }
+        if (drawn && frames.publish()) events.onFrame()
         audio.pump()
-        val delay = pacer.delayNanos(System.nanoTime())
+        val delay = (if (mode.rewinding) rewindPacer else pacer).delayNanos(System.nanoTime())
         if (delay > 0) sleep(delay / 1_000_000, (delay % 1_000_000).toInt())
     }
 
@@ -221,5 +267,8 @@ class EmuThread(
         const val QUIT_TIMEOUT_MS = 2000L
         const val ACQUIRE_POLL_MS = 100L
         const val ACQUIRE_TIMEOUT_MS = 8000L
+        const val REWIND_STEPS_PER_SECOND = 15.0
+        const val BYTES_PER_MB = 1024L * 1024L
+        const val NANOS_PER_SECOND = 1_000_000_000.0
     }
 }

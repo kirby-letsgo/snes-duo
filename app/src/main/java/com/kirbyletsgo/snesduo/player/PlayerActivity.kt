@@ -155,7 +155,8 @@ class PlayerActivity : ComponentActivity() {
         settings = PlayerSettings(global.ffSpeed, video)
         applyVideo()
         val input = InputMapper(global.controls).also { mapper = it }
-        emu = EmuThread(romPath, saveDir, input, frames, Events(graph.sessions, token)).also {
+        val events = Events(graph.sessions, token)
+        emu = EmuThread(romPath, saveDir, input, frames, events, rewindBufferMb = global.rewindBudgetMb).also {
             it.ffSpeed = global.ffSpeed
             it.paused = !isStarted() || menu != null
             it.start()
