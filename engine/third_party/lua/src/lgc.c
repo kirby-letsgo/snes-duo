@@ -539,23 +539,20 @@ static void traversestrongtable (global_State *g, Table *h) {
 }
 
 
+/* SNES Duo: weak keys ('k' in __mode) are ignored, keys are always strong. Ephemeron tables
+** make the atomic GC phase quadratic (convergeephemerons re-traverses them until nothing
+** changes), so a pack could stall the emulation thread inside the collector, where no budget
+** check runs. Weak values ('v') stay: traverseweakvalue is linear. */
 static lu_mem traversetable (global_State *g, Table *h) {
-  const char *weakkey, *weakvalue;
+  const char *weakvalue;
   const TValue *mode = gfasttm(g, h->metatable, TM_MODE);
   TString *smode;
   markobjectN(g, h->metatable);
   if (mode && ttisshrstring(mode) &&  /* is there a weak mode? */
       (cast_void(smode = tsvalue(mode)),
-       cast_void(weakkey = strchr(getshrstr(smode), 'k')),
        cast_void(weakvalue = strchr(getshrstr(smode), 'v')),
-       (weakkey || weakvalue))) {  /* is really weak? */
-    if (!weakkey)  /* strong keys? */
-      traverseweakvalue(g, h);
-    else if (!weakvalue)  /* strong values? */
-      traverseephemeron(g, h, 0);
-    else  /* all weak */
-      linkgclist(h, g->allweak);  /* nothing to traverse now */
-  }
+       weakvalue != NULL))  /* weak values? (weak keys are ignored) */
+    traverseweakvalue(g, h);
   else  /* not weak */
     traversestrongtable(g, h);
   return 1 + h->alimit + 2 * allocsizenode(h);

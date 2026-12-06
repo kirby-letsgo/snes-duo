@@ -3,6 +3,9 @@ package com.kirbyletsgo.snesduo.engine
 /**
  * JNI facade over the companion pack's Lua sandbox (pack_script.c). One script at a time, process-wide. Call
  * everything from the emulation thread, between frames (the game's memory is read directly).
+ *
+ * Pack Lua differs from stock Lua 5.4: no io/os/debug/package/coroutine/load*, `setmetatable` refuses `__gc`,
+ * weak keys are ignored (`__mode = "k"` keeps keys strong; `"v"` works), and patterns are at most 4 KiB.
  */
 object NativeScript {
     init {

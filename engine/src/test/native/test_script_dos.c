@@ -85,6 +85,30 @@ static void integer_keys_do_not_collide(void) {
   CHECK_JSON(fx_tick(0), "{\"n\":true}");
 }
 
+/* C3: an ephemeron chain made the atomic GC phase quadratic; weak keys are now
+ * strong. */
+static void weak_keys_are_strong(void) {
+  tick_case("ephemeron chain",
+            "init = function() local wk = setmetatable({}, { __mode = 'k' }) "
+            "local keys = {} "
+            "for i = 1, 60000 do keys[i] = {} end "
+            "for i = 60000, 2, -1 do local j = math.random(i) keys[i], keys[j] "
+            "= keys[j], keys[i] end "
+            "for i = 1, 59999 do wk[keys[i]] = keys[i + 1] end root = keys[1] "
+            "holder = wk end "
+            "function update() local x = {} for i = 1, 20000 do x[i] = {} end "
+            "return {} end",
+            NULL, 250);
+  /* Weak values still work. */
+  CHECK(fx_load("local wv = setmetatable({}, { __mode = 'v' }) "
+                "function update() wv[1] = {} local x = {} for i = 1, 200000 "
+                "do x[i % 100] = {} end "
+                "return { gone = wv[1] == nil } end",
+                SD_CART_NONE, NULL));
+  const char *json = fx_tick(0);
+  CHECK(json != NULL);
+}
+
 /* I1: turning the result into JSON is charged to the call's budget. */
 static void json_walk_is_charged(void) {
   /* update() spends ~40% of the budget (2 instructions per iteration); the
@@ -102,6 +126,7 @@ int main(void) {
   fx_reset(0, 0);
   pattern_steps_are_metered();
   integer_keys_do_not_collide();
+  weak_keys_are_strong();
   json_walk_is_charged();
   sd_script_unload();
   TEST_EXIT("script_dos");

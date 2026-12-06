@@ -13,7 +13,11 @@ struct lua_State;
 
 /* The companion pack's Lua sandbox. One script at a time; call everything from the emulation
  * thread, between frames. Errors never escape: a failing call returns NULL/false with the reason in
- * sd_script_last_error(). */
+ * sd_script_last_error().
+ *
+ * Differences from stock Lua 5.4 that pack authors see: no io/os/debug/package/coroutine/load*;
+ * setmetatable refuses __gc; weak keys are ignored (__mode = "k" keeps keys strong; "v" works);
+ * find/match/gmatch/gsub patterns are at most 4 KiB. */
 
 #define SD_SCRIPT_WRITE_MAX_PER_CALL 64u
 #define SD_SCRIPT_WRITE_MAX_PER_ACTION 256u

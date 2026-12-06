@@ -20,3 +20,8 @@ so these patches keep such work metered or linear:
    (luaH_sdseed, set by lua_newstate from g->seed) before indexing the hash part. Stock Lua
    hashes them as n % ((size-1)|1), so chosen keys (e.g. i*131071) share one chain and
    building the table is O(n^2) in C. The seed is process-wide (one state at a time here).
+
+3. lgc.c (traversetable): weak keys are ignored ('k' in __mode has no effect; keys are
+   always strong). Ephemeron tables make the atomic GC phase quadratic
+   (convergeephemerons), stalling the thread inside the collector (a 60k-entry chain:
+   ~10 s). Weak values ('v') still work: their traversal is linear.
