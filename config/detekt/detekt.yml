@@ -1,0 +1,14 @@
+complexity:
+  LongParameterList:
+    functionThreshold: 8
+    constructorThreshold: 8
+  TooManyFunctions:
+    active: false
+style:
+  MagicNumber:
+    active: false
+  ReturnCount:
+    max: 4
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
