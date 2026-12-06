@@ -24,6 +24,11 @@ class GameSessionTest {
         var flushes = 0
         var lastButtons = -1
         var resets = 0
+        var frames = 0
+        var captures = 0
+        var history = 0
+        var steps = 0
+        var sramChecks = 0
 
         override fun reset() {
             resets++
@@ -31,6 +36,7 @@ class GameSessionTest {
 
         override fun runFrame(buttons: Int) {
             lastButtons = buttons
+            frames++
         }
 
         override fun stateSize() = state.size
@@ -45,16 +51,33 @@ class GameSessionTest {
             return loadOk
         }
 
-        override fun sramChanged() = sramDirty
+        override fun sramChanged(): Boolean {
+            sramChecks++
+            return sramDirty
+        }
 
         override fun flushSram(): Boolean {
             flushes++
             if (flushOk) sramDirty = false
             return flushOk
         }
+
+        override fun rewindCapture(): Boolean {
+            captures++
+            history++
+            return true
+        }
+
+        override fun rewindStep(): Boolean {
+            if (history == 0) return false
+            steps++
+            if (history > 1) history--
+            return true
+        }
     }
 
     private val core = FakeCore()
+    private var now = 0L
     private val errors = mutableListOf<String>()
     private val statesDir by lazy { File(tmp.root, "states") }
     private val session by lazy {
@@ -210,5 +233,82 @@ class GameSessionTest {
         session.execute(EmuCommand.LoadState(3) { results += it }.apply { cancelled = true })
         assertEquals(listOf(false), results)
         assertNull(core.loaded)
+    }
+
+    // Rewind
+
+    /** A session with rewind on (16 ns frames, judged from the start); its nano clock reads [now]. */
+    private fun rewindSession(policy: RewindPolicy = RewindPolicy(frameNanos = 16, warmupFrames = 0)) = GameSession(
+        core = core,
+        slots = StateSlots(statesDir),
+        onSaveError = { errors += it },
+        policy = SramFlushPolicy(checkEvery = 1, settleFrames = 2, minGapFrames = 0),
+        clock = { 42L },
+        rewind = policy,
+        nanoClock = { now }
+    )
+
+    @Test fun `without rewind nothing is captured and stepping back does nothing`() {
+        assertFalse(session.canRewind)
+        assertEquals(0, session.rewindInterval)
+        repeat(8) { session.runFrame(0) }
+        assertEquals(0, core.captures)
+        assertFalse(session.rewindStep())
+        assertEquals(8, core.frames)
+    }
+
+    @Test fun `a snapshot is recorded after every fourth frame`() {
+        val rewinding = rewindSession()
+        assertTrue(rewinding.canRewind)
+        repeat(12) { rewinding.runFrame(0) }
+        assertEquals(3, core.captures)
+    }
+
+    @Test fun `stepping back restores and draws one frame with no buttons, unseen by the battery save`() {
+        val rewinding = rewindSession()
+        repeat(8) { rewinding.runFrame(0x10) }
+        core.sramDirty = true
+        val checks = core.sramChecks
+        val frames = core.frames
+        assertTrue(rewinding.rewindStep())
+        assertEquals(1, core.steps)
+        assertEquals(frames + 1, core.frames)
+        assertEquals(0, core.lastButtons)
+        assertEquals(checks, core.sramChecks)
+        assertEquals(0, core.flushes)
+    }
+
+    @Test fun `stepping back with an empty history runs no frame`() {
+        val rewinding = rewindSession()
+        assertFalse(rewinding.rewindStep())
+        assertEquals(0, core.frames)
+    }
+
+    @Test fun `after stepping back the next snapshot waits a full interval`() {
+        val rewinding = rewindSession()
+        repeat(6) { rewinding.runFrame(0) } // captured at frame 4; 2 frames into the next interval
+        assertTrue(rewinding.rewindStep())
+        repeat(3) { rewinding.runFrame(0) }
+        assertEquals(1, core.captures)
+        rewinding.runFrame(0)
+        assertEquals(2, core.captures)
+    }
+
+    @Test fun `slow capture frames make snapshots less frequent`() {
+        val slowCore = object : Core by core {
+            override fun runFrame(buttons: Int) {
+                core.runFrame(buttons)
+                now += 17 // longer than the 16 ns frame
+            }
+        }
+        val rewinding = GameSession(
+            slowCore,
+            StateSlots(statesDir),
+            {},
+            rewind = RewindPolicy(frameNanos = 16, window = 4, overLimit = 2, warmupFrames = 0),
+            nanoClock = { now }
+        )
+        repeat(8) { rewinding.runFrame(0) }
+        assertEquals(8, rewinding.rewindInterval)
     }
 }

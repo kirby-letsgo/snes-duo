@@ -4,16 +4,19 @@ import com.kirbyletsgo.snesduo.saves.StateSlots
 import java.io.IOException
 
 /**
- * One loaded game on the emulation thread: runs frames, keeps the battery save written ([SramFlushPolicy]), and
- * carries out [EmuCommand]s. Emulation thread only. [onSaveError] reports a battery save that couldn't be written
- * (the previous one is kept: writes are atomic, and the save stays "changed" so the next flush retries).
+ * One loaded game on the emulation thread: runs frames, keeps the battery save written ([SramFlushPolicy]), records
+ * and steps back through the rewind history ([rewind]; null when rewind is off), and carries out [EmuCommand]s.
+ * Emulation thread only. [onSaveError] reports a battery save that couldn't be written (the previous one is kept:
+ * writes are atomic, and the save stays "changed" so the next flush retries). [nanoClock] times capture frames.
  */
 class GameSession(
     private val core: Core,
     private val slots: StateSlots,
     private val onSaveError: (String) -> Unit,
     private val policy: SramFlushPolicy = SramFlushPolicy(),
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val rewind: RewindPolicy? = null,
+    private val nanoClock: () -> Long = System::nanoTime
 ) {
     private var failing = false
 
@@ -24,9 +27,32 @@ class GameSession(
             policy.speed = value
         }
 
+    /** True when this game keeps a rewind history. */
+    val canRewind: Boolean get() = rewind != null
+
+    /** Emulated frames between rewind snapshots (4, or 8 after slowing down); 0 when rewind is off. */
+    val rewindInterval: Int get() = rewind?.interval ?: 0
+
     fun runFrame(buttons: Int) {
+        val start = nanoClock()
         core.runFrame(buttons)
+        val r = rewind
+        if (r != null && r.shouldCapture() && core.rewindCapture()) r.recordCapture(nanoClock() - start, speed)
         if (policy.onFrame(core::sramChanged)) flushSram()
+    }
+
+    /**
+     * Steps back to the newest snapshot and runs one frame from there with no buttons held, which draws its picture.
+     * These frames are invisible to the battery-save policy: rewinding past an in-game save brings back the older
+     * battery RAM, which is written once playing on (or pausing) finds it changed, exactly as after loading a state.
+     * False when rewind is off or there is nothing to step back to.
+     */
+    fun rewindStep(): Boolean {
+        val r = rewind ?: return false
+        if (!core.rewindStep()) return false
+        core.runFrame(0)
+        r.onRewound()
+        return true
     }
 
     /** Writes the battery save if it changed since it was last written (pause, quit). */

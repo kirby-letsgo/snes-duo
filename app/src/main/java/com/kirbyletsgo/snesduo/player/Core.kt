@@ -18,6 +18,12 @@ interface Core {
     fun sramChanged(): Boolean
 
     fun flushSram(): Boolean
+
+    /** Records the current moment in the rewind history; false when rewind is off. */
+    fun rewindCapture(): Boolean
+
+    /** Restores the newest recorded moment (see NativeCore.rewindStep); false when there is none. */
+    fun rewindStep(): Boolean
 }
 
 /** [Core] backed by the real bsnes host. */
@@ -35,4 +41,8 @@ object NativeCoreAdapter : Core {
     override fun sramChanged(): Boolean = NativeCore.sramChanged()
 
     override fun flushSram(): Boolean = NativeCore.flushSram()
+
+    override fun rewindCapture(): Boolean = NativeCore.rewindCapture()
+
+    override fun rewindStep(): Boolean = NativeCore.rewindStep()
 }
