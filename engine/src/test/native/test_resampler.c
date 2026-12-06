@@ -1,6 +1,8 @@
 #include "resampler.h"
 #include "test.h"
 
+#include <stdlib.h>
+
 int sd_test_failures = 0;
 
 static void test_equal_rates_pass_through(void) {
@@ -64,11 +66,63 @@ static void test_rate_change_applies(void) {
   CHECK(n >= 18 && n <= 20);
 }
 
+/* Feeding the same input in uneven chunks gives the same output as one call. */
+static void test_chunked_input_matches_one_call(void) {
+  enum { FRAMES = 960 };
+  static int16_t in[FRAMES * 2];
+  static int16_t whole[FRAMES * 2];
+  static int16_t chunked[FRAMES * 2];
+  for (int i = 0; i < FRAMES; i++) {
+    in[i * 2] = (int16_t)(i * 2);
+    in[i * 2 + 1] = (int16_t)(-i * 2);
+  }
+  sd_resampler a;
+  sd_resampler_init(&a, 48000, 44100);
+  size_t n_whole = sd_resampler_process(&a, in, FRAMES, whole, FRAMES);
+
+  sd_resampler b;
+  sd_resampler_init(&b, 48000, 44100);
+  static const size_t chunks[] = {1, 7, 100, 333, 19, 500}; /* sums to FRAMES */
+  size_t at = 0;
+  size_t n_chunked = 0;
+  for (size_t c = 0; c < sizeof chunks / sizeof chunks[0]; c++) {
+    n_chunked += sd_resampler_process(&b, in + at * 2, chunks[c], chunked + n_chunked * 2,
+                                      FRAMES - n_chunked);
+    at += chunks[c];
+  }
+  CHECK(at == FRAMES);
+  CHECK(n_whole > 800);
+  CHECK(n_chunked == n_whole);
+  int worst = 0;
+  for (size_t i = 0; i < n_whole * 2 && i < n_chunked * 2; i++) {
+    int d = abs(whole[i] - chunked[i]);
+    if (d > worst) worst = d;
+  }
+  CHECK(worst <= 1); /* rounding of the fractional position may differ by one LSB */
+}
+
+/* When the output is full the rest of the input is dropped, and the next call carries on from the
+ * last input frame without a jump back or a negative position. */
+static void test_truncated_call_then_continue(void) {
+  sd_resampler rs;
+  sd_resampler_init(&rs, 48000, 48000);
+  const int16_t in1[10] = {1, 1, 2, 2, 3, 3, 4, 4, 5, 5};
+  int16_t out[8] = {0};
+  CHECK(sd_resampler_process(&rs, in1, 5, out, 2) == 2);
+  CHECK(out[0] == 1 && out[2] == 2);
+  const int16_t in2[4] = {6, 6, 7, 7};
+  CHECK(sd_resampler_process(&rs, in2, 2, out, 4) == 2);
+  CHECK(out[0] == 5 && out[2] == 6); /* frames 3 and 4 were dropped; 5 is the held frame */
+  CHECK(rs.pos >= 0.0 && rs.pos < 1.0);
+}
+
 int main(void) {
   test_equal_rates_pass_through();
   test_upsample_interpolates_and_continues();
   test_downsample_halves_count();
   test_respects_capacity();
   test_rate_change_applies();
+  test_chunked_input_matches_one_call();
+  test_truncated_call_then_continue();
   TEST_EXIT("resampler");
 }
