@@ -34,8 +34,15 @@ class GameSession(
         if (core.sramChanged()) flushSram()
     }
 
-    /** Carries out [command]. A slot outside [StateSlots.SLOTS] fails; an exception thrown by `done` is dropped. */
+    /**
+     * Carries out [command]. A slot outside [StateSlots.SLOTS] fails, and so does a command its caller
+     * [cancelled][EmuCommand.Answered.cancelled]; an exception thrown by `done` is dropped.
+     */
     fun execute(command: EmuCommand) {
+        if (command is EmuCommand.Answered && command.cancelled) {
+            answer(command.done, false)
+            return
+        }
         when (command) {
             is EmuCommand.SaveState -> answer(command.done, command.slot in StateSlots.SLOTS && saveState(command.slot))
             is EmuCommand.LoadState -> answer(command.done, command.slot in StateSlots.SLOTS && loadState(command.slot))

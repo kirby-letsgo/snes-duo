@@ -168,4 +168,75 @@ class InputMapperTest {
         mapper.onDeviceRemoved(1)
         assertEquals(0, mapper.buttonsForFrame())
     }
+
+    @Test fun `right trigger axis holds fast-forward with hysteresis`() {
+        mapper.onTriggers(0f, 0.4f)
+        assertFalse(mapper.fastForward)
+        mapper.onTriggers(0f, 0.6f)
+        assertTrue(mapper.fastForward)
+        mapper.onTriggers(0f, 0.4f)
+        assertTrue(mapper.fastForward)
+        mapper.onTriggers(0f, 0.3f)
+        assertFalse(mapper.fastForward)
+        assertEquals(0, mapper.buttonsForFrame())
+    }
+
+    @Test fun `left trigger axis holds rewind`() {
+        mapper.onTriggers(0.9f, 0f)
+        assertTrue(mapper.rewind)
+        mapper.onTriggers(0f, 0f)
+        assertFalse(mapper.rewind)
+    }
+
+    @Test fun `key and axis for one pull count once`() {
+        assertEquals(KeyResult.Consumed, mapper.onKey(KEYCODE_BUTTON_R2, true))
+        mapper.onTriggers(0f, 1f)
+        assertTrue(mapper.fastForward)
+        // The axis lets go first: the key still holds it.
+        mapper.onTriggers(0f, 0f)
+        assertTrue(mapper.fastForward)
+        assertEquals(KeyResult.Consumed, mapper.onKey(KEYCODE_BUTTON_R2, false))
+        assertFalse(mapper.fastForward)
+    }
+
+    @Test fun `a one-shot action on R2 fires once for key plus axis`() {
+        val scheme = (
+            ControlScheme.DEFAULT.assignAction(HotkeyAction.QUICK_SAVE, Binding.Single(KEYCODE_BUTTON_R2))
+                as Change.Done
+            ).scheme
+        val m = InputMapper(scheme)
+        assertEquals(listOf(HotkeyAction.QUICK_SAVE), m.onTriggers(0f, 1f))
+        assertEquals(KeyResult.Consumed, m.onKey(KEYCODE_BUTTON_R2, true))
+        assertEquals(emptyList<HotkeyAction>(), m.onTriggers(0f, 1f))
+        m.onKey(KEYCODE_BUTTON_R2, false)
+        assertEquals(emptyList<HotkeyAction>(), m.onTriggers(0f, 0f))
+        assertEquals(listOf(HotkeyAction.QUICK_SAVE), m.onTriggers(0f, 1f))
+    }
+
+    @Test fun `trigger axes are tracked per device`() {
+        mapper.onTriggers(0f, 1f, deviceId = 1)
+        mapper.onTriggers(0f, 0f, deviceId = 2)
+        assertTrue(mapper.fastForward)
+        mapper.onDeviceRemoved(1)
+        assertFalse(mapper.fastForward)
+    }
+
+    @Test fun `a trigger mapped to a SNES button presses it`() {
+        val scheme = (ControlScheme.DEFAULT.assignButton(SnesButtons.R, KEYCODE_BUTTON_R2) as Change.Done).scheme
+        val m = InputMapper(scheme)
+        m.onTriggers(0f, 1f)
+        assertEquals(SnesButtons.R, m.buttonsForFrame())
+        m.onTriggers(0f, 0f)
+        assertEquals(0, m.buttonsForFrame())
+    }
+
+    @Test fun `release all forgets trigger state`() {
+        mapper.onTriggers(0f, 1f)
+        mapper.onKey(KEYCODE_BUTTON_L2, true)
+        mapper.releaseAll()
+        assertFalse(mapper.fastForward)
+        assertFalse(mapper.rewind)
+        mapper.onTriggers(0f, 1f)
+        assertTrue(mapper.fastForward)
+    }
 }

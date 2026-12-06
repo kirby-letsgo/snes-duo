@@ -132,6 +132,7 @@ class EmuThread(
         } finally {
             // Unload first so the battery save is written even if releasing audio throws.
             try {
+                runPendingSaves(session)
                 NativeCore.unload()
             } finally {
                 runCatching { created?.release() }
@@ -155,6 +156,22 @@ class EmuThread(
 
     private fun runCommands(session: GameSession) {
         while (true) session.execute(commands.poll() ?: return)
+    }
+
+    /**
+     * The game is ending: carry out save-states still queued (save-then-quit mustn't lose the save) and fail the rest.
+     * Never throws, so unload always follows.
+     */
+    private fun runPendingSaves(session: GameSession) {
+        // quit() interrupts the thread; clear it so the save's file IO isn't aborted.
+        interrupted()
+        while (true) {
+            when (val command = commands.poll() ?: return) {
+                is EmuCommand.SaveState -> runCatching { session.execute(command) }
+                is EmuCommand.LoadState -> GameSession.answer(command.done, false)
+                EmuCommand.FlushSram, EmuCommand.Reset -> Unit // unload writes the battery save
+            }
+        }
     }
 
     private fun failPendingCommands() {

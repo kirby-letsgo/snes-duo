@@ -1,6 +1,7 @@
 // Adapted from gba-duo (khumam, GPL v3).
 package com.kirbyletsgo.snesduo.controls
 
+import android.view.KeyEvent
 import com.kirbyletsgo.snesduo.engine.SnesButtons
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -30,6 +31,10 @@ sealed interface KeyResult {
  * The d-pad is also driven by hats and left sticks, tracked per input device and OR-ed together so one idle pad can't
  * cancel another. Per axis the hat wins over the stick; the stick has hysteresis (on at 0.5, off below 0.35); opposite
  * directions cancel.
+ *
+ * Analog triggers ([onTriggers]) act as the L2 / R2 keys, with the same hysteresis, per device. Many pads send both
+ * the key and the axis for one pull: a trigger counts as down while its key or any device's axis is down, and only a
+ * change of that combined state reaches the scheme, so nothing fires twice.
  */
 class InputMapper(private val scheme: ControlScheme = ControlScheme.DEFAULT) {
     @Volatile private var pressed = 0
@@ -51,8 +56,46 @@ class InputMapper(private val scheme: ControlScheme = ControlScheme.DEFAULT) {
 
     @Volatile private var tapBit = 0
 
-    fun onKey(keyCode: Int, down: Boolean, repeatCount: Int = 0): KeyResult = when {
-        repeatCount > 0 -> if (handles(keyCode)) KeyResult.Consumed else KeyResult.Ignored
+    /** Trigger keys (L2 / R2) currently held as keys. */
+    private val triggerKeys = mutableSetOf<Int>()
+    private val triggers = mutableMapOf<Int, DeviceTriggers>()
+
+    fun onKey(keyCode: Int, down: Boolean, repeatCount: Int = 0): KeyResult {
+        if (repeatCount > 0) return if (handles(keyCode)) KeyResult.Consumed else KeyResult.Ignored
+        if (keyCode != KeyEvent.KEYCODE_BUTTON_L2 && keyCode != KeyEvent.KEYCODE_BUTTON_R2) return route(keyCode, down)
+        val before = triggerDown(keyCode)
+        if (down) triggerKeys += keyCode else triggerKeys -= keyCode
+        return if (triggerDown(keyCode) != before) route(keyCode, down) else unchanged(keyCode)
+    }
+
+    /**
+     * Analog triggers of input device [deviceId], each 0..1 (AXIS_LTRIGGER / AXIS_BRAKE, AXIS_RTRIGGER / AXIS_GAS).
+     * Returns the one-shot actions a pull triggered (empty for held actions and SNES buttons, which are tracked here).
+     */
+    fun onTriggers(left: Float, right: Float, deviceId: Int = 0): List<HotkeyAction> {
+        val device = triggers.getOrPut(deviceId) { DeviceTriggers() }
+        return listOfNotNull(
+            changeTrigger(KeyEvent.KEYCODE_BUTTON_L2) { device.left = axisDown(left, device.left) },
+            changeTrigger(KeyEvent.KEYCODE_BUTTON_R2) { device.right = axisDown(right, device.right) }
+        )
+    }
+
+    private fun changeTrigger(keyCode: Int, update: () -> Unit): HotkeyAction? {
+        val before = triggerDown(keyCode)
+        update()
+        val after = triggerDown(keyCode)
+        if (after == before) return null
+        return (route(keyCode, after) as? KeyResult.Action)?.action
+    }
+
+    private fun triggerDown(keyCode: Int): Boolean = keyCode in triggerKeys ||
+        triggers.values.any { if (keyCode == KeyEvent.KEYCODE_BUTTON_L2) it.left else it.right }
+
+    private fun unchanged(keyCode: Int): KeyResult = if (handles(keyCode)) KeyResult.Consumed else KeyResult.Ignored
+
+    private fun axisDown(v: Float, previous: Boolean): Boolean = if (previous) v > AXIS_EXIT else v > AXIS_ENTER
+
+    private fun route(keyCode: Int, down: Boolean): KeyResult = when {
         keyCode == scheme.hotkeyButton -> hotkeyButton(down)
         down && hotkeyDown -> combo(keyCode)
         !down && swallowed.remove(keyCode) -> release(keyCode)
@@ -65,9 +108,13 @@ class InputMapper(private val scheme: ControlScheme = ControlScheme.DEFAULT) {
         axes = devices.values.fold(0) { acc, d -> acc or d.bits }
     }
 
-    /** Forget a disconnected device's axes. */
+    /** Forget a disconnected device's axes and triggers (a trigger it held is released). */
     fun onDeviceRemoved(deviceId: Int) {
         if (devices.remove(deviceId) != null) axes = devices.values.fold(0) { acc, d -> acc or d.bits }
+        val device = triggers[deviceId] ?: return
+        changeTrigger(KeyEvent.KEYCODE_BUTTON_L2) { device.left = false }
+        changeTrigger(KeyEvent.KEYCODE_BUTTON_R2) { device.right = false }
+        triggers.remove(deviceId)
     }
 
     /** Emulation thread, once per frame: the SNES buttons to hold this frame. */
@@ -85,6 +132,8 @@ class InputMapper(private val scheme: ControlScheme = ControlScheme.DEFAULT) {
         pressed = 0
         axes = 0
         devices.clear()
+        triggerKeys.clear()
+        triggers.clear()
         hotkeyDown = false
         comboUsed = false
         swallowed.clear()
@@ -157,6 +206,11 @@ class InputMapper(private val scheme: ControlScheme = ControlScheme.DEFAULT) {
             out = out and (SnesButtons.UP or SnesButtons.DOWN).inv()
         }
         return out
+    }
+
+    private class DeviceTriggers {
+        var left = false
+        var right = false
     }
 
     /** One device's d-pad state: hat direction per axis (-1/0/1) beats the stick's, which has hysteresis. */

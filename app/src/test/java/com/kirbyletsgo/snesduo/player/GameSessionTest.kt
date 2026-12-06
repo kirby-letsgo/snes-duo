@@ -195,4 +195,20 @@ class GameSessionTest {
         session.runFrame(0)
         assertEquals(1, core.flushes)
     }
+
+    @Test fun `a cancelled save does not run and answers false`() {
+        val results = mutableListOf<Boolean>()
+        val command = EmuCommand.SaveState(2) { results += it }.apply { cancelled = true }
+        session.execute(command)
+        assertEquals(listOf(false), results)
+        assertFalse(StateSlots(statesDir).file(2).exists())
+    }
+
+    @Test fun `a cancelled load does not touch the core`() {
+        session.execute(EmuCommand.SaveState(3))
+        val results = mutableListOf<Boolean>()
+        session.execute(EmuCommand.LoadState(3) { results += it }.apply { cancelled = true })
+        assertEquals(listOf(false), results)
+        assertNull(core.loaded)
+    }
 }

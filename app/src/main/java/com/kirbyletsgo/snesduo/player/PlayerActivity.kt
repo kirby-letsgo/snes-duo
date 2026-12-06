@@ -37,6 +37,7 @@ import com.kirbyletsgo.snesduo.player.menu.QuickMenuModel
 import com.kirbyletsgo.snesduo.player.menu.QuickMenuOverlay
 import com.kirbyletsgo.snesduo.player.menu.QuickMenuState
 import com.kirbyletsgo.snesduo.player.menu.SettingChange
+import com.kirbyletsgo.snesduo.saves.SlotInfo
 import com.kirbyletsgo.snesduo.saves.StateSlots
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.settings.VideoSettings
@@ -45,8 +46,10 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -64,6 +67,11 @@ class PlayerActivity : ComponentActivity() {
     private var sessionToken: Long? = null
     private var crc32 = 0L
     private var slots: StateSlots? = null
+
+    /** The slots' save times, read off the main thread ([refreshSlots]); the menu and hotkeys use this copy. */
+    private var slotInfo: List<SlotInfo> = StateSlots.SLOTS.map { SlotInfo(it, null) }
+    private var slotReads = 0
+    private val joystick = JoystickKeyGuard()
     private var settings = PlayerSettings(GlobalSettings.DEFAULT_FF_SPEED, VideoSettings(AspectMode.FOUR_THREE, false))
     private var menu: QuickMenuModel? = null
     private var menuState by mutableStateOf<QuickMenuState?>(null)
@@ -105,6 +113,7 @@ class PlayerActivity : ComponentActivity() {
         sessionToken = token
         crc32 = intent.getLongExtra(EXTRA_CRC, 0L)
         slots = StateSlots(File(saveDir, "states"))
+        refreshSlots()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(buildViews())
         window.insetsController?.let {
@@ -115,8 +124,13 @@ class PlayerActivity : ComponentActivity() {
         getSystemService(InputManager::class.java)?.registerInputDeviceListener(devices, null)
 
         lifecycleScope.launch {
-            val global = runCatching { graph.settings.current() }.getOrDefault(GlobalSettings())
-            val perGame = runCatching { graph.gameSettings.get(crc32) }.getOrNull()
+            // A stuck read mustn't keep the game from starting: fall back to defaults.
+            val global = runCatching {
+                withTimeoutOrNull(SETTINGS_TIMEOUT_MS) { graph.settings.current() }
+            }.getOrNull() ?: GlobalSettings()
+            val perGame = runCatching {
+                withTimeoutOrNull(SETTINGS_TIMEOUT_MS) { graph.gameSettings.get(crc32) }
+            }.getOrNull()
             ensureActive() // runCatching would swallow a cancellation: never start a game after onDestroy
             if (!isFinishing) startGame(romPath, File(saveDir), global, VideoSettings.resolve(global, perGame), token)
         }
@@ -170,7 +184,7 @@ class PlayerActivity : ComponentActivity() {
 
         override fun loadState(slot: Int) = loadStateFrom(slot) {}
 
-        override fun hasState(slot: Int): Boolean = slots?.savedAt(slot) != null
+        override fun hasState(slot: Int): Boolean = slotInfo.any { it.slot == slot && it.savedAt != null }
 
         override fun notice(text: String) = this@PlayerActivity.notice(text)
 
@@ -228,11 +242,16 @@ class PlayerActivity : ComponentActivity() {
                 if (down && event.repeatCount == 0) onBack()
                 true
             }
-            menu != null -> onMenuKey(event, down)
-            else -> onGameKey(event, down)
+            menu != null -> joystick.dropInMenu(event.keyCode, isSynthesized(event), event.repeatCount) ||
+                onMenuKey(event, down)
+            else -> joystick.dropInGame(event.keyCode, isSynthesized(event)) || onGameKey(event, down)
         }
         return handled || super.dispatchKeyEvent(event) || KeyEvent.isGamepadButton(event.keyCode)
     }
+
+    /** D-pad keys Android made from joystick motion (see [JoystickKeyGuard]). */
+    private fun isSynthesized(event: KeyEvent) =
+        event.flags and KeyEvent.FLAG_FALLBACK != 0 || event.isFromSource(InputDevice.SOURCE_JOYSTICK)
 
     /** Gamepad A/Start confirm and B goes back; the d-pad moves. Other keys (volume) stay with the system. */
     private fun onMenuKey(event: KeyEvent, down: Boolean): Boolean {
@@ -255,19 +274,22 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!isJoystickMove(event)) return super.dispatchGenericMotionEvent(event)
+        val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+        val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+        val stickX = event.getAxisValue(MotionEvent.AXIS_X)
+        val stickY = event.getAxisValue(MotionEvent.AXIS_Y)
+        val handOff = joystick.onMotion(hatX, hatY, stickX, stickY)
         val input = mapper
         // With the menu open, leave joystick motion to Android so it synthesises D-pad keys for the menu.
-        if (menu == null && input != null && isJoystickMove(event)) {
-            input.onAxes(
-                hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X),
-                hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y),
-                stickX = event.getAxisValue(MotionEvent.AXIS_X),
-                stickY = event.getAxisValue(MotionEvent.AXIS_Y),
-                deviceId = event.deviceId
-            )
-            return true
-        }
-        return super.dispatchGenericMotionEvent(event)
+        if (menu != null || input == null) return super.dispatchGenericMotionEvent(event)
+        input.onAxes(hatX, hatY, stickX, stickY, event.deviceId)
+        val left = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
+        val right = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
+        input.onTriggers(left, right, event.deviceId).forEach(hotkeys::perform)
+        // Right after the menu closed with the stick pushed, Android must also see it centre (JoystickKeyGuard): an
+        // unhandled event is what reaches its D-pad synthesis.
+        return if (handOff) super.dispatchGenericMotionEvent(event) else true
     }
 
     private fun isJoystickMove(event: MotionEvent) =
@@ -278,6 +300,7 @@ class PlayerActivity : ComponentActivity() {
     private fun onBack() {
         val model = menu
         when {
+            model == null && emu == null -> finish() // still loading settings: nothing to pause yet
             model == null -> openMenu()
             !commandPending -> apply(model.onKey(KeyEvent.KEYCODE_BACK))
         }
@@ -287,7 +310,7 @@ class PlayerActivity : ComponentActivity() {
         val thread = emu ?: return // still loading settings
         mapper?.releaseAll()
         thread.paused = true
-        val model = QuickMenuModel(settings.menuValues(slots?.list().orEmpty()))
+        val model = QuickMenuModel(settings.menuValues(slotInfo))
         menu = model
         menuState = model.state
     }
@@ -296,12 +319,13 @@ class PlayerActivity : ComponentActivity() {
         menu = null
         menuState = null
         commandPending = false
+        joystick.onMenuClosed()
         emu?.paused = !isStarted()
     }
 
     private fun refreshMenu() {
         menu?.let {
-            it.values = settings.menuValues(slots?.list().orEmpty())
+            it.values = settings.menuValues(slotInfo)
             menuState = it.state
         }
     }
@@ -352,7 +376,13 @@ class PlayerActivity : ComponentActivity() {
                     null -> "Saving is taking too long"
                 }
             )
-            refreshMenu() // the slot's new time
+            if (ok == true) {
+                // Show the new time at once (and let a quick load find it); the disk read confirms it.
+                val now = System.currentTimeMillis()
+                slotInfo = slotInfo.map { if (it.slot == slot) SlotInfo(slot, now) else it }
+                refreshMenu()
+            }
+            refreshSlots()
             then(ok == true)
         }
     }
@@ -369,6 +399,7 @@ class PlayerActivity : ComponentActivity() {
                     null -> "Loading is taking too long"
                 }
             )
+            refreshSlots()
             then(ok == true)
         }
     }
@@ -377,11 +408,27 @@ class PlayerActivity : ComponentActivity() {
      * Posts a command and waits for its answer: true/false from the command, null if the emulation thread didn't
      * answer in time. `done` may run on the emulation thread or, after the game ended, right away on this one.
      */
-    private suspend fun runCommand(command: ((Boolean) -> Unit) -> EmuCommand): Boolean? {
+    private suspend fun runCommand(command: ((Boolean) -> Unit) -> EmuCommand.Answered): Boolean? {
         val thread = emu ?: return false
         val answer = CompletableDeferred<Boolean>()
-        thread.post(command { answer.complete(it) })
-        return withTimeoutOrNull(COMMAND_TIMEOUT_MS) { answer.await() }
+        val posted = command { answer.complete(it) }
+        thread.post(posted)
+        val result = withTimeoutOrNull(COMMAND_TIMEOUT_MS) { answer.await() }
+        // Given up on: it must not run later (a load out of nowhere, a save the user was told failed).
+        if (result == null) posted.cancelled = true
+        return result
+    }
+
+    /** Re-reads the slots' save times off the main thread, then updates an open menu. */
+    private fun refreshSlots() {
+        val dir = slots ?: return
+        val read = ++slotReads
+        lifecycleScope.launch {
+            val list = withContext(Dispatchers.IO) { dir.list() }
+            if (read != slotReads) return@launch // a newer read is under way
+            slotInfo = list
+            refreshMenu()
+        }
     }
 
     private fun changeSetting(change: SettingChange) {
@@ -433,6 +480,7 @@ class PlayerActivity : ComponentActivity() {
         private const val EXTRA_TOKEN = "session_token"
         private const val NO_TOKEN = -1L
         private const val COMMAND_TIMEOUT_MS = 3_000L
+        private const val SETTINGS_TIMEOUT_MS = 2_000L
 
         private val MENU_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP,
