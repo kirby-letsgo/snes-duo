@@ -26,6 +26,8 @@ extern "C" void sd_bsnes_after_load(void) {
   audio_buffer_max = retro_get_region() == RETRO_REGION_NTSC ? (SAMPLERATE / 60) * 2 : AUDIOBUFSIZE;
 }
 
+extern "C" void sd_bsnes_save_ram(void) { program->save(); }
+
 extern "C" void sd_bsnes_audio_batch(unsigned *index, unsigned *max) {
   *index = audio_buffer_index;
   *max = audio_buffer_max;

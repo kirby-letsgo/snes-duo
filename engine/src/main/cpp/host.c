@@ -1,14 +1,18 @@
 #include "host.h"
 
+#include <dirent.h>
+#include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "bsnes_libretro.h"
 #include "libretro.h"
 #include "resampler.h"
+#include "snes_bridge.h"
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -24,6 +28,9 @@ static bool g_inited;
 static bool g_loaded;
 static uint32_t g_buttons;
 static char g_save_dir[1024];
+static char g_env_save_dir[1100]; /* what bsnes is told: g_save_dir, or its .pending while saving */
+static uint8_t *g_sram_shadow;    /* battery RAM as last loaded from / written to disk */
+static size_t g_sram_shadow_size;
 static double g_fps;
 static double g_out_rate = SD_CORE_RATE;
 static size_t g_state_size;
@@ -57,7 +64,7 @@ static bool env_cb(unsigned cmd, void *data) {
   case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
     return *(const enum retro_pixel_format *)data == RETRO_PIXEL_FORMAT_XRGB8888;
   case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
-    *(const char **)data = g_save_dir;
+    *(const char **)data = g_env_save_dir;
     return true;
   case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
     /* Not answered: bsnes asks only to find the Super Game Boy BIOS for .gb/.gbc paths (which
@@ -153,12 +160,100 @@ static bool ensure_dir(const char *path) {
   return mkdir(path, 0755) == 0;
 }
 
+static void set_env_save_dir(const char *dir) {
+  (void)snprintf(g_env_save_dir, sizeof g_env_save_dir, "%s", dir);
+}
+
+static bool join_path(char *out, size_t cap, const char *dir, const char *name) {
+  int n = snprintf(out, cap, "%s/%s", dir, name);
+  return n >= 0 && (size_t)n < cap;
+}
+
+static bool fsync_path(const char *path, int flags) {
+  int fd = open(path, flags);
+  if (fd < 0) return false;
+  bool ok = fsync(fd) == 0;
+  return close(fd) == 0 && ok;
+}
+
+/* Deletes the regular files directly inside dir_path. */
+static void remove_files(const char *dir_path) {
+  DIR *dir = opendir(dir_path);
+  if (!dir) return;
+  struct dirent *entry;
+  while ((entry = readdir(dir)) != NULL) {
+    char path[1400];
+    struct stat st;
+    if (join_path(path, sizeof path, dir_path, entry->d_name) && stat(path, &st) == 0 &&
+        S_ISREG(st.st_mode)) {
+      (void)remove(path);
+    }
+  }
+  (void)closedir(dir);
+}
+
+/* fsyncs each regular file in `from` and renames it over its namesake in `to`; then fsyncs `to`. */
+static bool promote_files(const char *from, const char *to) {
+  DIR *dir = opendir(from);
+  if (!dir) return false;
+  bool ok = true;
+  struct dirent *entry;
+  while ((entry = readdir(dir)) != NULL) {
+    char src[1400];
+    char dst[1400];
+    struct stat st;
+    if (!join_path(src, sizeof src, from, entry->d_name) ||
+        !join_path(dst, sizeof dst, to, entry->d_name)) {
+      ok = false;
+      continue;
+    }
+    if (stat(src, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+    if (!fsync_path(src, O_RDONLY) || rename(src, dst) != 0) ok = false;
+  }
+  (void)closedir(dir);
+  return fsync_path(to, O_RDONLY | O_DIRECTORY) && ok;
+}
+
+/* Runs `save` (which makes bsnes write its save files) with bsnes pointed at <save_dir>/.pending,
+ * then moves what it wrote into <save_dir>. `save` always runs: if .pending can't be made, bsnes
+ * writes straight into <save_dir> (not atomic) and this returns false. */
+static bool write_saves(void (*save)(void)) {
+  char pending[1100];
+  int n = snprintf(pending, sizeof pending, "%s/.pending", g_save_dir);
+  bool staged = n >= 0 && (size_t)n < sizeof pending && ensure_dir(pending);
+  if (staged) {
+    remove_files(pending); /* leftovers from a crash mid-save */
+    set_env_save_dir(pending);
+  }
+  save();
+  set_env_save_dir(g_save_dir);
+  return staged && promote_files(pending, g_save_dir);
+}
+
+static void remember_sram(void) {
+  size_t size = 0;
+  const uint8_t *sram = sd_sram(&size);
+  if (size != g_sram_shadow_size) {
+    free(g_sram_shadow);
+    g_sram_shadow = size ? malloc(size) : NULL;
+    g_sram_shadow_size = g_sram_shadow ? size : 0;
+  }
+  if (g_sram_shadow && sram) memcpy(g_sram_shadow, sram, g_sram_shadow_size);
+}
+
+static void forget_sram(void) {
+  free(g_sram_shadow);
+  g_sram_shadow = NULL;
+  g_sram_shadow_size = 0;
+}
+
 bool sd_core_load(const char *rom_path, const char *save_dir) {
   if (g_loaded) sd_core_unload();
   if (game_boy_path(rom_path) || !readable_rom(rom_path)) return false;
   if (strlen(save_dir) >= sizeof g_save_dir) return false;
   if (!ensure_dir(save_dir)) return false;
   snprintf(g_save_dir, sizeof g_save_dir, "%s", save_dir);
+  set_env_save_dir(g_save_dir);
 
   /* Initialise once per process: the simplest lifecycle, and retro_set_environment registers
    * bsnes's environment info (controllers, options) only once. */
@@ -177,6 +272,7 @@ bool sd_core_load(const char *rom_path, const char *save_dir) {
   sd_bsnes_before_load();
   if (!retro_load_game(&info)) return false;
   sd_bsnes_after_load();
+  remember_sram(); /* bsnes has read <name>.srm into battery RAM by now */
 
   struct retro_system_av_info av;
   retro_get_system_av_info(&av);
@@ -193,12 +289,29 @@ bool sd_core_load(const char *rom_path, const char *save_dir) {
 
 void sd_core_unload(void) {
   if (!g_loaded) return;
-  retro_unload_game(); /* bsnes writes <save_dir>/<name>.srm here */
+  /* retro_unload_game makes bsnes write <name>.srm; write_saves makes that write atomic. */
+  if (!write_saves(retro_unload_game)) log_cb(RETRO_LOG_ERROR, "battery save write failed\n");
+  forget_sram();
   g_loaded = false;
   g_state_size = 0;
 }
 
 bool sd_core_loaded(void) { return g_loaded; }
+
+bool sd_core_sram_flush(void) {
+  if (!g_loaded) return false;
+  bool ok = write_saves(sd_bsnes_save_ram);
+  if (ok) remember_sram();
+  return ok;
+}
+
+bool sd_core_sram_changed(void) {
+  if (!g_loaded) return false;
+  size_t size = 0;
+  const uint8_t *sram = sd_sram(&size);
+  if (!sram) return false;
+  return size != g_sram_shadow_size || !g_sram_shadow || memcmp(sram, g_sram_shadow, size) != 0;
+}
 
 void sd_core_run_frame(uint32_t buttons) {
   if (!g_loaded) return;

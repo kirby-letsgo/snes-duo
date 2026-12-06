@@ -16,6 +16,10 @@ void sd_bsnes_before_load(void);
  * NTSC game could write past audio_buffer. */
 void sd_bsnes_after_load(void);
 
+/* Asks bsnes to write its battery save files now (Program::save), to the directory the host
+ * returns for RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY. No-op when nothing is loaded. */
+void sd_bsnes_save_ram(void);
+
 /* For tests: libretro.cpp's audio batch fill level and flush point, in int16 samples. */
 void sd_bsnes_audio_batch(unsigned *index, unsigned *max);
 

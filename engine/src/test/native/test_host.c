@@ -4,6 +4,7 @@
 #include "snes_bridge.h"
 #include "test.h"
 
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,7 @@ int sd_test_failures = 0;
 static char rom_path[1024];
 static char save_dir[1024];
 static char srm_path[1100];
+static char pending_dir[1100];
 static char pal_rom_path[1024];
 static char pal_save_dir[1024];
 static char sa1_rom_path[1024];
@@ -22,9 +24,42 @@ static char sa1_srm_path[1100];
 static char gsu_rom_path[1024];
 static char gsu_srm_path[1100];
 
+/* Byte at `offset` of the file at `path`, or -1. */
+static int file_byte(const char *path, long offset) {
+  FILE *f = fopen(path, "rb");
+  if (!f) return -1;
+  int c = fseek(f, offset, SEEK_SET) == 0 ? fgetc(f) : -1;
+  fclose(f);
+  return c;
+}
+
+/* Size of the file at `path`, or -1 when it doesn't exist. */
+static long file_size(const char *path) {
+  struct stat st;
+  return stat(path, &st) == 0 ? (long)st.st_size : -1;
+}
+
+/* Regular files directly inside `path` (0 when it doesn't exist). */
+static int count_files(const char *path) {
+  DIR *dir = opendir(path);
+  if (!dir) return 0;
+  int n = 0;
+  struct dirent *entry;
+  while ((entry = readdir(dir)) != NULL) {
+    char child[1400];
+    struct stat st;
+    snprintf(child, sizeof child, "%s/%s", path, entry->d_name);
+    if (stat(child, &st) == 0 && S_ISREG(st.st_mode)) n++;
+  }
+  closedir(dir);
+  return n;
+}
+
 static void test_missing_rom_fails(void) {
   CHECK(!sd_core_load("/nonexistent/game.sfc", save_dir));
   CHECK(!sd_core_loaded());
+  CHECK(!sd_core_sram_flush()); /* nothing loaded */
+  CHECK(!sd_core_sram_changed());
 }
 
 static void test_load_and_run_produces_video(void) {
@@ -69,6 +104,43 @@ static void test_sram_and_wram_bridge(void) {
     last = wram[0x10];
   }
   CHECK(changed);
+}
+
+static void test_sram_flush_is_atomic_and_tracks_changes(void) {
+  size_t size = 0;
+  uint8_t *sram = sd_sram(&size);
+  CHECK(sram != NULL);
+  if (!sram) return;
+  CHECK(sd_core_sram_changed()); /* the program wrote 0x42; nothing is on disk yet */
+  CHECK(file_size(srm_path) == -1);
+  CHECK(sd_core_sram_flush());
+  CHECK(!sd_core_sram_changed());
+  CHECK(file_size(srm_path) == 2048);
+  CHECK(file_byte(srm_path, 0) == 0x42);
+  CHECK(count_files(pending_dir) == 0); /* everything was renamed into place */
+
+  sram[1] = 0x99;
+  CHECK(sd_core_sram_changed());
+  CHECK(sd_core_sram_flush());
+  CHECK(file_byte(srm_path, 1) == 0x99);
+  CHECK(!sd_core_sram_changed());
+}
+
+/* Files left in .pending by a crash are discarded, never promoted over real saves. */
+static void test_flush_ignores_stale_pending_files(void) {
+  char junk[1200];
+  char promoted[1200];
+  snprintf(junk, sizeof junk, "%s/junk.srm", pending_dir);
+  snprintf(promoted, sizeof promoted, "%s/junk.srm", save_dir);
+  FILE *f = fopen(junk, "wb");
+  CHECK(f != NULL);
+  if (f) {
+    fputc(1, f);
+    fclose(f);
+  }
+  CHECK(sd_core_sram_flush());
+  CHECK(file_size(promoted) == -1);
+  CHECK(count_files(pending_dir) == 0);
 }
 
 static void test_state_round_trip_is_deterministic(void) {
@@ -126,12 +198,19 @@ static void test_input_reaches_the_game(void) {
 static void test_unload_writes_srm(void) {
   sd_core_unload();
   CHECK(!sd_core_loaded());
-  FILE *f = fopen(srm_path, "rb");
-  CHECK(f != NULL);
-  if (f) {
-    CHECK(fgetc(f) == 0x42);
-    fclose(f);
-  }
+  CHECK(file_byte(srm_path, 0) == 0x42);
+  CHECK(file_byte(srm_path, 1) == 0x99); /* flushed earlier, kept by the unload write */
+  CHECK(count_files(pending_dir) == 0);
+}
+
+/* After a load, battery RAM matches the .srm bsnes just read, so nothing counts as changed until
+ * the game writes something different. */
+static void test_reload_matches_disk(void) {
+  CHECK(sd_core_load(rom_path, save_dir));
+  CHECK(!sd_core_sram_changed());
+  sd_core_run_frame(0); /* the program writes 0x42 again: same as on disk */
+  CHECK(!sd_core_sram_changed());
+  sd_core_unload();
 }
 
 static void drain_audio(void) {
@@ -223,6 +302,12 @@ static void test_sa1_cart_ram_and_iram(void) {
   run_frames(1);
   CHECK(wram[0x10] != before); /* the S-CPU is still running its loop */
 
+  CHECK(sd_core_sram_changed()); /* change detection covers BW-RAM */
+  CHECK(sd_core_sram_flush());
+  CHECK(!sd_core_sram_changed());
+  CHECK(file_size(sa1_srm_path) == SD_TEST_SA1_BWRAM_SIZE);
+  CHECK(first_byte(sa1_srm_path) == 0xA5);
+
   sd_core_unload();
   CHECK(first_byte(sa1_srm_path) == 0xA5); /* bsnes saves BW-RAM as the battery save */
 
@@ -253,6 +338,12 @@ static void test_superfx_cart_ram(void) {
   size = 1;
   CHECK(sd_mem(SD_MEM_SA1_IRAM, &size) == NULL);
   CHECK(size == 0);
+
+  CHECK(sd_core_sram_changed()); /* change detection covers GSU RAM */
+  CHECK(sd_core_sram_flush());
+  CHECK(!sd_core_sram_changed());
+  CHECK(file_size(gsu_srm_path) == SD_TEST_SUPERFX_RAM_SIZE);
+  CHECK(first_byte(gsu_srm_path) == 0x33);
 
   sd_core_unload();
   CHECK(first_byte(gsu_srm_path) == 0x33);
@@ -302,6 +393,7 @@ int main(int argc, char **argv) {
   snprintf(rom_path, sizeof rom_path, "%s/game.sfc", argv[1]);
   snprintf(save_dir, sizeof save_dir, "%s/saves", argv[1]);
   snprintf(srm_path, sizeof srm_path, "%s/game.srm", save_dir);
+  snprintf(pending_dir, sizeof pending_dir, "%s/.pending", save_dir);
   snprintf(pal_rom_path, sizeof pal_rom_path, "%s/pal.sfc", argv[1]);
   snprintf(pal_save_dir, sizeof pal_save_dir, "%s/saves-pal", argv[1]);
   snprintf(sa1_rom_path, sizeof sa1_rom_path, "%s/sa1.sfc", argv[1]);
@@ -326,9 +418,12 @@ int main(int argc, char **argv) {
   test_load_and_run_produces_video();
   test_audio_is_produced();
   test_sram_and_wram_bridge();
+  test_sram_flush_is_atomic_and_tracks_changes();
+  test_flush_ignores_stale_pending_files();
   test_state_round_trip_is_deterministic();
   test_input_reaches_the_game();
   test_unload_writes_srm();
+  test_reload_matches_disk();
   test_save_dir_too_long_is_rejected();
   test_game_boy_paths_are_rejected();
   test_pal_then_ntsc();
