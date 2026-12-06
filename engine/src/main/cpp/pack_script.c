@@ -136,8 +136,27 @@ static void start_budget(long instructions, long ms) {
   }
 }
 
+static size_t utf8_sequence(const unsigned char *s, size_t n, size_t i, uint32_t *cp);
+
+/* Lua messages can quote pack bytes; last_error keeps only valid 1-3 byte UTF-8 (anything else
+ * becomes '?'), so JNI's NewStringUTF accepts it as is. */
 static void set_error(const char *message) {
-  snprintf(S.last_error, sizeof(S.last_error), "%s", message ? message : "unknown error");
+  const unsigned char *in = (const unsigned char *)(message ? message : "unknown error");
+  size_t n = strlen((const char *)in);
+  size_t out = 0;
+  for (size_t i = 0; i < n && out < sizeof(S.last_error) - 1;) {
+    uint32_t cp = 0;
+    size_t len = utf8_sequence(in, n, i, &cp);
+    if (len == 0 || len == 4 || out + len > sizeof(S.last_error) - 1) {
+      S.last_error[out++] = '?';
+      i++;
+    } else {
+      memcpy(&S.last_error[out], &in[i], len);
+      out += len;
+      i += len;
+    }
+  }
+  S.last_error[out] = '\0';
 }
 
 /* The error a failed protected call left at the top of [L]; a budget abort wins over whatever a

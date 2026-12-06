@@ -16,5 +16,7 @@ add_library(sd_lua STATIC ${SD_LUA_SOURCES})
 # SYSTEM: our -Wall/clang-tidy settings don't apply to its headers.
 target_include_directories(sd_lua SYSTEM PUBLIC "${SD_LUA_ROOT}/src")
 target_compile_definitions(sd_lua PRIVATE LUA_PATTERN_STEP_HOOK=sd_lua_pattern_step)
-set_target_properties(sd_lua PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+# Hidden: libsnesduo.so exports only its JNI entry points, not the Lua C API.
+set_target_properties(sd_lua PROPERTIES
+  C_STANDARD 99 POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 target_compile_options(sd_lua PRIVATE -w)

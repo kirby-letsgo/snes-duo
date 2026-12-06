@@ -73,6 +73,13 @@ static void errors_are_reported(void) {
   CHECK(!sd_script_load("function init() error('bad init') end", "."));
   CHECK_ERROR_HAS("bad init");
   CHECK(!sd_script_load("\x1bLua", ".")); /* binary chunks are refused */
+  /* Error text quoting pack bytes is made safe for JNI's NewStringUTF: '?' for anything but valid
+   * 1-3 byte UTF-8 (no overlongs, surrogates or 4-byte sequences). */
+  CHECK(fx_load("function update() "
+                "error('a\\255\\237\\160\\128\\240\\159\\152\\128\\192\\128\\195\\169z', 0) end",
+                SD_CART_NONE, NULL));
+  CHECK(fx_tick(0) == NULL);
+  CHECK(strcmp(sd_script_last_error(), "a??????????\xc3\xa9z") == 0);
   /* A strict-mode _G (raising on unknown globals) doesn't break the engine's lookups of
    * init/update/ui. */
   CHECK(fx_load("setmetatable(_G, { __index = function(_, k) error('undefined ' .. k) end }) "
