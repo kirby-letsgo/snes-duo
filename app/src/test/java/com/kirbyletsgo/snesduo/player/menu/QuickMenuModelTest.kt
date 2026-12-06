@@ -111,4 +111,33 @@ class QuickMenuModelTest {
     @Test fun `out of range taps are ignored`() {
         assertEquals(MenuEffect.None, model.select(42))
     }
+
+    @Test fun `reset confirm starts on Cancel`() {
+        selectItem(MenuItem.Reset)
+        assertEquals(MenuItem.Back, model.state.items[model.state.selected])
+        assertEquals(MenuEffect.None, model.onKey(KEYCODE_BUTTON_A)) // confirms Cancel: back to main
+        assertEquals(MenuPage.MAIN, model.state.page)
+    }
+
+    @Test fun `saving over an occupied slot asks first, starting on Cancel`() {
+        selectItem(MenuItem.SaveState)
+        assertEquals(MenuEffect.None, model.select(1)) // slot 2 is occupied
+        assertEquals(MenuPage.OVERWRITE, model.state.page)
+        assertEquals(listOf(MenuItem.ConfirmOverwrite(2), MenuItem.Back), model.state.items)
+        assertEquals(MenuItem.Back, model.state.items[model.state.selected])
+        assertEquals(MenuEffect.None, model.onKey(KEYCODE_BACK))
+        assertEquals(MenuPage.SAVE, model.state.page)
+        assertEquals(1, model.state.selected)
+        model.select(1)
+        assertEquals(MenuEffect.SaveState(2), model.select(0))
+        assertEquals(MenuPage.SAVE, model.state.page)
+    }
+
+    @Test fun `repeats scroll but never activate or go back`() {
+        assertEquals(MenuEffect.None, model.onKey(KEYCODE_DPAD_DOWN, repeatCount = 1))
+        assertEquals(1, model.state.selected)
+        assertEquals(MenuEffect.None, model.onKey(KEYCODE_BUTTON_A, repeatCount = 1))
+        assertEquals(MenuEffect.None, model.onKey(KEYCODE_BACK, repeatCount = 1))
+        assertEquals(MenuPage.MAIN, model.state.page)
+    }
 }

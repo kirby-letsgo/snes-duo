@@ -32,18 +32,19 @@ class HotkeyActions(private val host: Host) {
     fun perform(action: HotkeyAction) {
         when (action) {
             HotkeyAction.QUICK_SAVE -> host.saveState(slot)
-            HotkeyAction.QUICK_LOAD -> if (host.hasState(
-                    slot
-                )
-            ) {
-                host.loadState(slot)
-            } else {
-                host.notice("Slot $slot is empty")
-            }
+            HotkeyAction.QUICK_LOAD -> quickLoad()
             HotkeyAction.NEXT_SLOT -> moveTo(StateSlots.next(slot))
             HotkeyAction.PREV_SLOT -> moveTo(StateSlots.previous(slot))
             HotkeyAction.EXIT -> host.exit()
             HotkeyAction.FAST_FORWARD, HotkeyAction.REWIND -> Unit // held; the InputMapper tracks them
+        }
+    }
+
+    private fun quickLoad() {
+        if (host.hasState(slot)) {
+            host.loadState(slot)
+        } else {
+            host.notice("Slot $slot is empty")
         }
     }
 

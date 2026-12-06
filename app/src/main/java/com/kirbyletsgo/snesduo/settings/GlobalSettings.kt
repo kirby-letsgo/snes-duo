@@ -2,6 +2,7 @@ package com.kirbyletsgo.snesduo.settings
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -13,7 +14,11 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import com.kirbyletsgo.snesduo.controls.ControlScheme
 import com.kirbyletsgo.snesduo.controls.ControlSchemeCodec
 import com.kirbyletsgo.snesduo.player.AspectMode
+import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -70,8 +75,18 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         private val FF_SPEED = intPreferencesKey("ff_speed")
         private val CONTROLS = stringPreferencesKey("controls")
 
+        /** A corrupt settings file is replaced by defaults instead of crashing every read. */
+        fun createStore(scope: CoroutineScope, produceFile: () -> File): DataStore<Preferences> =
+            PreferenceDataStoreFactory.create(
+                corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+                scope = scope,
+                produceFile = produceFile
+            )
+
         fun create(context: Context): SettingsRepository = SettingsRepository(
-            PreferenceDataStoreFactory.create { context.applicationContext.preferencesDataStoreFile("settings") }
+            createStore(CoroutineScope(Dispatchers.IO + SupervisorJob())) {
+                context.applicationContext.preferencesDataStoreFile("settings")
+            }
         )
     }
 }

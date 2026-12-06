@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -16,7 +18,11 @@ class GameSettingsStoreTest {
     private class FakeDao : GameSettingsDao {
         val rows = MutableStateFlow<Map<Long, GameSettingsEntity>>(emptyMap())
 
-        override suspend fun get(crc32: Long): GameSettingsEntity? = rows.value[crc32]
+        override suspend fun get(crc32: Long): GameSettingsEntity? {
+            val row = rows.value[crc32]
+            yield() // let a concurrent writer in between a read and its write
+            return row
+        }
 
         override fun observe(crc32: Long): Flow<GameSettingsEntity?> = rows.map { it[crc32] }
 
@@ -51,5 +57,12 @@ class GameSettingsStoreTest {
             VideoSettings(AspectMode.FOUR_THREE, true),
             VideoSettings.resolve(global, GameSettingsEntity(1, aspect = "JUNK", integerScale = true))
         )
+    }
+
+    @Test fun `concurrent changes to different fields both survive`() = runTest {
+        launch { store.setAspect(5, AspectMode.STRETCH) }
+        launch { store.setIntegerScale(5, true) }
+        testScheduler.advanceUntilIdle()
+        assertEquals(GameSettingsEntity(5, "STRETCH", true), store.get(5))
     }
 }

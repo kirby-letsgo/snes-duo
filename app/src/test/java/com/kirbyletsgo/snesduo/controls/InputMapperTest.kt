@@ -120,4 +120,52 @@ class InputMapperTest {
         assertEquals(0, mapper.buttonsForFrame())
         assertFalse(mapper.fastForward)
     }
+
+    @Test fun `while the hotkey button is held unknown keys stay with the system`() {
+        val m = withHotkeys()
+        m.onKey(KEYCODE_BUTTON_SELECT, true)
+        assertEquals(KeyResult.Ignored, m.onKey(KEYCODE_VOLUME_UP, true))
+        assertEquals(KeyResult.Ignored, m.onKey(KEYCODE_VOLUME_UP, true, repeatCount = 1))
+        m.onKey(KEYCODE_BUTTON_SELECT, false)
+        // an unknown key alone was not a combo, so Select still taps
+        repeat(InputMapper.TAP_FRAMES) { assertEquals(SnesButtons.SELECT, m.buttonsForFrame()) }
+    }
+
+    @Test fun `axes are ignored while the hotkey button is held`() {
+        val m = withHotkeys()
+        m.onKey(KEYCODE_BUTTON_SELECT, true)
+        m.onAxes(hatX = -1f, hatY = 0f, stickX = 0f, stickY = 0f)
+        assertEquals(0, m.buttonsForFrame())
+        m.onKey(KEYCODE_BUTTON_SELECT, false)
+        m.buttonsForFrame() // the tap
+        assertEquals(SnesButtons.LEFT, m.buttonsForFrame() and SnesButtons.LEFT)
+    }
+
+    @Test fun `hat wins over the stick and opposite directions cancel`() {
+        mapper.onAxes(hatX = -1f, hatY = 0f, stickX = 0.9f, stickY = 0f)
+        assertEquals(SnesButtons.LEFT, mapper.buttonsForFrame())
+        mapper.onAxes(hatX = 0f, hatY = 0f, stickX = 0f, stickY = 0f)
+        mapper.onKey(android.view.KeyEvent.KEYCODE_DPAD_LEFT, true)
+        mapper.onKey(android.view.KeyEvent.KEYCODE_DPAD_RIGHT, true)
+        assertEquals(0, mapper.buttonsForFrame())
+    }
+
+    @Test fun `the stick has hysteresis`() {
+        mapper.onAxes(0f, 0f, 0.4f, 0f)
+        assertEquals(0, mapper.buttonsForFrame())
+        mapper.onAxes(0f, 0f, 0.6f, 0f)
+        assertEquals(SnesButtons.RIGHT, mapper.buttonsForFrame())
+        mapper.onAxes(0f, 0f, 0.4f, 0f)
+        assertEquals(SnesButtons.RIGHT, mapper.buttonsForFrame())
+        mapper.onAxes(0f, 0f, 0.3f, 0f)
+        assertEquals(0, mapper.buttonsForFrame())
+    }
+
+    @Test fun `axes of different devices merge`() {
+        mapper.onAxes(0f, 0f, 0.9f, 0f, deviceId = 1)
+        mapper.onAxes(0f, 0f, 0f, 0f, deviceId = 2) // an idle second pad
+        assertEquals(SnesButtons.RIGHT, mapper.buttonsForFrame())
+        mapper.onDeviceRemoved(1)
+        assertEquals(0, mapper.buttonsForFrame())
+    }
 }

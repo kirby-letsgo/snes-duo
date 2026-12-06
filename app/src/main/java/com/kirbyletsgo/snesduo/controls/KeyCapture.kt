@@ -29,7 +29,9 @@ class KeyCapture(
     private var hotkeyHeld = false
     private var firstDownAt = 0L
 
-    fun onKey(keyCode: Int, down: Boolean, timeMs: Long): Outcome = when {
+    /** Key repeats ([repeatCount] > 0) are ignored: only the real press and release count. */
+    fun onKey(keyCode: Int, down: Boolean, timeMs: Long, repeatCount: Int = 0): Outcome = when {
+        repeatCount > 0 -> Outcome.Waiting
         keyCode == KeyEvent.KEYCODE_BACK -> if (down) Outcome.Cancelled else Outcome.Waiting
         down -> {
             onDown(keyCode, timeMs)

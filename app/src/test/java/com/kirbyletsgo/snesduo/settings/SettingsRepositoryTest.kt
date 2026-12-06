@@ -59,4 +59,13 @@ class SettingsRepositoryTest {
     fun `fast-forward speed outside 2 to 4 is rejected`() = runTest {
         SettingsRepository(store()).setFfSpeed(5)
     }
+
+    @Test fun `a corrupt settings file falls back to defaults`() = runTest {
+        val file = File(tmp.root, "bad.preferences_pb")
+        file.writeBytes(byteArrayOf(0x0A, 0x7F, 0x13, 0x37, 0x42, 0x42, 0x42))
+        val repo = SettingsRepository(SettingsRepository.createStore(backgroundScope) { file })
+        assertEquals(GlobalSettings(), repo.current())
+        repo.setFfSpeed(3)
+        assertEquals(3, repo.current().ffSpeed)
+    }
 }

@@ -42,7 +42,7 @@ sealed interface Target {
 /** A key that changed owner as a side effect of an assignment. [keyCode] 0 means [to] was left unassigned. */
 data class Moved(val keyCode: Int, val to: Target)
 
-enum class Refusal { BACK_KEY, IS_HOTKEY_BUTTON, WOULD_LEAVE_BUTTON_EMPTY }
+enum class Refusal { BACK_KEY, IS_HOTKEY_BUTTON, WOULD_LEAVE_BUTTON_EMPTY, NO_HOTKEY_BUTTON }
 
 sealed interface Change {
     data class Done(val scheme: ControlScheme, val moved: Moved?) : Change
@@ -80,6 +80,11 @@ data class ControlScheme(val buttons: Map<Int, Int>, val hotkeyButton: Int?, val
                 copy(buttons = buttons + (bit to keyCode) + (otherBit to previous)),
                 Moved(previous, Target.Button(otherBit))
             )
+            // The action would get the button's old key; if that is the hotkey button it can't be a Single binding.
+            action != null && previous == hotkeyButton -> Change.Done(
+                copy(buttons = buttons + (bit to keyCode), actions = actions - action),
+                Moved(0, Target.Action(action))
+            )
             action != null -> Change.Done(
                 copy(buttons = buttons + (bit to keyCode), actions = actions + (action to Binding.Single(previous))),
                 Moved(previous, Target.Action(action))
@@ -93,6 +98,7 @@ data class ControlScheme(val buttons: Map<Int, Int>, val hotkeyButton: Int?, val
         binding == null -> Change.Done(copy(actions = actions - action), null)
         binding.keyCode == KeyEvent.KEYCODE_BACK -> Change.Refused(Refusal.BACK_KEY)
         binding.keyCode == hotkeyButton -> Change.Refused(Refusal.IS_HOTKEY_BUTTON)
+        binding is Binding.WithHotkey && hotkeyButton == null -> Change.Refused(Refusal.NO_HOTKEY_BUTTON)
         actions[action] == binding -> Change.Done(this, null)
         binding is Binding.Single && gameBitFor(binding.keyCode) != null -> takeFromButton(action, binding)
         else -> takeFromAction(action, binding)

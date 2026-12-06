@@ -53,4 +53,16 @@ class KeyCaptureTest {
         val c = KeyCapture(hotkeyButton = null, allowCombo = false)
         assertEquals(KeyCapture.Outcome.Waiting, c.onKey(KEYCODE_BUTTON_R1, false, 0))
     }
+
+    @Test fun `key repeats are ignored`() {
+        val c = KeyCapture(hotkeyButton = null, allowCombo = false)
+        assertEquals(KeyCapture.Outcome.Waiting, c.onKey(KEYCODE_BUTTON_R1, true, 0, repeatCount = 1))
+        assertEquals(KeyCapture.Outcome.Waiting, c.onKey(KEYCODE_BUTTON_R1, false, 50))
+        c.onKey(KEYCODE_BUTTON_R1, true, 100)
+        assertEquals(KeyCapture.Outcome.Waiting, c.onKey(KEYCODE_BUTTON_R1, true, 150, repeatCount = 2))
+        assertEquals(
+            KeyCapture.Outcome.Captured(Binding.Single(KEYCODE_BUTTON_R1)),
+            c.onKey(KEYCODE_BUTTON_R1, false, 200)
+        )
+    }
 }

@@ -148,4 +148,20 @@ class ControlSchemeTest {
         assertNull(reset.actions[HotkeyAction.FAST_FORWARD]) // R2 is a game button now
         assertEquals(Binding.Single(KEYCODE_BUTTON_L2), reset.actions[HotkeyAction.REWIND])
     }
+
+    @Test fun `a game button leaving the hotkey key doesn't hand it to an action as a single key`() {
+        val scheme = default.setHotkeyButton(KEYCODE_BUTTON_SELECT).done().scheme
+        val done = scheme.assignButton(SnesButtons.SELECT, KEYCODE_BUTTON_R2).done()
+        assertEquals(KEYCODE_BUTTON_R2, done.scheme.buttons[SnesButtons.SELECT])
+        assertNull(done.scheme.actions[HotkeyAction.FAST_FORWARD])
+        assertEquals(Moved(0, Target.Action(HotkeyAction.FAST_FORWARD)), done.moved)
+        assertEquals(KEYCODE_BUTTON_SELECT, done.scheme.hotkeyButton)
+    }
+
+    @Test fun `a combo needs a hotkey button`() {
+        assertEquals(
+            Change.Refused(Refusal.NO_HOTKEY_BUTTON),
+            default.assignAction(HotkeyAction.QUICK_SAVE, Binding.WithHotkey(KEYCODE_BUTTON_R1))
+        )
+    }
 }

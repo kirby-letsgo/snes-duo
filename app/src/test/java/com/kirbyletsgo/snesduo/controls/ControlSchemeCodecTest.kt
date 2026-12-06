@@ -2,8 +2,10 @@ package com.kirbyletsgo.snesduo.controls
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_BUTTON_A
+import android.view.KeyEvent.KEYCODE_BUTTON_L2
 import android.view.KeyEvent.KEYCODE_BUTTON_MODE
 import android.view.KeyEvent.KEYCODE_BUTTON_R1
+import android.view.KeyEvent.KEYCODE_BUTTON_R2
 import android.view.KeyEvent.KEYCODE_BUTTON_SELECT
 import com.kirbyletsgo.snesduo.engine.SnesButtons
 import org.junit.Assert.assertEquals
@@ -66,5 +68,15 @@ class ControlSchemeCodecTest {
     @Test fun `without the actions marker the default actions apply`() {
         val text = ControlSchemeCodec.encode(default).split(';').filterNot { it.startsWith("a") }.joinToString(";")
         assertEquals(default.actions, ControlSchemeCodec.decode(text).actions)
+    }
+
+    @Test fun `default actions that clash with the buttons are dropped too`() {
+        val change = ControlScheme.DEFAULT.assignButton(SnesButtons.B, KEYCODE_BUTTON_R2) as Change.Done
+        val buttons = change.scheme.buttons
+        val text = ControlSchemeCodec.encode(ControlScheme(buttons, null, emptyMap()))
+            .split(';').filterNot { it.startsWith("a") }.joinToString(";")
+        val decoded = ControlSchemeCodec.decode(text)
+        assertNull(decoded.actions[HotkeyAction.FAST_FORWARD]) // R2 is a SNES button now
+        assertEquals(Binding.Single(KEYCODE_BUTTON_L2), decoded.actions[HotkeyAction.REWIND])
     }
 }

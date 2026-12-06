@@ -4,7 +4,7 @@ import android.view.KeyEvent
 import com.kirbyletsgo.snesduo.player.AspectMode
 import com.kirbyletsgo.snesduo.saves.SlotInfo
 
-enum class MenuPage { MAIN, SAVE, LOAD, RESET }
+enum class MenuPage { MAIN, SAVE, LOAD, RESET, OVERWRITE }
 
 sealed interface MenuItem {
     data object Resume : MenuItem
@@ -26,6 +26,8 @@ sealed interface MenuItem {
     data class Slot(val info: SlotInfo) : MenuItem
 
     data object ConfirmReset : MenuItem
+
+    data class ConfirmOverwrite(val slot: Int) : MenuItem
 
     data object Back : MenuItem
 }
@@ -70,15 +72,21 @@ class QuickMenuModel(initial: MenuValues) {
         }
 
     private var page = MenuPage.MAIN
+    private var overwriteSlot = 0
 
     var state: QuickMenuState = build(MenuPage.MAIN, 0)
         private set
 
-    fun onKey(keyCode: Int): MenuEffect = when (keyCode) {
-        KeyEvent.KEYCODE_DPAD_UP -> move(-1)
-        KeyEvent.KEYCODE_DPAD_DOWN -> move(1)
-        in CONFIRM_KEYS -> select(state.selected)
-        in BACK_KEYS -> back()
+    /**
+     * Held-key repeats ([repeatCount] > 0) only keep scrolling with up/down; they never confirm, go back or close, so
+     * holding A can't walk through a confirm page.
+     */
+    fun onKey(keyCode: Int, repeatCount: Int = 0): MenuEffect = when {
+        keyCode == KeyEvent.KEYCODE_DPAD_UP -> move(-1)
+        keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> move(1)
+        repeatCount > 0 -> MenuEffect.None
+        keyCode in CONFIRM_KEYS -> select(state.selected)
+        keyCode in BACK_KEYS -> back()
         else -> MenuEffect.None
     }
 
@@ -99,23 +107,41 @@ class QuickMenuModel(initial: MenuValues) {
         MenuItem.Quit -> MenuEffect.Quit
         is MenuItem.Slot -> slotEffect(item.info)
         MenuItem.ConfirmReset -> MenuEffect.Reset
+        is MenuItem.ConfirmOverwrite -> confirmOverwrite(item.slot)
         MenuItem.Back -> back()
     }
 
+    /** Saving over an occupied slot asks first (the confirm page starts on Cancel). */
     private fun slotEffect(info: SlotInfo): MenuEffect = when {
+        page == MenuPage.SAVE && info.savedAt != null -> {
+            overwriteSlot = info.slot
+            open(MenuPage.OVERWRITE)
+        }
         page == MenuPage.SAVE -> MenuEffect.SaveState(info.slot)
         info.savedAt != null -> MenuEffect.LoadState(info.slot)
         else -> MenuEffect.None
     }
 
+    private fun confirmOverwrite(slot: Int): MenuEffect {
+        page = MenuPage.SAVE
+        state = build(MenuPage.SAVE, values.slots.indexOfFirst { it.slot == slot })
+        return MenuEffect.SaveState(slot)
+    }
+
     private fun open(next: MenuPage): MenuEffect {
         page = next
-        state = build(next, 0)
+        // Destructive confirm pages start on Cancel.
+        state = build(next, if (next == MenuPage.RESET || next == MenuPage.OVERWRITE) 1 else 0)
         return MenuEffect.None
     }
 
     private fun back(): MenuEffect {
         if (page == MenuPage.MAIN) return MenuEffect.Close
+        if (page == MenuPage.OVERWRITE) {
+            page = MenuPage.SAVE
+            state = build(MenuPage.SAVE, values.slots.indexOfFirst { it.slot == overwriteSlot })
+            return MenuEffect.None
+        }
         val from = PAGE_ITEMS.getValue(page)
         page = MenuPage.MAIN
         val main = items(MenuPage.MAIN)
@@ -147,6 +173,7 @@ class QuickMenuModel(initial: MenuValues) {
         )
         MenuPage.SAVE, MenuPage.LOAD -> values.slots.map { MenuItem.Slot(it) }
         MenuPage.RESET -> listOf(MenuItem.ConfirmReset, MenuItem.Back)
+        MenuPage.OVERWRITE -> listOf(MenuItem.ConfirmOverwrite(overwriteSlot), MenuItem.Back)
     }
 
     private companion object {
@@ -157,7 +184,8 @@ class QuickMenuModel(initial: MenuValues) {
         val PAGE_ITEMS = mapOf(
             MenuPage.SAVE to MenuItem.SaveState,
             MenuPage.LOAD to MenuItem.LoadState,
-            MenuPage.RESET to MenuItem.Reset
+            MenuPage.RESET to MenuItem.Reset,
+            MenuPage.OVERWRITE to MenuItem.SaveState
         )
     }
 }

@@ -36,7 +36,11 @@ object ControlSchemeCodec {
         if (fields["v"] != VERSION) return ControlScheme.DEFAULT
         val buttons = decodeButtons(fields) ?: ControlScheme.DEFAULT.buttons
         val hotkey = fields["hk"]?.toIntOrNull()?.takeIf { it > 0 && it != KeyEvent.KEYCODE_BACK }
-        val actions = if (fields["a"] == "1") decodeActions(fields, buttons, hotkey) else ControlScheme.DEFAULT.actions
+        val actions = if (fields["a"] == "1") {
+            decodeActions(fields, buttons, hotkey)
+        } else {
+            ControlScheme.DEFAULT.actions.filterValues { allowed(it, buttons, hotkey) }
+        }
         return ControlScheme(buttons, hotkey, actions)
     }
 

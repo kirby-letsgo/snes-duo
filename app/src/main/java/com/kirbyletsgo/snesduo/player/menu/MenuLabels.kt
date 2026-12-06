@@ -7,6 +7,7 @@ object MenuLabels {
         MenuPage.SAVE -> "Save state"
         MenuPage.LOAD -> "Load state"
         MenuPage.RESET -> "Reset the game?"
+        MenuPage.OVERWRITE -> "Overwrite this slot?"
     }
 
     fun label(item: MenuItem, format: (Long) -> String): String = when (item) {
@@ -18,8 +19,13 @@ object MenuLabels {
         is MenuItem.IntegerScale -> "Integer scaling: ${if (item.on) "On" else "Off"}"
         MenuItem.Reset -> "Reset"
         MenuItem.Quit -> "Quit"
+        MenuItem.ConfirmReset, is MenuItem.ConfirmOverwrite, MenuItem.Back -> confirmLabel(item)
         is MenuItem.Slot -> "Slot ${item.info.slot} — " + (item.info.savedAt?.let(format) ?: "empty")
+    }
+
+    private fun confirmLabel(item: MenuItem): String = when (item) {
         MenuItem.ConfirmReset -> "Reset (unsaved progress is lost)"
-        MenuItem.Back -> "Cancel"
+        is MenuItem.ConfirmOverwrite -> "Overwrite slot ${item.slot}"
+        else -> "Cancel"
     }
 }

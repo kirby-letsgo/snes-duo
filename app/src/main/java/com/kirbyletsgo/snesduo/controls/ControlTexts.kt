@@ -30,7 +30,9 @@ object ControlTexts {
     fun refusal(reason: Refusal): String = when (reason) {
         Refusal.BACK_KEY -> "Back always opens the quick menu"
         Refusal.IS_HOTKEY_BUTTON -> "That's the hotkey button"
-        Refusal.WOULD_LEAVE_BUTTON_EMPTY -> "That's a SNES button. Give this action a free button first, then swap."
+        Refusal.WOULD_LEAVE_BUTTON_EMPTY ->
+            "That button is used by a SNES button. Give this action a single button first, then it can swap."
+        Refusal.NO_HOTKEY_BUTTON -> "Set a hotkey button first"
     }
 
     fun captureTitle(target: CaptureTarget): String = when (target) {
