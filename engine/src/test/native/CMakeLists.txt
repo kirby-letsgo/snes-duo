@@ -11,3 +11,8 @@ target_include_directories(test_bridge PRIVATE "${ENGINE_SRC}")
 target_link_libraries(test_bridge PRIVATE bsnes_core)
 set_target_properties(test_bridge PROPERTIES LINKER_LANGUAGE CXX CXX_STANDARD 17)
 add_test(NAME bridge COMMAND test_bridge)
+
+add_executable(test_resampler test_resampler.c "${ENGINE_SRC}/resampler.c")
+target_include_directories(test_resampler PRIVATE "${ENGINE_SRC}")
+target_link_libraries(test_resampler PRIVATE m)
+add_test(NAME resampler COMMAND test_resampler)
