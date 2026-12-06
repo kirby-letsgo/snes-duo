@@ -19,36 +19,63 @@ sealed interface LaunchDecision {
 }
 
 /**
- * Which game is running. The core is process-wide, so only one game may run: a player registers in onCreate
- * ([begin]) and its emulation thread unregisters when the game is unloaded and saved ([end]). Thread-safe.
+ * Which game is running. The core is process-wide, so only one game may run. The library [reserve]s the session
+ * before it starts the player (so a second tap can't start a second player), the player adopts the reservation in
+ * onCreate ([begin]), and its emulation thread ends it when the game is unloaded and saved ([end]). Thread-safe.
  */
-class PlayerSessions {
+class PlayerSessions(private val clock: () -> Long = System::currentTimeMillis) {
     private val state = MutableStateFlow<RunningGame?>(null)
     val running: StateFlow<RunningGame?> = state.asStateFlow()
 
-    private var owner: Any? = null
+    private var nextToken = 1L
+    private var owner: Long? = null
     private var quit: (() -> Unit)? = null
+
+    /** A player adopted the reservation; until then it expires after [RESERVATION_TIMEOUT_MS]. */
+    private var begun = false
+    private var reservedAt = 0L
 
     /** The player is gone (onDestroy) but its emulation thread hasn't ended yet. */
     private var closing = false
 
-    /** Registers [game]; [quit] closes its player (called from the main thread). Returns the token for [end]. */
+    /**
+     * Claims the session for [game] before its player starts. Returns the token to hand to the player, or null if a
+     * game is already running (or reserved). Pair a token the player will never get with [end].
+     */
     @Synchronized
-    fun begin(game: RunningGame, quit: () -> Unit): Any {
-        val token = Any()
+    fun reserve(game: RunningGame): Long? {
+        expireStaleReservation()
+        if (owner != null) return null
+        val token = nextToken++
         owner = token
-        this.quit = quit
+        quit = null
+        begun = false
         closing = false
+        reservedAt = clock()
         state.value = game
         return token
     }
 
+    /**
+     * The player for [token] has started; [quit] closes it (called from the main thread). False if [token] isn't the
+     * live reservation (another game owns the session, it ended or expired, or it was already adopted): the player
+     * must close without touching the core.
+     */
+    @Synchronized
+    fun begin(token: Long, quit: () -> Unit): Boolean {
+        if (owner != token || begun || closing) return false
+        begun = true
+        this.quit = quit
+        return true
+    }
+
     /** The session behind [token] is over (game unloaded, saves written). Ignored if a newer session began. */
     @Synchronized
-    fun end(token: Any) {
-        if (owner !== token) return
+    fun end(token: Long) {
+        if (owner != token) return
         owner = null
         quit = null
+        begun = false
         closing = false
         state.value = null
     }
@@ -59,8 +86,8 @@ class PlayerSessions {
      * Ignored if a newer session began.
      */
     @Synchronized
-    fun detach(token: Any) {
-        if (owner !== token) return
+    fun detach(token: Long) {
+        if (owner != token) return
         quit = null
         closing = true
     }
@@ -73,6 +100,7 @@ class PlayerSessions {
 
     @Synchronized
     fun decide(crc32: Long): LaunchDecision {
+        expireStaleReservation()
         val current = state.value ?: return LaunchDecision.Start
         if (closing) return LaunchDecision.Start
         return if (current.crc32 == crc32) LaunchDecision.BringForward else LaunchDecision.Switch(current)
@@ -83,4 +111,14 @@ class PlayerSessions {
         running.first { it == null }
         true
     } ?: false
+
+    /** A reservation whose player never started (startActivity failed, the activity never came up) is dropped. */
+    private fun expireStaleReservation() {
+        val token = owner ?: return
+        if (!begun && !closing && clock() - reservedAt > RESERVATION_TIMEOUT_MS) end(token)
+    }
+
+    private companion object {
+        const val RESERVATION_TIMEOUT_MS = 10_000L
+    }
 }

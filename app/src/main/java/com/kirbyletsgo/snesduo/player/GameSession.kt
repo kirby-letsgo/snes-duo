@@ -63,7 +63,9 @@ class GameSession(
     /**
      * Hands the slot's blob to the core unless the slot is empty or corrupt, or was saved by a core whose state size
      * differs from the running one (another bsnes build, or another game's coprocessor layout). The video buffer
-     * keeps showing the pre-load picture until the next frame runs.
+     * keeps showing the pre-load picture until the next frame runs. Loading a state also restores the cartridge RAM it
+     * was saved with, so the next battery-save flush writes that older RAM over `game.srm` (normal emulator behaviour;
+     * Plan 2b may add a confirmation or a backup).
      */
     private fun loadState(slot: Int): Boolean {
         val state = slots.readState(slot) ?: return false

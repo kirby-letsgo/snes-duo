@@ -25,7 +25,7 @@ class PlayerActivity : ComponentActivity() {
     private val frames = FrameExchange()
     private var gameView: GameView? = null
     private var emu: EmuThread? = null
-    private var sessionToken: Any? = null
+    private var sessionToken: Long? = null
     private var lastHatX = 0f
     private var lastHatY = 0f
 
@@ -38,6 +38,15 @@ class PlayerActivity : ComponentActivity() {
             finish()
             return
         }
+        // Adopt the session the library reserved for us; refused if another player owns the core.
+        val sessions = graph.sessions
+        val token = intent.getLongExtra(EXTRA_TOKEN, NO_TOKEN)
+        if (!sessions.begin(token) { runOnUiThread { finish() } }) {
+            Toast.makeText(this, "Another game is already running", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        sessionToken = token
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val view = GameView(this, frames).also { gameView = it }
         setContentView(view)
@@ -46,13 +55,10 @@ class PlayerActivity : ComponentActivity() {
             it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
-        val sessions = graph.sessions
-        val game = RunningGame(intent.getLongExtra(EXTRA_CRC, 0L), intent.getStringExtra(EXTRA_TITLE).orEmpty())
-        val token = sessions.begin(game) { runOnUiThread { finish() } }.also { sessionToken = it }
         emu = EmuThread(romPath, File(saveDir), input, frames, Events(sessions, token)).also { it.start() }
     }
 
-    private inner class Events(private val sessions: PlayerSessions, private val token: Any) : EmuEvents {
+    private inner class Events(private val sessions: PlayerSessions, private val token: Long) : EmuEvents {
         override fun onFrame() {
             gameView?.requestRender()
         }
@@ -92,7 +98,8 @@ class PlayerActivity : ComponentActivity() {
     override fun onDestroy() {
         // From here on there's no activity to bring forward; the library waits for the thread to end instead.
         sessionToken?.let { graph.sessions.detach(it) }
-        emu?.quit()
+        gameView = null // the emulation thread may outlive us for a moment; stop it requesting renders
+        emu?.quit() // doesn't wait: the session's end, not this activity, tells the library the save is written
         emu = null
         super.onDestroy()
     }
@@ -124,14 +131,15 @@ class PlayerActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_ROM_PATH = "rom_path"
         private const val EXTRA_SAVE_DIR = "save_dir"
-        private const val EXTRA_CRC = "crc32"
-        private const val EXTRA_TITLE = "title"
+        private const val EXTRA_TOKEN = "session_token"
+        private const val NO_TOKEN = -1L
 
-        fun intent(context: Context, target: LaunchTarget): Intent = Intent(context, PlayerActivity::class.java)
-            .putExtra(EXTRA_ROM_PATH, target.romFile.absolutePath)
-            .putExtra(EXTRA_SAVE_DIR, target.saveDir.absolutePath)
-            .putExtra(EXTRA_CRC, target.crc32)
-            .putExtra(EXTRA_TITLE, target.title)
+        /** Starts [target]'s player; [token] is the session reserved for it with [PlayerSessions.reserve]. */
+        fun intent(context: Context, target: LaunchTarget, token: Long): Intent =
+            Intent(context, PlayerActivity::class.java)
+                .putExtra(EXTRA_ROM_PATH, target.romFile.absolutePath)
+                .putExtra(EXTRA_SAVE_DIR, target.saveDir.absolutePath)
+                .putExtra(EXTRA_TOKEN, token)
 
         /** Brings the running player to the front without restarting it. */
         fun bringForward(context: Context): Intent =

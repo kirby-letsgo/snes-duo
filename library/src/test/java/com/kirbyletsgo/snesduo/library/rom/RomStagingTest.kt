@@ -3,6 +3,7 @@ package com.kirbyletsgo.snesduo.library.rom
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Locale
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -21,6 +22,8 @@ class RomStagingTest {
 
     private fun crc(bytes: ByteArray) = CRC32().apply { update(bytes) }.value
 
+    private fun hex(crc: Long) = String.format(Locale.ROOT, "%08X", crc)
+
     private fun zipOf(vararg entries: Pair<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
@@ -33,11 +36,29 @@ class RomStagingTest {
         return out.toByteArray()
     }
 
-    @Test fun `stages a plain sfc as game sfc with its crc`() {
+    @Test fun `stages a plain sfc as game sfc in a folder named after its crc`() {
         val rom = romBytes()
-        val staged = RomStaging.stage(ByteArrayInputStream(rom), "Chrono Trigger (USA).sfc", tmp.newFolder("staging"))
+        val dir = tmp.newFolder("staging")
+        val staged = RomStaging.stage(ByteArrayInputStream(rom), "Chrono Trigger (USA).sfc", dir)
         assertArrayEquals(rom, staged.romFile.readBytes())
-        assertEquals("game.sfc", staged.romFile.name)
+        assertEquals(File(dir, "${hex(crc(rom))}/game.sfc"), staged.romFile)
+        assertEquals(crc(rom), staged.crc32)
+    }
+
+    @Test fun `two games get separate staged files`() {
+        val dir = tmp.newFolder("staging")
+        val a = romBytes()
+        val b = ByteArray(0x8000) { (it * 11 + 1).toByte() }
+        val stagedA = RomStaging.stage(ByteArrayInputStream(a), "A.sfc", dir)
+        val stagedB = RomStaging.stage(ByteArrayInputStream(b), "B.sfc", dir)
+        assertArrayEquals(a, stagedA.romFile.readBytes())
+        assertArrayEquals(b, stagedB.romFile.readBytes())
+    }
+
+    @Test fun `a copier header doesn't change the staged folder`() {
+        val rom = romBytes()
+        val staged = RomStaging.stage(ByteArrayInputStream(ByteArray(512) + rom), "H.smc", tmp.newFolder("staging"))
+        assertEquals(hex(crc(rom)), staged.romFile.parentFile!!.name)
         assertEquals(crc(rom), staged.crc32)
     }
 
@@ -75,8 +96,8 @@ class RomStagingTest {
         } catch (expected: IllegalArgumentException) {
             // expected
         }
-        assertArrayEquals(rom, File(staging, "game.sfc").readBytes())
-        assertEquals(listOf("game.sfc"), staging.list()!!.toList())
+        assertArrayEquals(rom, File(staging, "${hex(crc(rom))}/game.sfc").readBytes())
+        assertEquals(listOf(hex(crc(rom))), staging.list()!!.toList())
         assertTrue(staging.listFiles()!!.none { it.name.endsWith(".tmp") })
     }
 

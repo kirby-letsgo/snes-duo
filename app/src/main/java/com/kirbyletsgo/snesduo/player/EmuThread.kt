@@ -7,6 +7,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** What the emulation thread tells its player. All calls arrive on the emulation thread. */
 interface EmuEvents {
@@ -168,12 +169,17 @@ class EmuThread(
         if (delay > 0) sleep(delay / 1_000_000, (delay % 1_000_000).toInt())
     }
 
-    /** Stops the loop and waits until the game is unloaded and its save written. */
+    /**
+     * Stops the loop without waiting (the main thread mustn't block on a slow save). The game unloads and writes its
+     * save in the background; [EmuEvents.onExit] reports when that's done.
+     */
     fun quit() {
         running = false
         interrupt()
-        join(QUIT_TIMEOUT_MS)
-        if (isAlive) Log.w(TAG, "Emulation thread did not stop within ${QUIT_TIMEOUT_MS}ms")
+        thread(isDaemon = true, name = "emu-watchdog") {
+            join(QUIT_TIMEOUT_MS)
+            if (isAlive) Log.w(TAG, "Emulation thread did not stop within ${QUIT_TIMEOUT_MS}ms")
+        }
     }
 
     private companion object {

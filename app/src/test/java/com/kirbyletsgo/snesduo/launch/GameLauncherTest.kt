@@ -32,7 +32,11 @@ class GameLauncherTest {
         }
     }
 
-    private val launcher by lazy { GameLauncher(source, File(tmp.root, "staged"), File(tmp.root, "saves")) }
+    private var runningCrc: Long? = null
+    private val launcher by lazy {
+        GameLauncher(source, File(tmp.root, "staged"), File(tmp.root, "saves")) { runningCrc }
+    }
+    private fun hex(crc: Long) = String.format(Locale.ROOT, "%08X", crc)
 
     @Test fun `stages the rom and makes its save folder`() {
         val target = launcher.prepare("content://rom", "Game (USA).sfc", "Game (USA)")
@@ -55,6 +59,26 @@ class GameLauncherTest {
     @Test fun `revoked folder access becomes a readable IOException`() {
         val e = assertThrows(IOException::class.java) { launcher.prepare("content://revoked", "x.sfc", "x") }
         assertEquals("Folder access was revoked — re-add the folder.", e.message)
+    }
+
+    @Test fun `stages into a folder named after the crc`() {
+        val target = launcher.prepare("content://rom", "Game.sfc", "Game")
+        assertEquals(File(tmp.root, "staged/${hex(crc)}/game.sfc"), target.romFile)
+    }
+
+    @Test fun `other games' staged folders are cleaned, but not the running game's`() {
+        val staged = File(tmp.root, "staged")
+        val running = File(staged, "0000ABCD").apply { mkdirs() }
+        File(running, "game.sfc").writeText("running rom")
+        val old = File(staged, "12345678").apply { mkdirs() }
+        File(old, "game.sfc").writeText("old rom")
+        val legacy = File(staged, "game.sfc").apply { writeText("plan 1 layout") }
+        runningCrc = 0xABCDL
+        launcher.prepare("content://rom", "Game.sfc", "Game")
+        assertEquals("running rom", File(running, "game.sfc").readText())
+        assertFalse(old.exists())
+        assertFalse(legacy.exists())
+        assertArrayEquals(rom, File(staged, "${hex(crc)}/game.sfc").readBytes())
     }
 
     @Test fun `stale temp files in the staging folder are swept`() {

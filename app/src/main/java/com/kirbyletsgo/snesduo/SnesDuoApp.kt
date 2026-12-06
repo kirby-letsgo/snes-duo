@@ -22,7 +22,9 @@ class AppGraph(private val app: Application) {
     val folders: RomFolders by lazy { RomFolders(app.contentResolver, database.library(), scanner, romSource) }
     val sessions = PlayerSessions()
     val launcher: GameLauncher by lazy {
-        GameLauncher(romSource, File(app.cacheDir, "staged"), File(app.filesDir, "saves"))
+        GameLauncher(romSource, File(app.cacheDir, "staged"), File(app.filesDir, "saves")) {
+            sessions.running.value?.crc32
+        }
     }
 }
 

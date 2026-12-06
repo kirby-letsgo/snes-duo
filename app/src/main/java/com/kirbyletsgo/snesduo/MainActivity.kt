@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.kirbyletsgo.snesduo.launch.LaunchTarget
 import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.player.LaunchDecision
 import com.kirbyletsgo.snesduo.player.PlayerActivity
@@ -108,8 +109,28 @@ class MainActivity : ComponentActivity() {
             }
             launching = false
             result
-                .onSuccess { startActivity(PlayerActivity.intent(this@MainActivity, it)) }
+                .onSuccess(::startPlayer)
                 .onFailure { viewModel.showMessage("Couldn't open ${game.title}: ${it.message ?: "unknown error"}") }
+        }
+    }
+
+    /**
+     * Reserves the session before starting the player, so from this moment a second tap brings this game forward
+     * (or asks to switch) instead of starting a second player.
+     */
+    private fun startPlayer(target: LaunchTarget) {
+        val token = graph.sessions.reserve(RunningGame(target.crc32, target.title))
+        if (token == null) {
+            viewModel.showMessage("Another game is already running")
+            return
+        }
+        try {
+            startActivity(PlayerActivity.intent(this, target, token))
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: RuntimeException
+        ) {
+            graph.sessions.end(token)
+            viewModel.showMessage("Couldn't start the player: ${e.message ?: "unknown error"}")
         }
     }
 
