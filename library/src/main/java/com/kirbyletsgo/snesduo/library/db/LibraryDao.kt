@@ -54,7 +54,15 @@ abstract class LibraryDao {
     abstract suspend fun deleteGameByFile(fileUri: String)
 
     @Query("DELETE FROM game WHERE crc32 IN (:crcs)")
-    abstract suspend fun deleteGames(crcs: List<Long>)
+    protected abstract suspend fun deleteGamesChunk(crcs: List<Long>)
+
+    @Query("DELETE FROM game WHERE fileUri IN (:uris)")
+    protected abstract suspend fun deleteGameFilesChunk(uris: List<String>)
+
+    suspend fun deleteGames(crcs: List<Long>) = crcs.chunked(IN_CHUNK).forEach { deleteGamesChunk(it) }
+
+    /** Deletes the games read from these files (by file, so a rename that kept the CRC isn't undone). */
+    suspend fun deleteGameFiles(uris: List<String>) = uris.chunked(IN_CHUNK).forEach { deleteGameFilesChunk(it) }
 
     // Scan errors
 
@@ -71,7 +79,9 @@ abstract class LibraryDao {
     abstract suspend fun deleteError(fileUri: String)
 
     @Query("DELETE FROM scan_error WHERE fileUri IN (:uris)")
-    abstract suspend fun deleteErrors(uris: List<String>)
+    protected abstract suspend fun deleteErrorsChunk(uris: List<String>)
+
+    suspend fun deleteErrors(uris: List<String>) = uris.chunked(IN_CHUNK).forEach { deleteErrorsChunk(it) }
 
     /** Makes [game] the only entry for its file (the file may have held another ROM, or failed, before). */
     @Transaction
@@ -86,5 +96,17 @@ abstract class LibraryDao {
     open suspend fun putError(error: ScanErrorEntity) {
         deleteGameByFile(error.fileUri)
         upsertError(error)
+    }
+
+    /** Writes a batch of scan results in one transaction, so observers see one change per batch. */
+    @Transaction
+    open suspend fun putAll(games: List<GameEntity>, errors: List<ScanErrorEntity>) {
+        games.forEach { putGame(it) }
+        errors.forEach { putError(it) }
+    }
+
+    private companion object {
+        /** SQLite caps bound variables per statement; stay well below it. */
+        const val IN_CHUNK = 500
     }
 }

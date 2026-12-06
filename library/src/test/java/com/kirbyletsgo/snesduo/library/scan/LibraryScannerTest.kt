@@ -111,12 +111,13 @@ class LibraryScannerTest {
         addFolder("f")
         source.put("f", "A.sfc", rom("A"))
         source.put("f", "bad.sfc", ByteArray(10))
+        source.put("f", "Keep.sfc", rom("KEEP"))
         scanner.scanAll()
         source.remove("f", "A.sfc")
         source.remove("f", "bad.sfc")
         val summary = scanner.scanAll()
         assertEquals(1, summary.removed)
-        assertTrue(dao.observeGames().first().isEmpty())
+        assertEquals(listOf("Keep"), dao.observeGames().first().map { it.title })
         assertTrue(dao.observeErrors().first().isEmpty())
     }
 
@@ -147,5 +148,100 @@ class LibraryScannerTest {
         source.put("f", "A.sfc", rom("A"))
         scanner.scanAll()
         assertEquals(listOf("f/A.sfc"), source.opened)
+    }
+
+    private fun opened() = source.opened.toList().also { source.opened.clear() }
+
+    @Test fun `renaming a file in place keeps the game`() = runTest {
+        addFolder("f")
+        val bytes = rom("A")
+        source.put("f", "Old.sfc", bytes)
+        scanner.scanAll()
+        source.remove("f", "Old.sfc")
+        source.put("f", "New.sfc", bytes)
+        scanner.scanAll()
+        val game = dao.observeGames().first().single()
+        assertEquals("New", game.title)
+        assertEquals("f/New.sfc", game.fileUri)
+    }
+
+    @Test fun `a duplicate in one folder is recorded once and not read again`() = runTest {
+        addFolder("f")
+        val bytes = rom("A")
+        source.put("f", "A.sfc", bytes)
+        source.put("f", "B.sfc", bytes)
+        val summary = scanner.scanAll()
+        assertEquals(1, summary.added)
+        assertEquals(1, summary.duplicates)
+        assertEquals("f/A.sfc", dao.observeGames().first().single().fileUri)
+        assertEquals("Duplicate of A.sfc", dao.observeErrors().first().single().message)
+        opened()
+        scanner.scanAll()
+        assertTrue(source.opened.isEmpty())
+    }
+
+    @Test fun `a duplicate in another folder is recorded and the first row stays`() = runTest {
+        addFolder("f")
+        addFolder("g")
+        val bytes = rom("A")
+        source.put("f", "A.sfc", bytes)
+        scanner.scanAll()
+        source.put("g", "Z.sfc", bytes)
+        scanner.scanAll()
+        assertEquals("f/A.sfc", dao.observeGames().first().single().fileUri)
+        assertEquals(listOf("g"), dao.observeErrors().first().map { it.folderUri })
+    }
+
+    @Test fun `deleting the primary copy hands the game to the duplicate`() = runTest {
+        addFolder("f")
+        val bytes = rom("A")
+        source.put("f", "A.sfc", bytes)
+        source.put("f", "B.sfc", bytes)
+        scanner.scanAll()
+        source.remove("f", "A.sfc")
+        scanner.scanAll()
+        assertEquals("f/B.sfc", dao.observeGames().first().single().fileUri)
+        assertTrue(dao.observeErrors().first().isEmpty())
+    }
+
+    @Test fun `a crashing provider keeps its folder's games`() = runTest {
+        addFolder("f")
+        source.put("f", "A.sfc", rom("A"))
+        scanner.scanAll()
+        source.broken += "f"
+        assertEquals(listOf("f"), scanner.scanAll().unreachableFolders)
+        assertEquals(1, dao.observeGames().first().size)
+    }
+
+    @Test fun `a populated folder that suddenly lists nothing is unreachable`() = runTest {
+        addFolder("f")
+        source.put("f", "A.sfc", rom("A"))
+        scanner.scanAll()
+        source.remove("f", "A.sfc")
+        assertEquals(listOf("f"), scanner.scanAll().unreachableFolders)
+        assertEquals(1, dao.observeGames().first().size)
+    }
+
+    @Test fun `files with unknown modification time are always read again`() = runTest {
+        addFolder("f")
+        source.put("f", "A.sfc", rom("A"), modified = 0L)
+        scanner.scanAll()
+        opened()
+        scanner.scanAll()
+        assertEquals(listOf("f/A.sfc"), source.opened)
+    }
+
+    @Test fun `removing a folder through the scanner forgets its games`() = runTest {
+        addFolder("f")
+        source.put("f", "A.sfc", rom("A"))
+        scanner.scanAll()
+        scanner.removeFolder("f")
+        scanner.scanAll()
+        assertTrue(dao.observeGames().first().isEmpty())
+    }
+
+    @Test fun `deleting thousands of ids works`() = runTest {
+        dao.deleteGames((1L..1200L).toList())
+        dao.deleteErrors((1..1200).map { "u$it" })
     }
 }

@@ -12,14 +12,26 @@ class SafRomSource(private val resolver: ContentResolver) : RomSource {
     override fun list(folderUri: String): List<RomDocument> {
         val tree = Uri.parse(folderUri)
         val out = mutableListOf<RomDocument>()
-        val pending = ArrayDeque<String>().apply { add(DocumentsContract.getTreeDocumentId(tree)) }
+        val root = DocumentsContract.getTreeDocumentId(tree)
+        val visited = hashSetOf(root)
+        val pending = ArrayDeque<Pair<String, Int>>().apply { add(root to 0) }
         while (pending.isNotEmpty()) {
-            listChildren(tree, pending.removeFirst(), pending, out)
+            val (parent, depth) = pending.removeFirst()
+            val subfolders = mutableListOf<String>()
+            listChildren(tree, parent, subfolders, out)
+            if (depth < MAX_DEPTH) {
+                subfolders.filter { visited.add(it) }.forEach { pending += it to depth + 1 }
+            }
         }
         return out
     }
 
-    private fun listChildren(tree: Uri, parent: String, subfolders: ArrayDeque<String>, out: MutableList<RomDocument>) {
+    private fun listChildren(
+        tree: Uri,
+        parent: String,
+        subfolders: MutableList<String>,
+        out: MutableList<RomDocument>
+    ) {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
         val cursor = resolver.query(children, COLUMNS, null, null, null) ?: throw IOException("Can't read $tree")
         cursor.use { c ->
@@ -48,6 +60,9 @@ class SafRomSource(private val resolver: ContentResolver) : RomSource {
     }
 
     private companion object {
+        /** Deepest folder level scanned (guards against provider loops and absurd trees). */
+        const val MAX_DEPTH = 8
+
         val COLUMNS = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,

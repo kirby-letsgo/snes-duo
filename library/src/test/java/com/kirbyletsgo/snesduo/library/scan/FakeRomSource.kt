@@ -1,5 +1,6 @@
 package com.kirbyletsgo.snesduo.library.scan
 
+import com.kirbyletsgo.snesduo.library.rom.RomFiles
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -9,6 +10,7 @@ class FakeRomSource : RomSource {
     private val contents = mutableMapOf<String, ByteArray>()
     val opened = mutableListOf<String>()
     val unreachable = mutableSetOf<String>()
+    val broken = mutableSetOf<String>()
 
     fun put(folder: String, name: String, bytes: ByteArray, modified: Long = 1L): RomDocument {
         val doc = RomDocument("$folder/$name", name, bytes.size.toLong(), modified)
@@ -25,7 +27,8 @@ class FakeRomSource : RomSource {
 
     override fun list(folderUri: String): List<RomDocument> {
         if (folderUri in unreachable) throw IOException("gone")
-        return files[folderUri].orEmpty().toList()
+        if (folderUri in broken) error("provider crashed")
+        return files[folderUri].orEmpty().filter { RomFiles.isScannable(it.name) }
     }
 
     override fun open(fileUri: String): InputStream {

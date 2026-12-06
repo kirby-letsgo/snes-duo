@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 class RomFolders(
     private val resolver: ContentResolver,
     private val dao: LibraryDao,
+    private val scanner: LibraryScanner,
     private val source: SafRomSource,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
@@ -22,7 +23,7 @@ class RomFolders(
     }
 
     suspend fun remove(uri: String) = withContext(Dispatchers.IO) {
-        dao.removeFolder(uri)
+        scanner.removeFolder(uri)
         try {
             resolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (ignored: SecurityException) {
