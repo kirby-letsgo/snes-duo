@@ -26,10 +26,10 @@ bool sd_build_test_rom(const char *path, bool pal) {
   memcpy(rom, code, sizeof code); /* bank $00:8000 */
 
   memcpy(&rom[0x7FC0], "SNESDUO TEST         ", 21); /* title, 21 bytes */
-  rom[0x7FD5] = 0x20; /* LoROM, SlowROM */
-  rom[0x7FD6] = 0x02; /* ROM + RAM + battery */
-  rom[0x7FD7] = 0x05; /* ROM size: 32 KiB */
-  rom[0x7FD8] = 0x01; /* SRAM size: 2 KiB */
+  rom[0x7FD5] = 0x20;                                /* LoROM, SlowROM */
+  rom[0x7FD6] = 0x02;                                /* ROM + RAM + battery */
+  rom[0x7FD7] = 0x05;                                /* ROM size: 32 KiB */
+  rom[0x7FD8] = 0x01;                                /* SRAM size: 2 KiB */
   rom[0x7FD9] = pal ? 0x02 : 0x01; /* region: Europe (PAL) or North America (NTSC) */
   rom[0x7FDA] = 0x00;
   rom[0x7FDB] = 0x00;

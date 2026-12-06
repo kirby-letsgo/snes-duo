@@ -10,9 +10,9 @@ extern "C" {
 /* Linear-interpolating resampler for interleaved stereo int16. The first call keeps its first
  * input frame as history, so output lags input by one frame; later calls are seamless. */
 typedef struct {
-  double step;      /* input frames advanced per output frame (in_rate / out_rate) */
-  double pos;       /* read position; 0 = the previous call's last frame */
-  int16_t prev[2];  /* previous call's last frame */
+  double step;     /* input frames advanced per output frame (in_rate / out_rate) */
+  double pos;      /* read position; 0 = the previous call's last frame */
+  int16_t prev[2]; /* previous call's last frame */
   bool primed;
 } sd_resampler;
 
