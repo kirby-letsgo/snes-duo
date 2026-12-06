@@ -102,4 +102,11 @@ class StateSlotsTest {
         slots.write(1, byteArrayOf(1, 2), savedAt = 3L, coreStateSize = 99)
         assertEquals(99, slots.readState(1)!!.coreStateSize)
     }
+
+    @Test fun `next and previous slot wrap around 1 to 9`() {
+        assertEquals(2, StateSlots.next(1))
+        assertEquals(1, StateSlots.next(9))
+        assertEquals(8, StateSlots.previous(9))
+        assertEquals(9, StateSlots.previous(1))
+    }
 }

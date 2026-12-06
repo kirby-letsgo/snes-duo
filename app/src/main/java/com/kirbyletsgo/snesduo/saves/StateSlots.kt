@@ -118,5 +118,9 @@ class StateSlots(private val dir: File) {
 
     companion object {
         val SLOTS = 1..9
+
+        fun next(slot: Int): Int = if (slot >= SLOTS.last) SLOTS.first else slot + 1
+
+        fun previous(slot: Int): Int = if (slot <= SLOTS.first) SLOTS.last else slot - 1
     }
 }
