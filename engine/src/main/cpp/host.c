@@ -257,9 +257,11 @@ static bool pending_save_is_complete(const char *pending, const uint8_t *ram, si
  * write) is deleted first and never promoted. On failure nothing is promoted, so the previous
  * save stays intact.
  *
- * `last_chance` (unload): `save` must run regardless (it unloads the game), so if .pending can't
- * be used bsnes writes straight into <save_dir> (not atomic, logged). Otherwise a failure skips
- * `save`. Games without battery RAM skip the staging (and, unless last_chance, `save`). */
+ * `last_chance` (unload): `save` must run regardless (it unloads the game). If .pending can't be
+ * used, bsnes is still pointed at it, so its open fails and it writes nothing: writing straight
+ * into <save_dir> would truncate the good save first ("wb+") and lose it on a full disk. The
+ * newer RAM is then lost (logged); the previous save survives. Otherwise a failure skips `save`.
+ * Games without battery RAM skip the staging (and, unless last_chance, `save`). */
 static bool write_saves(void (*save)(void), bool last_chance) {
   size_t size = 0;
   const uint8_t *ram = sd_sram(&size);
@@ -275,8 +277,11 @@ static bool write_saves(void (*save)(void), bool last_chance) {
   if (!expected) {
     log_cb(RETRO_LOG_ERROR, "battery save: cannot stage in %s\n", pending);
     if (last_chance) {
-      log_cb(RETRO_LOG_WARN, "battery save: writing directly into %s\n", g_save_dir);
+      log_cb(RETRO_LOG_ERROR, "battery save: unload save skipped, keeping the previous save\n");
+      set_env_save_dir(pending);
       save();
+      set_env_save_dir(g_save_dir);
+      if (staged) remove_files(pending); /* unverified: never promoted */
     }
     return false;
   }

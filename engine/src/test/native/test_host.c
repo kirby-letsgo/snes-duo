@@ -295,8 +295,13 @@ static void test_reload_matches_disk(void) {
   sd_core_unload();
 }
 
-/* Unload is the last chance to save: if .pending can't be used, bsnes writes in place. */
-static void test_unload_without_pending_writes_directly(void) {
+/* If .pending can't be used on unload, nothing is written: writing in place could truncate the
+ * good save on a full disk, so the previous .srm is kept byte for byte. */
+static void test_unload_without_pending_keeps_previous_save(void) {
+  static uint8_t before[4096];
+  static uint8_t after[4096];
+  long n = read_all(srm_path, before, sizeof before);
+  CHECK(n == 2048);
   CHECK(sd_core_load(rom_path, save_dir));
   size_t size = 0;
   uint8_t *sram = sd_sram(&size);
@@ -307,7 +312,10 @@ static void test_unload_without_pending_writes_directly(void) {
   CHECK(f != NULL);
   if (f) fclose(f);
   sd_core_unload();
-  CHECK(file_byte(srm_path, 3) == 0x55);
+  CHECK(!sd_core_loaded());
+  CHECK(n > 0 && read_all(srm_path, after, sizeof after) == n &&
+        memcmp(before, after, (size_t)n) == 0);
+  CHECK(file_size(pending_dir) == 0); /* still the empty file: nothing written into it */
   CHECK(remove(pending_dir) == 0);
 }
 
@@ -558,7 +566,7 @@ int main(int argc, char **argv) {
   test_input_reaches_the_game();
   test_unload_writes_srm();
   test_reload_matches_disk();
-  test_unload_without_pending_writes_directly();
+  test_unload_without_pending_keeps_previous_save();
   test_no_battery_cart();
   test_save_dir_too_long_is_rejected();
   test_game_boy_paths_are_rejected();

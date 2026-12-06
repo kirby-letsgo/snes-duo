@@ -36,9 +36,10 @@ bool sd_core_loaded(void);
 /* Writes the battery save now. bsnes writes its save files into <save_dir>/.pending; the .srm is
  * checked against battery RAM (bsnes ignores I/O errors), then each file is fsynced and renamed
  * over its namesake in <save_dir>, so a crash or a failed write leaves the previous save intact.
- * Unload writes the same way (falling back to writing straight into <save_dir> only if .pending
- * can't be used). True when the save was written, or the game has no battery RAM; false when
- * nothing is loaded or the write failed (sd_core_sram_changed then stays true). */
+ * Unload writes the same way; if .pending can't be used there, unload writes nothing and keeps the
+ * previous save (never writes straight into <save_dir>, which could truncate it). True when the
+ * save was written, or the game has no battery RAM; false when nothing is loaded or the write
+ * failed (sd_core_sram_changed then stays true). */
 bool sd_core_sram_flush(void);
 
 /* True when battery save RAM (sd_mem(SD_MEM_CART_RAM)) differs from what was last loaded from or
