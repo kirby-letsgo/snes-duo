@@ -361,6 +361,20 @@ static void test_plain_cart_after_sa1(void) {
   sd_core_unload();
 }
 
+/* Program::load() changes some hacks for specific titles and never restores them; each load
+ * must start from bsnes's defaults again. */
+static void test_load_resets_title_hacks(void) {
+  char value[64];
+  sd_bsnes_test_configure("Hacks/Entropy", "High");
+  sd_bsnes_test_configure("Hacks/PPU/Fast", "false");
+  CHECK(sd_core_load(rom_path, save_dir));
+  CHECK(sd_bsnes_test_configuration("Hacks/Entropy", value, sizeof value));
+  CHECK(strcmp(value, "Low") == 0);
+  CHECK(sd_bsnes_test_configuration("Hacks/PPU/Fast", value, sizeof value));
+  CHECK(strcmp(value, "true") == 0);
+  sd_core_unload();
+}
+
 /* bsnes's libretro target treats .gb/.gbc paths as Super Game Boy loads and looks for the SGB
  * BIOS via GET_SYSTEM_DIRECTORY, which the host does not answer: refuse them up front. */
 static void test_game_boy_paths_are_rejected(void) {
@@ -431,5 +445,6 @@ int main(int argc, char **argv) {
   test_sa1_cart_ram_and_iram();
   test_superfx_cart_ram();
   test_plain_cart_after_sa1();
+  test_load_resets_title_hacks();
   TEST_EXIT("host");
 }

@@ -5,6 +5,8 @@
 
 #include "bsnes_libretro.h"
 
+#include <cstring>
+
 extern "C" void sd_bsnes_before_load(void) {
   // Program::load() (target-libretro/program.cpp) changes these for specific titles and never
   // restores them. Defaults are from sfc/interface/configuration.hpp. flush_variables() runs
@@ -28,7 +30,21 @@ extern "C" void sd_bsnes_after_load(void) {
 
 extern "C" void sd_bsnes_save_ram(void) { program->save(); }
 
+#ifdef SD_TEST_HOOKS
 extern "C" void sd_bsnes_audio_batch(unsigned *index, unsigned *max) {
   *index = audio_buffer_index;
   *max = audio_buffer_max;
 }
+
+extern "C" void sd_bsnes_test_configure(const char *name, const char *value) {
+  emulator->configure(name, value);
+}
+
+extern "C" bool sd_bsnes_test_configuration(const char *name, char *out, size_t cap) {
+  string value = emulator->configuration(name);
+  size_t length = (size_t)value.size();
+  if (length + 1 > cap) return false;
+  memcpy(out, value.data(), length + 1);
+  return true;
+}
+#endif
