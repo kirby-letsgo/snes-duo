@@ -18,6 +18,11 @@
 #include "pack_internal.h"
 #include "snes_bridge.h"
 
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <sys/random.h>
+#include <sys/types.h>
+#endif
+
 #ifdef __ANDROID__
 #include <android/log.h>
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "SnesDuoPack", __VA_ARGS__)
@@ -34,7 +39,8 @@
 #define HOOK_INTERVAL 200
 #define JSON_MAX_DEPTH 32
 #define JSON_MAX_BYTES ((size_t)1 << 20)
-#define JSON_MAX_STEPS 1000000u
+/* Below BUDGET_TICK, so the cap (not the budget) stops big walks. */
+#define JSON_MAX_STEPS 500000u
 #define ACTION_MAX_ARGS 16
 #define MODULE_MAX_BYTES ((size_t)1 << 20)
 #define MODULE_MAX_NAME 64u
@@ -88,12 +94,36 @@ static uint64_t mix64(uint64_t x) {
   return x;
 }
 
-static void object_secret_init(void) {
+/* 64 random bits from the OS (arc4random_buf on Apple/Android, getrandom on other Linux); the
+ * clock and an address mixed with [fallback] if that fails. */
+static uint64_t random64(uint64_t fallback) {
+  uint64_t r = 0;
+#if defined(__APPLE__) || defined(__ANDROID__)
+  (void)fallback;
+  arc4random_buf(&r, sizeof(r));
+  return r;
+#else
+#if defined(__linux__)
+  if (getrandom(&r, sizeof(r), 0) == (ssize_t)sizeof(r)) return r;
+#endif
   struct timespec now;
   clock_gettime(CLOCK_MONOTONIC, &now);
-  object_secret = mix64((uint64_t)now.tv_nsec ^ ((uint64_t)now.tv_sec << 32) ^
-                        (uint64_t)(uintptr_t)&now ^ object_secret);
+  return mix64((uint64_t)now.tv_nsec ^ ((uint64_t)now.tv_sec << 32) ^ (uint64_t)(uintptr_t)&now ^
+               fallback);
+#endif
 }
+
+static void object_secret_init(void) { object_secret = random64(object_secret); }
+
+/* The next of a stream of values derived from object_secret (math.random seeds). */
+static uint64_t secret_draw(void) {
+  static uint64_t n;
+  n++;
+  return mix64(object_secret ^ (n * 0x9E3779B97F4A7C15u));
+}
+
+/* ltable.c's int/float key hash seed (LUA_HASH_SEED_HOOK, called by lua_newstate). */
+lua_Unsigned sd_lua_hash_seed(unsigned int fallback) { return random64(fallback); }
 
 void sd_lua_object_name(lua_State *L, const void *p, char *out, size_t size) {
   (void)L;
@@ -130,6 +160,14 @@ static void count_hook(lua_State *L, lua_Debug *ar) {
 void sd_lua_pattern_step(lua_State *L) {
   static unsigned steps;
   if ((++steps & 1023u) == 0 && past_deadline()) abort_call(L, "script exceeded its time limit");
+}
+
+/* lvm.c calls this for every hop through an __index/__newindex table chain (LUA_TAGLOOP_HOOK):
+ * one instruction each, the budget checked every 256 hops. */
+void sd_lua_tagloop_step(lua_State *L) {
+  static unsigned hops;
+  S.left--;
+  if ((++hops & 255u) == 0) check_budget(L);
 }
 
 void sd_pack_charge(lua_State *L, size_t units) {
@@ -772,6 +810,7 @@ enum guard_kind {
   GUARD_REMOVE,
   GUARD_FIND,
   GUARD_PATTERN,
+  GUARD_GSUB,      /* pattern cap, and the replacement string's bytes pre-charged */
   GUARD_ARGBYTES,  /* work proportional to the string arguments (pack, utf8.len, ...) */
   GUARD_FORMAT,    /* string.format: argument bytes, and no %p (heap addresses) */
   GUARD_RANDOMSEED /* math.randomseed: returns nothing (its seeds can include an address) */
@@ -847,6 +886,16 @@ static void pre_charge(lua_State *L, int kind) {
     break;
   case GUARD_PATTERN:
     check_pattern(L);
+    break;
+  case GUARD_GSUB:
+    check_pattern(L);
+    if (lua_type(L, 3) == LUA_TSTRING) sd_pack_charge(L, lua_rawlen(L, 3) / RESULT_BYTES_PER_UNIT);
+    break;
+  case GUARD_RANDOMSEED: /* no arguments: seeds from object_secret's stream, not time and &L */
+    if (lua_gettop(L) == 0) {
+      lua_pushinteger(L, (lua_Integer)(secret_draw() >> 1));
+      lua_pushinteger(L, (lua_Integer)(secret_draw() >> 1));
+    }
     break;
   case GUARD_XPCALL:
     if (lua_type(L, 2) == LUA_TFUNCTION) {
@@ -1065,7 +1114,7 @@ static void guard_globals(lua_State *L) {
                                                        {"find", GUARD_FIND},
                                                        {"match", GUARD_PATTERN},
                                                        {"gmatch", GUARD_PATTERN},
-                                                       {"gsub", GUARD_PATTERN},
+                                                       {"gsub", GUARD_GSUB},
                                                        {"format", GUARD_FORMAT},
                                                        {"pack", GUARD_ARGBYTES},
                                                        {"packsize", GUARD_ARGBYTES},
@@ -1151,6 +1200,12 @@ static int setup_body(lua_State *L) {
   lua_setfield(L, -2, "dump");
   lua_pop(L, 1);
   guard_globals(L);
+  /* lmathlib seeded math.random from time and the lua_State address (recoverable from outputs):
+   * reseed from object_secret through the guarded randomseed. */
+  lua_getglobal(L, "math");
+  lua_getfield(L, -1, "randomseed");
+  lua_call(L, 0, 0);
+  lua_pop(L, 1);
   lua_newtable(L);
   lua_setfield(L, LUA_REGISTRYINDEX, PACK_CACHE_KEY);
   lua_newtable(L);

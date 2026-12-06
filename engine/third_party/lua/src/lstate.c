@@ -55,6 +55,10 @@ typedef struct LG {
 ** A macro to create a "random" seed when a state is created;
 ** the seed is used to randomize string hashes.
 */
+#if defined(LUA_HASH_SEED_HOOK)
+lua_Unsigned LUA_HASH_SEED_HOOK (unsigned int fallback);  /* SNES Duo */
+#endif
+
 #if !defined(luai_makeseed)
 
 #include <time.h>
@@ -378,7 +382,13 @@ LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud) {
   g->ud_warn = NULL;
   g->mainthread = L;
   g->seed = luai_makeseed(L);
-  luaH_sdseed(g->seed);  /* SNES Duo: seeded int/float key hashing (ltable.c) */
+  /* SNES Duo: seeded int/float key hashing (ltable.c), 64 bits from the embedder's entropy
+  ** source when it has one (g->seed is 32 bits of time and addresses). */
+#if defined(LUA_HASH_SEED_HOOK)
+  luaH_sdseed(LUA_HASH_SEED_HOOK(g->seed));
+#else
+  luaH_sdseed(g->seed);
+#endif
   g->gcstp = GCSTPGC;  /* no GC while building state */
   g->strt.size = g->strt.nuse = 0;
   g->strt.hash = NULL;

@@ -49,6 +49,18 @@
 #define MAXTAGLOOP	2000
 
 
+/* SNES Duo: every hop through an __index/__newindex table chain is reported to the embedder,
+** which charges it to the script's budget (pack_script.c). A chain of ~2000 tables otherwise
+** multiplies the cost of each C-side lookup (lua_geti from table.unpack/move/sort, gsub's table
+** replacements, ...) 2000-fold where no budget check runs. */
+#if defined(LUA_TAGLOOP_HOOK)
+void LUA_TAGLOOP_HOOK (lua_State *L);
+#define TAGLOOP_STEP(L)	LUA_TAGLOOP_HOOK(L)
+#else
+#define TAGLOOP_STEP(L)	((void)0)
+#endif
+
+
 /*
 ** 'l_intfitsf' checks whether a given integer is in the range that
 ** can be converted to a float without rounding. Used in comparisons.
@@ -311,6 +323,7 @@ void luaV_finishget (lua_State *L, const TValue *t, TValue *key, StkId val,
       luaT_callTMres(L, tm, t, key, val);  /* call it */
       return;
     }
+    TAGLOOP_STEP(L);
     t = tm;  /* else try to access 'tm[key]' */
     if (luaV_fastget(L, t, key, slot, luaH_get)) {  /* fast track? */
       setobj2s(L, val, slot);  /* done */
@@ -356,6 +369,7 @@ void luaV_finishset (lua_State *L, const TValue *t, TValue *key,
       luaT_callTM(L, tm, t, key, val);
       return;
     }
+    TAGLOOP_STEP(L);
     t = tm;  /* else repeat assignment over 'tm' */
     if (luaV_fastget(L, t, key, slot, luaH_get)) {
       luaV_finishfastset(L, t, slot, val);

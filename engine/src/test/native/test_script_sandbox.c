@@ -183,12 +183,14 @@ static void budgets_cannot_be_dodged(void) {
                 SD_CART_NONE, NULL));
   CHECK(fx_tick(0) == NULL);
   CHECK_ERROR_HAS("could not be converted");
+  /* Past the step cap (500k visits) quickly and far from the clock: 600 x 1000 entries skipped as
+   * non-string keys, a few ms of work. */
   CHECK(fx_load(
-      "local wide = {} for i = 1, 200000 do wide[i + 0.5] = i end "
-      "local t = {} for i = 1, 200000 do t[i] = wide end function update() return { t = t } end",
+      "local wide = {} for i = 1, 1000 do wide[i + 0.5] = i end "
+      "local t = {} for i = 1, 600 do t[i] = wide end function update() return { t = t } end",
       SD_CART_NONE, NULL));
   CHECK(fx_tick(0) == NULL);
-  CHECK_ERROR_HAS("could not be converted");
+  CHECK(strcmp(sd_script_last_error(), "update() result could not be converted (too large?)") == 0);
 
   /* An action pushing a different number of arguments than announced is refused. */
   CHECK(fx_load("actions = {} function actions.a(x) return { x = x } end", SD_CART_NONE, NULL));
@@ -234,6 +236,16 @@ static void minor_hardening(void) {
                      "select('#', math.randomseed()), select('#', math.randomseed(1, 2))",
                      SD_CART_NONE),
              "{\"r\":[true,true,true,true,true,true,0,0]}");
+  /* N4: math.random is seeded from the per-load secret, not time and the lua_State address: two
+   * loads in a row (same second, same address) draw different numbers. */
+  char first[64] = "";
+  const char *r1 = fx_eval("tostring(math.random(0))", SD_CART_NONE);
+  if (r1) snprintf(first, sizeof(first), "%s", r1);
+  const char *r2 = fx_eval("tostring(math.random(0))", SD_CART_NONE);
+  CHECK(r1 && r2 && strcmp(first, r2) != 0);
+  const char *r3 =
+      fx_eval("(function() math.randomseed() return tostring(math.random(0)) end)()", SD_CART_NONE);
+  CHECK(r3 && strcmp(first, r3) != 0);
   CHECK(fx_eval("string.format('%p', {})", SD_CART_NONE) == NULL);
   CHECK_ERROR_HAS("%p");
   CHECK(fx_eval("string.format('%-10p', {})", SD_CART_NONE) == NULL);

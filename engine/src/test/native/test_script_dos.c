@@ -111,15 +111,83 @@ static void weak_keys_are_strong(void) {
 
 /* I1: turning the result into JSON is charged to the call's budget. */
 static void json_walk_is_charged(void) {
-  /* update() spends ~40% of the budget (2 instructions per iteration); the
-   * 750k-entry walk would take it over. */
-  tick_case("json walk",
-            "init = function() local t = {} for i = 1, 150000 do t[i + 0.5] = "
-            "true end "
-            "big = { t, t, t, t, t } end "
-            "function update() local n = 0 for i = 1, 200000 do n = n + i end "
-            "return { x = big } end",
-            "script exceeded", 250);
+  /* update() spends ~80% of the budget (2 instructions per iteration); the 300k-entry walk (under
+   * the 500k step cap) takes it over. */
+  tick_case(
+      "json walk",
+      "init = function() local t = {} for i = 1, 100000 do t[i + 0.5] = true end "
+      "big = { t, t, t } end "
+      "function update() local n = 0 for i = 1, 400000 do n = n + i end return { x = big } end",
+      "instruction budget", 250);
+}
+
+/* N2: gsub's replacement string was walked per match without a clock check (an empty match with
+ * %0 copies nothing). */
+static void gsub_replacement_is_metered(void) {
+  tick_case("gsub %0 replacement",
+            "local r function init() r = ('%0'):rep(1 << 20) end "
+            "function update() local s = ('a'):rep(4096) return { #s:gsub('', r) } end",
+            "script exceeded", 100);
+  tick_case("gsub %0 replacement, x*",
+            "local r function init() r = ('%0'):rep(3 << 20) end "
+            "function update() local s = ('a'):rep(4096) return { #s:gsub('x*', r) } end",
+            "script exceeded", 100);
+  /* Table and function replacements stay metered (lookups through __index chains included). */
+  tick_case("gsub table replacement through a chain",
+            "local m function init() local base = { a = 'b' } for i = 1, 1990 do "
+            "base = setmetatable({}, { __index = base }) end m = base end "
+            "function update() local s = ('a'):rep(60000) return { #s:gsub('.', m) } end",
+            "script exceeded", 100);
+  tick_case("gsub function replacement",
+            "function update() local s = ('a'):rep(60000) "
+            "return { #s:gsub('.', function(c) for i = 1, 100 do end return c end) } end",
+            "script exceeded", 100);
+  CHECK_JSON(
+      fx_eval("(('abc'):gsub('%w', '<%0>')), (('abc'):gsub('b', { b = 'B' }))", SD_CART_NONE),
+      "{\"r\":[\"<a><b><c>\",\"aBc\"]}");
+}
+
+/* N3: float keys differing only in their low mantissa bits collided before the seed was applied. */
+static void float_keys_do_not_collide(void) {
+  double t0 = now_ms();
+  CHECK(fx_load("local t = {} function init() for i = 1, 40000 do t[1 + i * 2^-45] = true end end "
+                "function update() return { n = t[1 + 7 * 2^-45], z = t[-0.0], "
+                "zz = (function() local u = { [0] = 'zero' } return u[-0.0] end)() } end",
+                SD_CART_NONE, NULL));
+  double took = now_ms() - t0;
+  printf("float keys: load %.1f ms\n", took);
+  CHECK(took < 250);
+  const char *json = fx_tick(0);
+  CHECK(json && strstr(json, "\"n\":true") && strstr(json, "\"zz\":\"zero\""));
+}
+
+/* N5: every hop of an __index/__newindex chain is charged, so table-library C loops (unpack,
+ * move, sort, ...) over a long chain end with a budget error. */
+static void metatable_chains_are_charged(void) {
+  static const char chain[] = "local t function init() local base = {} for i = 1, 1990 do "
+                              "base = setmetatable({}, { __index = base }) end t = base end ";
+  char source[1024];
+  snprintf(source, sizeof(source),
+           "%s function update() return { select('#', table.unpack(t, 1, 400000)) } end", chain);
+  tick_case("unpack through a chain", source, "script exceeded", 100);
+  snprintf(source, sizeof(source),
+           "%s function update() local b = {} table.move(t, 1, 400000, 1, b) return {} end", chain);
+  tick_case("move through a chain", source, "script exceeded", 100);
+  tick_case(
+      "sort through a chain",
+      "local t function init() local base = {} for i = 1, 8000 do base[i] = (i * 7919) % 8001 end "
+      "for i = 1, 1990 do base = setmetatable({}, { __index = base }) end "
+      "t = setmetatable({}, { __index = base, __len = function() return 8000 end }) end "
+      "function update() table.sort(t) return {} end",
+      "script exceeded", 100);
+  tick_case("newindex chain",
+            "local t function init() local base = {} for i = 1, 1990 do "
+            "base = setmetatable({}, { __newindex = base }) end t = base end "
+            "function update() table.move({ 1, 2, 3 }, 1, 400000, 1, t) return {} end",
+            "script exceeded", 100);
+  CHECK_JSON(fx_eval("setmetatable({}, { __index = setmetatable({}, { __index = { x = 5 } }) }).x",
+                     SD_CART_NONE),
+             "{\"r\":[5]}");
 }
 
 int main(void) {
@@ -128,6 +196,9 @@ int main(void) {
   integer_keys_do_not_collide();
   weak_keys_are_strong();
   json_walk_is_charged();
+  gsub_replacement_is_metered();
+  float_keys_do_not_collide();
+  metatable_chains_are_charged();
   sd_script_unload();
   TEST_EXIT("script_dos");
 }

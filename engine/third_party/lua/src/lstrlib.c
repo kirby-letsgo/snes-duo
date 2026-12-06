@@ -372,7 +372,8 @@ typedef struct MatchState {
 /* SNES Duo (from gba-duo, extended): pattern matching runs in C, out of reach of the count
 ** hook; the embedder checks its time budget from here (engine/src/main/cpp/pack_script.c).
 ** Called once per match() step and once per iteration of every inner scanning loop
-** (max_expand, matchbalance, matchbracketclass), so no single step does unmetered O(n) work. */
+** (max_expand, matchbalance, matchbracketclass, and gsub's add_s walking the replacement
+** string), so no single step does unmetered O(n) work. */
 #if defined(LUA_PATTERN_STEP_HOOK)
 void LUA_PATTERN_STEP_HOOK (lua_State *L);
 #define PATTERN_STEP(L)	LUA_PATTERN_STEP_HOOK(L)
@@ -892,7 +893,9 @@ static void add_s (MatchState *ms, luaL_Buffer *b, const char *s,
   lua_State *L = ms->L;
   const char *news = lua_tolstring(L, 3, &l);
   const char *p;
+  PATTERN_STEP(L);
   while ((p = (char *)memchr(news, L_ESC, l)) != NULL) {
+    PATTERN_STEP(L);  /* SNES Duo: '%0' of an empty match copies nothing */
     luaL_addlstring(b, news, p - news);
     p++;  /* skip ESC */
     if (*p == L_ESC)  /* '%%' */

@@ -13,13 +13,16 @@ so these patches keep such work metered or linear:
 
 1. lstrlib.c: pattern matching calls LUA_PATTERN_STEP_HOOK (sd_lua_pattern_step, a clock
    check) on every match() step and on every iteration of the inner scanning loops of
-   max_expand, matchbalance (%b) and matchbracketclass (sets), so no single step does
-   unmetered O(n) or O(n*m) work. (Pattern length is also capped at 4 KiB by the embedder.)
+   max_expand, matchbalance (%b) and matchbracketclass (sets), and of gsub's add_s walking
+   the replacement string, so no single step does unmetered O(n) or O(n*m) work. (The
+   embedder also caps patterns at 4 KiB and charges gsub replacement strings.)
 
-2. ltable.c, ltable.h, lstate.c: integer and float keys are mixed with a random seed
-   (luaH_sdseed, set by lua_newstate from g->seed) before indexing the hash part. Stock Lua
-   hashes them as n % ((size-1)|1), so chosen keys (e.g. i*131071) share one chain and
-   building the table is O(n^2) in C. The seed is process-wide (one state at a time here).
+2. ltable.c, ltable.h, lstate.c: integer keys and all 64 bits of float keys are mixed with a
+   random 64-bit seed (luaH_sdseed, set by lua_newstate from LUA_HASH_SEED_HOOK, the OS
+   random source, falling back to g->seed) before indexing the hash part. Stock Lua hashes
+   integers as n % ((size-1)|1) and floats from the exponent plus 31 mantissa bits, so chosen
+   keys (i*131071, 1+i*2^-45) share one chain and building the table is O(n^2) in C. The seed
+   is process-wide (one state at a time here).
 
 3. lgc.c (traversetable): weak keys are ignored ('k' in __mode has no effect; keys are
    always strong). Ephemeron tables make the atomic GC phase quadratic
@@ -29,3 +32,8 @@ so these patches keep such work metered or linear:
 4. lauxlib.c (luaL_tolstring): tables, functions and userdata print as "<type>: <name>",
    where the embedder supplies the name (LUAL_OBJECT_NAME, a keyed hash in pack_script.c)
    instead of "%p", so scripts can't read heap addresses through tostring or %s.
+
+5. lvm.c (luaV_finishget/luaV_finishset): every hop through an __index/__newindex table
+   chain calls LUA_TAGLOOP_HOOK, which charges it to the script's budget. A ~2000-table chain
+   otherwise multiplies the cost of each lookup made from C (table.unpack/move/sort, gsub
+   table replacements, ...) 2000-fold where no budget check runs.

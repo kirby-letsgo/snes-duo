@@ -24,6 +24,7 @@
 */
 
 #include <math.h>
+#include <string.h>
 #include <limits.h>
 
 #include "lua.h"
@@ -111,9 +112,9 @@ static const TValue absentkey = {ABSTKEYCONSTANT};
 ** hooks. The seed is process-wide (set by lua_newstate; SNES Duo runs one state at a time). */
 static lua_Unsigned sd_hash_seed = 0x9E3779B97F4A7C15u;
 
-void luaH_sdseed (unsigned int seed) {
-  lua_Unsigned x = (lua_Unsigned)seed * 0xD6E8FEB86659FD93u;
-  sd_hash_seed = (x ^ (x >> 32)) | 1u;
+void luaH_sdseed (lua_Unsigned seed) {
+  lua_Unsigned x = seed * 0xD6E8FEB86659FD93u;
+  sd_hash_seed = x ^ (x >> 32);
 }
 
 static unsigned int sd_mixhash (lua_Unsigned x) {
@@ -172,7 +173,12 @@ static Node *mainpositionTV (const Table *t, const TValue *key) {
     }
     case LUA_VNUMFLT: {
       lua_Number n = fltvalue(key);
-      return hashpow2(t, sd_mixhash(cast(lua_Unsigned, l_hashfloat(n))));
+      /* SNES Duo: all 64 bits of the double (l_hashfloat keeps the exponent and 31 mantissa
+      ** bits, so floats differing in their low bits collided before the seed was applied).
+      ** Integral floats (-0.0 included) are stored as integer keys; canonicalise anyway. */
+      lua_Unsigned bits = 0;
+      if (n != 0) memcpy(&bits, &n, sizeof(bits) < sizeof(n) ? sizeof(bits) : sizeof(n));
+      return hashpow2(t, sd_mixhash(bits));
     }
     case LUA_VSHRSTR: {
       TString *ts = tsvalue(key);
