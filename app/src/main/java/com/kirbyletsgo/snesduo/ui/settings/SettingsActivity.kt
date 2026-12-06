@@ -26,7 +26,7 @@ import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.ui.ControllerNav
 import kotlinx.coroutines.launch
 
-/** Settings: global video defaults, fast-forward speed, and the way to the Controls page. */
+/** Settings: global video defaults, fast-forward speed, rewind, and the way to the Controls page. */
 class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,6 +36,8 @@ class SettingsActivity : ComponentActivity() {
             onAspect = { graph.writes.launch { repo.setAspect(it) } },
             onIntegerScale = { graph.writes.launch { repo.setIntegerScale(it) } },
             onFfSpeed = { graph.writes.launch { repo.setFfSpeed(it) } },
+            onRewind = { graph.writes.launch { repo.setRewind(it) } },
+            onRewindBuffer = { graph.writes.launch { repo.setRewindBufferMb(it) } },
             onControls = { startActivity(Intent(this, ControlsActivity::class.java)) },
             onBack = ::finish
         )
@@ -59,6 +61,8 @@ class SettingsActions(
     val onAspect: (AspectMode) -> Unit,
     val onIntegerScale: (Boolean) -> Unit,
     val onFfSpeed: (Int) -> Unit,
+    val onRewind: (Boolean) -> Unit,
+    val onRewindBuffer: (Int) -> Unit,
     val onControls: () -> Unit,
     val onBack: () -> Unit
 )
@@ -80,8 +84,18 @@ fun SettingsScreen(settings: GlobalSettings, actions: SettingsActions) {
             items(GlobalSettings.FF_SPEEDS.toList()) { speed ->
                 RadioRow("$speed×", selected = settings.ffSpeed == speed) { actions.onFfSpeed(speed) }
             }
+            item { SectionHeader("Rewind") }
+            item { SwitchRow("Rewind", settings.rewind, actions.onRewind) }
+            item { NoteText(REWIND_BUFFER_NOTE) }
+            items(GlobalSettings.REWIND_BUFFER_SIZES_MB) { mb ->
+                RadioRow("$mb MB", selected = settings.rewindBufferMb == mb) { actions.onRewindBuffer(mb) }
+            }
             item { SectionHeader("Controller") }
             item { LinkRow("Button mapping and hotkeys", onClick = actions.onControls) }
         }
     }
 }
+
+/** Measured on the 8 target games: one snapshot every 4 frames takes about 3–11 KB. */
+private const val REWIND_BUFFER_NOTE = "Hold the rewind button (L2 unless remapped) to go back in time. " +
+    "Memory for the history: 64 MB keeps roughly 7 to 25 minutes, depending on the game."
