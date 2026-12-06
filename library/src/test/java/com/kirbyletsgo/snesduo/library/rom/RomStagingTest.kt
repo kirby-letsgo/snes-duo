@@ -79,4 +79,27 @@ class RomStagingTest {
         assertEquals(listOf("game.sfc"), staging.list()!!.toList())
         assertTrue(staging.listFiles()!!.none { it.name.endsWith(".tmp") })
     }
+
+    @Test fun `a zip bigger than the rom limit is refused and leaves no staged rom`() {
+        val dir = tmp.newFolder("staging")
+        val zip = zipOf("Big.sfc" to ByteArray(RomFiles.MAX_ROM_BYTES + 1))
+        try {
+            RomStaging.stage(ByteArrayInputStream(zip), "Big.zip", dir)
+            fail("expected a rejection")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(dir.list()!!.isEmpty())
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `too small a rom is refused like the library does`() {
+        RomStaging.stage(ByteArrayInputStream(ByteArray(1024)), "Tiny.sfc", tmp.newFolder("staging"))
+    }
+
+    @Test fun `AppleDouble entries are skipped`() {
+        val rom = romBytes()
+        val zip = zipOf("._Game.sfc" to ByteArray(4), "Game.sfc" to rom)
+        val staged = RomStaging.stage(ByteArrayInputStream(zip), "Game.zip", tmp.newFolder("staging"))
+        assertArrayEquals(rom, staged.romFile.readBytes())
+    }
 }

@@ -34,4 +34,10 @@ class AtomicFilesTest {
     fun `missing folder fails without creating anything`() {
         AtomicFiles.write(File(tmp.root, "missing/slot1.state"), byteArrayOf(1))
     }
+
+    @Test fun `a stale temp file from a killed process is replaced and removed`() {
+        File(tmp.root, ".game.srm.tmp").writeBytes(byteArrayOf(9, 9, 9, 9))
+        AtomicFiles.write(File(tmp.root, "game.srm"), byteArrayOf(1))
+        assertEquals(listOf("game.srm"), tmp.root.list()!!.toList())
+    }
 }

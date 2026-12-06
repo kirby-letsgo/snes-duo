@@ -14,12 +14,18 @@ data class StagedRom(val romFile: File, val crc32: Long)
  * battery save after the ROM file, so every game's save is `game.srm` inside its own save folder.
  */
 object RomStaging {
+    private const val COPIER_HEADER = 512L
+
     fun stage(input: InputStream, displayName: String, stagingDir: File): StagedRom {
         stagingDir.mkdirs()
         val rom = File(stagingDir, "game.sfc")
         val tmp = File.createTempFile("game", ".tmp", stagingDir)
         try {
-            RomFiles.withRomStream(input, displayName) { src -> tmp.outputStream().use { src.copyTo(it) } }
+            val size = RomFiles.withRomStream(input, displayName) { src ->
+                tmp.outputStream().use { RomFiles.copyBounded(src, it) }
+            }
+            val romBytes = if (RomFiles.hasCopierHeader(size)) size - COPIER_HEADER else size
+            require(romBytes >= SnesHeaders.MIN_ROM_BYTES) { "Too small to be a SNES ROM" }
             Files.move(tmp.toPath(), rom.toPath(), StandardCopyOption.ATOMIC_MOVE)
         } finally {
             tmp.delete()
@@ -31,7 +37,7 @@ object RomStaging {
     fun crc32Headerless(file: File): Long {
         val crc = CRC32()
         file.inputStream().use { stream ->
-            var toSkip = if (RomFiles.hasCopierHeader(file.length())) 512L else 0L
+            var toSkip = if (RomFiles.hasCopierHeader(file.length())) COPIER_HEADER else 0L
             while (toSkip > 0) {
                 val skipped = stream.skip(toSkip)
                 require(skipped > 0) { "Unexpected end of ROM" }

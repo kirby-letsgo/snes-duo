@@ -5,43 +5,61 @@ import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.zip.CRC32
 
 /** One save-state slot; [savedAt] (epoch millis) is null when the slot is empty. */
 data class SlotInfo(val slot: Int, val savedAt: Long?)
 
 /**
  * Save-state file format (little-endian): magic `SDST`, u32 version (1), i64 save time in epoch millis,
- * u32 payload length, then the core's `retro_serialize` blob.
+ * u32 payload length, u32 core state size (what `retro_serialize_size` said when saving), u32 CRC32 of the payload,
+ * then the core's `retro_serialize` blob.
  */
 object StateFile {
-    const val HEADER_BYTES = 20
+    const val HEADER_BYTES = 28
+
+    /** No SNES core state comes near this; anything bigger is not ours. */
+    const val MAX_PAYLOAD_BYTES = 16 * 1024 * 1024
     private const val VERSION = 1
     private val MAGIC = byteArrayOf('S'.code.toByte(), 'D'.code.toByte(), 'S'.code.toByte(), 'T'.code.toByte())
 
-    class Decoded(val savedAt: Long, val payload: ByteArray)
+    class Decoded(val savedAt: Long, val coreStateSize: Int, val payload: ByteArray)
 
-    fun encode(payload: ByteArray, savedAt: Long): ByteArray = ByteBuffer.allocate(HEADER_BYTES + payload.size)
-        .order(ByteOrder.LITTLE_ENDIAN)
-        .put(MAGIC)
-        .putInt(VERSION)
-        .putLong(savedAt)
-        .putInt(payload.size)
-        .put(payload)
-        .array()
+    private class Header(val savedAt: Long, val payloadLength: Int, val coreStateSize: Int, val crc: Long)
 
-    /** Null for anything that isn't a complete version-1 state file. */
+    fun encode(payload: ByteArray, savedAt: Long, coreStateSize: Int = payload.size): ByteArray =
+        ByteBuffer.allocate(HEADER_BYTES + payload.size)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .put(MAGIC)
+            .putInt(VERSION)
+            .putLong(savedAt)
+            .putInt(payload.size)
+            .putInt(coreStateSize)
+            .putInt(crc32(payload).toInt())
+            .put(payload)
+            .array()
+
+    /** Null for anything that isn't a complete, intact version-1 state file. */
     fun decode(bytes: ByteArray): Decoded? {
         val header = header(bytes) ?: return null
-        if (header.second != bytes.size - HEADER_BYTES) return null
-        return Decoded(header.first, bytes.copyOfRange(HEADER_BYTES, bytes.size))
+        if (header.payloadLength != bytes.size - HEADER_BYTES) return null
+        val payload = bytes.copyOfRange(HEADER_BYTES, bytes.size)
+        if (crc32(payload) != header.crc) return null
+        return Decoded(header.savedAt, header.coreStateSize, payload)
     }
 
-    /** The save time from the first [HEADER_BYTES] of [file], without reading the payload. */
+    /**
+     * The save time from the first [HEADER_BYTES] of [file], without reading the payload. Null unless the file is
+     * exactly as long as its header says (the payload's CRC is only checked when the state is loaded).
+     */
     fun readSavedAt(file: File): Long? = try {
-        file.inputStream().use { header(readUpTo(it, HEADER_BYTES))?.first }
+        val header = file.inputStream().use { header(readUpTo(it, HEADER_BYTES)) }
+        header?.takeIf { file.length() == HEADER_BYTES.toLong() + it.payloadLength }?.savedAt
     } catch (ignored: IOException) {
         null
     }
+
+    private fun crc32(payload: ByteArray): Long = CRC32().apply { update(payload) }.value
 
     private fun readUpTo(input: InputStream, count: Int): ByteArray {
         val buf = ByteArray(count)
@@ -54,15 +72,16 @@ object StateFile {
         return buf.copyOf(read)
     }
 
-    /** (savedAt, payload length) from a buffer starting with a header, or null. */
-    private fun header(bytes: ByteArray): Pair<Long, Int>? {
+    private fun header(bytes: ByteArray): Header? {
         if (bytes.size < HEADER_BYTES) return null
         val b = ByteBuffer.wrap(bytes, 0, HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
         val magic = ByteArray(MAGIC.size).also { b.get(it) }
         if (!magic.contentEquals(MAGIC) || b.int != VERSION) return null
         val savedAt = b.long
         val length = b.int
-        return if (length < 0) null else savedAt to length
+        val coreSize = b.int
+        val crc = b.int.toLong() and 0xFFFFFFFFL
+        return if (length < 0 || length > MAX_PAYLOAD_BYTES) null else Header(savedAt, length, coreSize, crc)
     }
 }
 
@@ -73,18 +92,21 @@ class StateSlots(private val dir: File) {
         return File(dir, "slot$slot.state")
     }
 
-    fun write(slot: Int, payload: ByteArray, savedAt: Long) {
+    fun write(slot: Int, payload: ByteArray, savedAt: Long, coreStateSize: Int = payload.size) {
         val target = file(slot)
         dir.mkdirs()
-        AtomicFiles.write(target, StateFile.encode(payload, savedAt))
+        AtomicFiles.write(target, StateFile.encode(payload, savedAt, coreStateSize))
     }
 
     /** The slot's state blob, or null when it's empty or unreadable. */
-    fun read(slot: Int): ByteArray? {
+    fun read(slot: Int): ByteArray? = readState(slot)?.payload
+
+    /** The slot's decoded state (blob, time, core state size), or null when empty, corrupt or oversized. */
+    fun readState(slot: Int): StateFile.Decoded? {
         val f = file(slot)
-        if (!f.isFile) return null
+        if (!f.isFile || f.length() > StateFile.HEADER_BYTES + StateFile.MAX_PAYLOAD_BYTES) return null
         return try {
-            StateFile.decode(f.readBytes())?.payload
+            StateFile.decode(f.readBytes())
         } catch (ignored: IOException) {
             null
         }

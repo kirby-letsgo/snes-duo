@@ -63,6 +63,9 @@ class RomFilesTest {
     @Test fun `copier header detection and removal`() {
         assertTrue(RomFiles.hasCopierHeader(0x8000 + 512L))
         assertFalse(RomFiles.hasCopierHeader(0x8000L))
+        // bsnes: size & 0x7fff == 512, which is not the same as size % 1024 == 512.
+        assertTrue(RomFiles.hasCopierHeader(0x10000 + 512L))
+        assertFalse(RomFiles.hasCopierHeader(0x8000 + 1536L))
         val headered = ByteArray(512) + rom
         assertArrayEquals(rom, RomFiles.withoutCopierHeader(headered))
         assertArrayEquals(rom, RomFiles.withoutCopierHeader(rom))
@@ -80,5 +83,31 @@ class RomFilesTest {
         assertEquals("Chrono Trigger (USA)", RomFiles.titleFromFileName("Chrono Trigger (USA).sfc"))
         assertEquals("Game", RomFiles.titleFromFileName("dir/Game.zip"))
         assertEquals("noext", RomFiles.titleFromFileName("noext"))
+    }
+
+    @Test fun `zip entry names in Shift-JIS still open`() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("AAAA.sfc"))
+            zip.write(byteArrayOf(1, 2, 3))
+            zip.closeEntry()
+        }
+        val bytes = out.toByteArray()
+        // Replace the name's "AAAA" (local header and central directory) with Shift-JIS bytes.
+        val sjis = byteArrayOf(0x83.toByte(), 0x58, 0x81.toByte(), 0x5B)
+        for (i in 0 until bytes.size - 4) {
+            val tag = String(bytes, i, 4, Charsets.ISO_8859_1)
+            if (tag == "AAAA") sjis.copyInto(bytes, i)
+            // Real Shift-JIS zips lack the UTF-8 name flag (bit 11 of the flags) that ZipOutputStream sets.
+            if (tag == "PK\u0003\u0004") bytes[i + 7] = (bytes[i + 7].toInt() and 0x08.inv()).toByte()
+            if (tag == "PK\u0001\u0002") bytes[i + 9] = (bytes[i + 9].toInt() and 0x08.inv()).toByte()
+        }
+        assertArrayEquals(byteArrayOf(1, 2, 3), RomFiles.read(ByteArrayInputStream(bytes), "x.zip"))
+    }
+
+    @Test fun `macOS resource forks are not roms`() {
+        assertFalse(RomFiles.isRomEntry("__MACOSX/Game.sfc"))
+        assertFalse(RomFiles.isRomEntry("dir/._Game.sfc"))
+        assertTrue(RomFiles.isRomEntry("dir/Game.sfc"))
     }
 }

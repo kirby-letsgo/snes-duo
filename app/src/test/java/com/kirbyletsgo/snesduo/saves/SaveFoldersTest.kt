@@ -36,4 +36,25 @@ class SaveFoldersTest {
     @Test fun `blank title still gets a name`() {
         assertEquals("Game [00000001]", SaveFolders.forGame(tmp.root, "  ", 1L).name)
     }
+
+    @Test fun `several matches prefer the exact title name`() {
+        File(tmp.root, "Aaa [00000001]").mkdirs()
+        val exact = File(tmp.root, "Game [00000001]").apply { mkdirs() }
+        assertEquals(exact, SaveFolders.forGame(tmp.root, "Game", 1L))
+    }
+
+    @Test fun `several matches without an exact one pick the first by name`() {
+        File(tmp.root, "Zzz [00000001]").mkdirs()
+        val first = File(tmp.root, "Bbb [00000001]").apply { mkdirs() }
+        assertEquals(first, SaveFolders.forGame(tmp.root, "Game", 1L))
+    }
+
+    @Test fun `truncation never splits a surrogate pair`() {
+        val name = SaveFolders.safeName("x".repeat(79) + "\uD83D\uDE00tail")
+        assertEquals("x".repeat(79), name)
+    }
+
+    @Test fun `spaces collapse and control characters go`() {
+        assertEquals("A B C", SaveFolders.safeName("A  \u0007B\t  C"))
+    }
 }

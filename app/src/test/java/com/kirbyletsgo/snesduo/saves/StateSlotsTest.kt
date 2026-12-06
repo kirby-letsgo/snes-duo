@@ -39,8 +39,9 @@ class StateSlotsTest {
         slots.file(4).writeBytes(byteArrayOf(1, 2, 3))
         assertNull(slots.read(4))
         assertNull(slots.savedAt(4))
-        slots.file(5).writeBytes(StateFile.encode(byteArrayOf(1, 2), 7L).copyOf(21)) // truncated payload
+        slots.file(5).writeBytes(StateFile.encode(byteArrayOf(1, 2), 7L).copyOf(29)) // truncated payload
         assertNull(slots.read(5))
+        assertNull(slots.savedAt(5)) // length doesn't match its header, so not listed either
     }
 
     @Test fun `overwriting replaces atomically and leaves no temp files`() {
@@ -68,6 +69,37 @@ class StateSlotsTest {
         assertEquals(1.toByte(), bytes[4]) // version, little-endian
         assertEquals(0x08.toByte(), bytes[8]) // savedAt, little-endian
         assertEquals(1.toByte(), bytes[16]) // payload length
-        assertEquals(0x55.toByte(), bytes[20])
+        assertEquals(1.toByte(), bytes[20]) // core state size
+        assertEquals(0x55.toByte(), bytes[28])
+    }
+
+    @Test fun `a flipped payload byte is rejected on read`() {
+        slots.write(1, byteArrayOf(1, 2, 3, 4), savedAt = 9L)
+        val f = slots.file(1)
+        val bytes = f.readBytes()
+        bytes[bytes.size - 1] = 0x7F
+        f.writeBytes(bytes)
+        assertNull(slots.read(1))
+    }
+
+    @Test fun `a file with trailing junk is rejected`() {
+        slots.write(1, byteArrayOf(1, 2), savedAt = 9L)
+        slots.file(1).appendBytes(byteArrayOf(0))
+        assertNull(slots.read(1))
+        assertNull(slots.savedAt(1))
+    }
+
+    @Test fun `oversized files are rejected without being read`() {
+        File(tmp.root, "states").mkdirs()
+        slots.file(2).writeBytes(StateFile.encode(ByteArray(1), 1L))
+        java.io.RandomAccessFile(slots.file(2), "rw").use {
+            it.setLength(StateFile.HEADER_BYTES + StateFile.MAX_PAYLOAD_BYTES + 1L)
+        }
+        assertNull(slots.read(2))
+    }
+
+    @Test fun `core state size is kept`() {
+        slots.write(1, byteArrayOf(1, 2), savedAt = 3L, coreStateSize = 99)
+        assertEquals(99, slots.readState(1)!!.coreStateSize)
     }
 }

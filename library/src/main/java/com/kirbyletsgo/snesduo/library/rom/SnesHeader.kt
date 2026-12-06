@@ -1,5 +1,7 @@
 package com.kirbyletsgo.snesduo.library.rom
 
+import java.text.Normalizer
+
 /** How the cartridge maps its ROM: from the header's map-mode byte, or from where the header was found. */
 enum class MapMode { LOROM, HIROM, EXLOROM, EXHIROM, SA1, SDD1, SPC7110 }
 
@@ -13,7 +15,9 @@ enum class VideoRegion { NTSC, PAL }
  *   0x407FC0 or 0x40FFC0.
  * @property country destination code as a short name ("USA", "JPN", "EUR", …) or "Unknown".
  * @property chip the coprocessor ("SA-1", "Super FX", "DSP", …), null for none.
- * @property sramBytes save RAM size; for Super FX carts the expansion RAM size.
+ * @property sramBytes save RAM size plus expansion RAM (extended header, or Super FX's 32 KiB), like bsnes.
+ * @property complementValid the header's checksum and its complement add up to 0xFFFF (the checksum itself isn't
+ *   computed over the ROM).
  * @property confident false when no location looked like a real header (the best guess is still returned).
  */
 data class SnesHeader(
@@ -25,7 +29,7 @@ data class SnesHeader(
     val chip: String?,
     val sramBytes: Int,
     val battery: Boolean,
-    val checksumValid: Boolean,
+    val complementValid: Boolean,
     val confident: Boolean
 )
 
@@ -113,7 +117,7 @@ object SnesHeaders {
             chip = chip(cartType, u8(rom, base + 0x0F)),
             sramBytes = sramBytes(rom, base, cartType),
             battery = (cartType and 0x0F) in BATTERY_TYPES,
-            checksumValid = u16(rom, base + 0x2C) + u16(rom, base + 0x2E) == 0xFFFF,
+            complementValid = u16(rom, base + 0x2C) + u16(rom, base + 0x2E) == 0xFFFF,
             confident = confident
         )
     }
@@ -143,14 +147,22 @@ object SnesHeaders {
     }
 
     private fun chip(cartType: Int, subType: Int): String? {
-        if (cartType and 0x0F < 0x3) return null
+        val low = cartType and 0x0F
+        if (low < 0x3) return null
         val family = cartType shr 4
-        return if (family == 0xF) CUSTOM_CHIPS[subType] else CHIPS[family]
+        return when (family) {
+            // bsnes: SPC7110 needs low nibble 5 or 9 with subtype 0; the other custom chips are keyed by subtype.
+            0xF -> CUSTOM_CHIPS[subType]?.takeIf { subType != 0x00 || low == 0x5 || low == 0x9 }
+            0xE -> if (low == 0x3) CHIPS[family] else null
+            else -> CHIPS[family]
+        }
     }
 
-    private fun sramBytes(rom: ByteArray, base: Int, cartType: Int): Int {
-        val ram = sizeFromCode(u8(rom, base + 0x28))
-        if (ram > 0) return ram
+    /** bsnes's `ramSize() + expansionRamSize()`. */
+    private fun sramBytes(rom: ByteArray, base: Int, cartType: Int): Int = sizeFromCode(u8(rom, base + 0x28)) +
+        expansionRamBytes(rom, base, cartType)
+
+    private fun expansionRamBytes(rom: ByteArray, base: Int, cartType: Int): Int {
         if (u8(rom, base + 0x2A) == 0x33) {
             val expansion = sizeFromCode(u8(rom, base + 0x0D))
             if (expansion > 0) return expansion
@@ -164,16 +176,21 @@ object SnesHeaders {
         return if (c > 0) 1024 shl c else 0
     }
 
-    private fun title(rom: ByteArray, offset: Int): String = buildString {
+    /** NFKC turns the half-width katakana bytes into the ordinary katakana bsnes shows (and matches titles by). */
+    private fun title(rom: ByteArray, offset: Int): String =
+        Normalizer.normalize(rawTitle(rom, offset), Normalizer.Form.NFKC)
+            .trim()
+
+    private fun rawTitle(rom: ByteArray, offset: Int): String = buildString {
         for (i in 0 until TITLE_LENGTH) {
             val b = u8(rom, offset + i)
             when (b) {
                 in 0x20..0x7E -> append(b.toChar())
                 in 0xA1..0xDF -> append((b + HALF_WIDTH_KATAKANA_OFFSET).toChar())
-                else -> Unit // 0x00 / 0xFF padding and anything unprintable
+                else -> Unit // 0x00 / 0xFF padding, 0x80-0xA0 and anything unprintable
             }
         }
-    }.trim()
+    }
 
     private fun u8(rom: ByteArray, i: Int): Int = rom[i].toInt() and 0xFF
 

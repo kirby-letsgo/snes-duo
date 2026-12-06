@@ -9,14 +9,34 @@ import java.util.Locale
  */
 object SaveFolders {
     private val UNSAFE_NAME_CHARS = Regex("[\\\\/:*?\"<>|]")
+    private val CONTROL_CHARS = Regex("\\p{Cc}")
+    private val SPACES = Regex("\\s+")
     private const val MAX_TITLE = 80
 
+    /**
+     * The game's folder, created when absent. If several folders end with the same `[CRC32]` (renamed by hand,
+     * copied), the one named exactly like the current title wins, otherwise the first by name.
+     */
     fun forGame(savesRoot: File, title: String, crc32: Long): File {
         val suffix = String.format(Locale.ROOT, "[%08X]", crc32)
-        savesRoot.listFiles()
-            ?.firstOrNull { it.isDirectory && it.name.endsWith(suffix, ignoreCase = true) }
-            ?.let { return it }
-        val safe = title.replace(UNSAFE_NAME_CHARS, "_").trim().take(MAX_TITLE).ifEmpty { "Game" }
-        return File(savesRoot, "$safe $suffix").apply { mkdirs() }
+        val safe = safeName(title)
+        val matches = savesRoot.listFiles { f -> f.isDirectory && f.name.endsWith(suffix, ignoreCase = true) }
+            .orEmpty()
+            .sortedBy { it.name }
+        val exact = "$safe $suffix"
+        matches.firstOrNull { it.name == exact }?.let { return it }
+        matches.firstOrNull()?.let { return it }
+        return File(savesRoot, exact).apply { mkdirs() }
+    }
+
+    /** A file-system-safe, at most [MAX_TITLE] chars long version of [title] (never splitting a surrogate pair). */
+    internal fun safeName(title: String): String {
+        val cleaned = title.replace(CONTROL_CHARS, "")
+            .replace(UNSAFE_NAME_CHARS, "_")
+            .replace(SPACES, " ")
+            .trim()
+        var end = minOf(cleaned.length, MAX_TITLE)
+        if (end < cleaned.length && Character.isHighSurrogate(cleaned[end - 1])) end--
+        return cleaned.substring(0, end).trim().ifEmpty { "Game" }
     }
 }

@@ -2,6 +2,7 @@ package com.kirbyletsgo.snesduo.library.rom
 
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.zip.ZipInputStream
 
 /** ROM file names, `.zip` handling and copier headers. Pure JVM. */
@@ -10,6 +11,7 @@ object RomFiles {
     const val MAX_ROM_BYTES = 16 * 1024 * 1024
 
     private const val COPIER_HEADER = 512
+    private const val COPIER_MASK = 0x7FFFL
     private const val ZIP = "zip"
     private val ROM_EXTENSIONS = setOf("sfc", "smc")
 
@@ -20,10 +22,17 @@ object RomFiles {
     /** Files the library looks at: `.sfc`, `.smc` and `.zip`. */
     fun isScannable(name: String): Boolean = isRomName(name) || extension(name) == ZIP
 
-    fun isRomEntry(name: String): Boolean = !name.endsWith("/") && !name.startsWith("__MACOSX/") && isRomName(name)
+    /** A zip entry that is a ROM; macOS resource forks (`__MACOSX/`, AppleDouble `._name`) are not. */
+    fun isRomEntry(name: String): Boolean = !name.endsWith("/") &&
+        !name.startsWith("__MACOSX/") &&
+        !name.substringAfterLast('/').startsWith("._") &&
+        isRomName(name)
 
-    /** A copier header is 512 extra bytes in front of a ROM whose size is otherwise a multiple of 1 KiB. */
-    fun hasCopierHeader(size: Long): Boolean = size % 1024 == COPIER_HEADER.toLong()
+    /**
+     * A copier header is 512 extra bytes in front of the ROM. This is bsnes's own rule (`size & 0x7fff == 512`,
+     * target-libretro/program.cpp), so the CRC we compute is of exactly the bytes the core loads.
+     */
+    fun hasCopierHeader(size: Long): Boolean = (size and COPIER_MASK) == COPIER_HEADER.toLong()
 
     fun withoutCopierHeader(rom: ByteArray): ByteArray =
         if (hasCopierHeader(rom.size.toLong())) rom.copyOfRange(COPIER_HEADER, rom.size) else rom
@@ -40,7 +49,8 @@ object RomFiles {
      */
     fun <T> withRomStream(input: InputStream, displayName: String, block: (InputStream) -> T): T {
         if (extension(displayName) == ZIP) {
-            return ZipInputStream(input).use { zip ->
+            // ISO-8859-1 never fails to decode, so zips whose names are Shift-JIS (no UTF-8 flag) still open.
+            return ZipInputStream(input, Charsets.ISO_8859_1).use { zip ->
                 generateSequence { zip.nextEntry }.firstOrNull { isRomEntry(it.name) }
                     ?: throw IllegalArgumentException("No .sfc or .smc file in that zip")
                 block(zip)
@@ -53,15 +63,21 @@ object RomFiles {
     /** The ROM (copier header included, if any) as bytes; at most [MAX_ROM_BYTES]. */
     fun read(input: InputStream, displayName: String): ByteArray = withRomStream(input, displayName) { readBounded(it) }
 
-    private fun readBounded(stream: InputStream): ByteArray {
-        val out = ByteArrayOutputStream()
+    private fun readBounded(stream: InputStream): ByteArray = ByteArrayOutputStream()
+        .also { copyBounded(stream, it) }
+        .toByteArray()
+
+    /** Copies [stream] to [out], refusing more than [MAX_ROM_BYTES]. Returns the byte count. */
+    fun copyBounded(stream: InputStream, out: OutputStream): Long {
         val buf = ByteArray(64 * 1024)
+        var total = 0L
         while (true) {
             val n = stream.read(buf)
             if (n < 0) break
-            require(out.size() + n <= MAX_ROM_BYTES) { "Too large to be a SNES ROM" }
+            total += n
+            require(total <= MAX_ROM_BYTES) { "Too large to be a SNES ROM" }
             out.write(buf, 0, n)
         }
-        return out.toByteArray()
+        return total
     }
 }
