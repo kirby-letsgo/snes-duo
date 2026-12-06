@@ -16,6 +16,19 @@ extern "C" void sd_bsnes_before_load(void) {
   emulator->configure("Hacks/PPU/RenderCycle", 512);
   emulator->configure("Hacks/Entropy", "Low");
 
+  // retro_serialize makes "synchronized" states: no coroutine stacks are saved, and loading one
+  // restarts every thread at the top of its Enter() loop, so System::runToSave must first park
+  // every thread at an instruction boundary. The default "Fast" method (runToSaveFast in
+  // sfc/system/system.cpp) stops waiting on a thread as soon as *any* thread reports
+  // Synchronized. When the SMP touches $F4-$F7 it first switches to the CPU (sfc/smp/io.cpp),
+  // the CPU then reports Synchronized, and the SMP is saved mid-instruction: PC already past
+  // the opcode, port write not yet done. On load that write is lost; in a CPU<->SMP upload
+  // handshake (Chrono Trigger's battle transition) the ack never arrives and the game hangs.
+  // "Strict" restarts until every thread reached its boundary with no switch in between. The
+  // state format is unchanged. Upstream bsnes (as of 4412031b8) still defaults to Fast and only
+  // forces Strict for Star Ocean, Tales of Phantasia (v111.6) and the Super Game Boy (b8dcfcd).
+  emulator->configure("System/Serialization/Method", "Strict");
+
   // loadSuperFamicom() only assigns the ROM sections the new game has, so a previous game's
   // data/expansion/firmware ROMs (and a stale Game Boy / BS Memory location) would linger.
   program->superFamicom = {};

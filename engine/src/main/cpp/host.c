@@ -341,14 +341,16 @@ bool sd_core_load(const char *rom_path, const char *save_dir) {
   struct retro_game_info info = {.path = rom_path, .data = NULL, .size = 0, .meta = NULL};
   sd_bsnes_before_load();
   if (!retro_load_game(&info)) return false;
+  /* retro_serialize_size() runs a full serialize, so measure it once per game. Its runToSave
+   * emulates a little and can emit audio, so measure before sd_bsnes_after_load() resets the
+   * audio batch. */
+  g_state_size = retro_serialize_size();
   sd_bsnes_after_load();
   remember_sram(); /* bsnes has read <name>.srm into battery RAM by now */
 
   struct retro_system_av_info av;
   retro_get_system_av_info(&av);
   g_fps = av.timing.fps;
-  /* retro_serialize_size() runs a full serialize, so measure it once per game. */
-  g_state_size = retro_serialize_size();
   sd_resampler_init(&g_rs, SD_CORE_RATE, g_out_rate);
   g_ring_read = g_ring_write = 0;
   g_video_w = g_video_h = 0;
