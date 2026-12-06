@@ -1,0 +1,49 @@
+package com.kirbyletsgo.snesduo.launch
+
+import com.kirbyletsgo.snesduo.library.scan.RomDocument
+import com.kirbyletsgo.snesduo.library.scan.RomSource
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.util.Locale
+import java.util.zip.CRC32
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class GameLauncherTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val rom = ByteArray(0x8000) { (it * 3).toByte() }
+    private val crc = CRC32().apply { update(rom) }.value
+
+    private val source = object : RomSource {
+        override fun list(folderUri: String) = emptyList<RomDocument>()
+
+        override fun open(fileUri: String): InputStream =
+            if (fileUri == "content://rom") ByteArrayInputStream(rom) else throw IOException("missing")
+    }
+
+    private val launcher by lazy { GameLauncher(source, File(tmp.root, "staged"), File(tmp.root, "saves")) }
+
+    @Test fun `stages the rom and makes its save folder`() {
+        val target = launcher.prepare("content://rom", "Game (USA).sfc", "Game (USA)")
+        assertArrayEquals(rom, target.romFile.readBytes())
+        assertEquals(crc, target.crc32)
+        assertEquals("Game (USA)", target.title)
+        assertEquals(String.format(Locale.ROOT, "Game (USA) [%08X]", crc), target.saveDir.name)
+    }
+
+    @Test fun `reuses the save folder with the same crc`() {
+        val old = File(tmp.root, String.format(Locale.ROOT, "saves/Old Name [%08X]", crc)).apply { mkdirs() }
+        assertEquals(old, launcher.prepare("content://rom", "New.sfc", "New").saveDir)
+    }
+
+    @Test(expected = IOException::class)
+    fun `a missing file fails`() {
+        launcher.prepare("content://gone", "x.sfc", "x")
+    }
+}

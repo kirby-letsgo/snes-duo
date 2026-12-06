@@ -1,0 +1,29 @@
+package com.kirbyletsgo.snesduo
+
+import android.app.Application
+import android.content.Context
+import com.kirbyletsgo.snesduo.launch.GameLauncher
+import com.kirbyletsgo.snesduo.library.db.LibraryDatabase
+import com.kirbyletsgo.snesduo.library.scan.LibraryScanner
+import com.kirbyletsgo.snesduo.library.scan.RomFolders
+import com.kirbyletsgo.snesduo.library.scan.SafRomSource
+import com.kirbyletsgo.snesduo.player.PlayerSessions
+import java.io.File
+
+class SnesDuoApp : Application() {
+    val graph: AppGraph by lazy { AppGraph(this) }
+}
+
+/** The app's long-lived objects, each created on first use. */
+class AppGraph(private val app: Application) {
+    val database: LibraryDatabase by lazy { LibraryDatabase.create(app) }
+    val romSource: SafRomSource by lazy { SafRomSource(app.contentResolver) }
+    val scanner: LibraryScanner by lazy { LibraryScanner(database.library(), romSource) }
+    val folders: RomFolders by lazy { RomFolders(app.contentResolver, database.library(), scanner, romSource) }
+    val sessions = PlayerSessions()
+    val launcher: GameLauncher by lazy {
+        GameLauncher(romSource, File(app.cacheDir, "staged"), File(app.filesDir, "saves"))
+    }
+}
+
+val Context.graph: AppGraph get() = (applicationContext as SnesDuoApp).graph
