@@ -12,3 +12,6 @@ app/roms/
 *.sfc
 *.smc
 *.srm
+*.jks
+*.keystore
+keystore.properties
