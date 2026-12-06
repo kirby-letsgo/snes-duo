@@ -8,6 +8,7 @@ import com.kirbyletsgo.snesduo.library.scan.LibraryScanner
 import com.kirbyletsgo.snesduo.library.scan.RomFolders
 import com.kirbyletsgo.snesduo.library.scan.SafRomSource
 import com.kirbyletsgo.snesduo.player.PlayerSessions
+import com.kirbyletsgo.snesduo.settings.GameSettingsStore
 import com.kirbyletsgo.snesduo.settings.SettingsRepository
 import java.io.File
 
@@ -23,6 +24,7 @@ class AppGraph(private val app: Application) {
     val folders: RomFolders by lazy { RomFolders(app.contentResolver, database.library(), scanner, romSource) }
     val sessions = PlayerSessions()
     val settings: SettingsRepository by lazy { SettingsRepository.create(app) }
+    val gameSettings: GameSettingsStore by lazy { GameSettingsStore(database.gameSettings()) }
     val launcher: GameLauncher by lazy {
         GameLauncher(romSource, File(app.cacheDir, "staged"), File(app.filesDir, "saves")) {
             sessions.running.value?.crc32
