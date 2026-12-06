@@ -1,11 +1,16 @@
 /* JNI for com.kirbyletsgo.snesduo.engine.NativeScript. Thin: the sandbox lives in pack_script.c.
  * Push helpers adapted from gba-duo v1.0.5 app/src/main/cpp/script.c (GPL-3.0-or-later).
  *
+ * Strings reach the sandbox as standard UTF-8 (sd_utf16_to_utf8), not JNI's modified UTF-8, so a
+ * 4-byte character (an emoji) is one 4-byte sequence and round-trips through JSON; main.lua comes
+ * in as raw bytes.
+ *
  * The push callbacks run inside the sandbox's protected calls, where a Lua error (out of memory)
  * unwinds with longjmp. So everything the JVM must release is done before or after them: classes
- * and method IDs are looked up up front, strings are copied straight into Lua buffers with
- * GetStringUTFRegion (nothing to release), and array elements are local references (freed when
- * the native method returns at the latest). */
+ * and method IDs are looked up up front, strings are copied with GetStringRegion into Lua-owned
+ * memory (nothing to release), and array elements are local references (freed when the native
+ * method returns at the latest). Once a Java exception is pending no further JNI calls are made
+ * (values become nil); it is thrown when the native method returns. */
 #include <jni.h>
 #include <lauxlib.h>
 #include <lua.h>
@@ -13,6 +18,7 @@
 #include <string.h>
 
 #include "pack_script.h"
+#include "sd_utf.h"
 #include "snes_bridge.h"
 
 #define FN(name) Java_com_kirbyletsgo_snesduo_engine_NativeScript_##name
@@ -56,20 +62,54 @@ static bool lookup_types(JNIEnv *env, struct java_types *t) {
   return false;
 }
 
-/* Pushes a Java string as a Lua string (modified UTF-8 bytes). */
+static bool pending(JNIEnv *env) { return (*env)->ExceptionCheck(env) == JNI_TRUE; }
+
+/* Pushes a Java string as a Lua string (standard UTF-8); nil if a Java exception is pending. */
 static void push_java_string(JNIEnv *env, lua_State *L, jstring value) {
+  if (pending(env)) {
+    lua_pushnil(L);
+    return;
+  }
   jsize chars = (*env)->GetStringLength(env, value);
-  jsize bytes = (*env)->GetStringUTFLength(env, value);
+  /* Both buffers are Lua memory (may raise; nothing JNI is held). */
+  jchar *units = lua_newuserdatauv(L, (size_t)chars * sizeof(jchar) + 1u, 0);
+  (*env)->GetStringRegion(env, value, 0, chars, units);
+  if (pending(env)) {
+    lua_pop(L, 1);
+    lua_pushnil(L);
+    return;
+  }
   luaL_Buffer b;
-  char *out = luaL_buffinitsize(L, &b, (size_t)bytes + 1u); /* may raise: nothing held yet */
-  (*env)->GetStringUTFRegion(env, value, 0, chars, out);
-  luaL_pushresultsize(&b, (size_t)bytes);
+  char *out = luaL_buffinitsize(L, &b, SD_UTF8_MAX_BYTES(chars) + 1u);
+  size_t n = sd_utf16_to_utf8((const uint16_t *)units, (size_t)chars, out);
+  luaL_pushresultsize(&b, n);
+  lua_remove(L, -2); /* the UTF-16 copy */
+}
+
+/* A malloc'd, NUL-terminated standard UTF-8 copy of [value], or NULL (out of memory or a Java
+ * exception pending). */
+static char *utf8_dup(JNIEnv *env, jstring value) {
+  if (!value || pending(env)) return NULL;
+  jsize chars = (*env)->GetStringLength(env, value);
+  jchar *units = malloc((size_t)chars * sizeof(jchar) + 1u);
+  char *out = malloc(SD_UTF8_MAX_BYTES(chars) + 1u);
+  if (units && out) {
+    (*env)->GetStringRegion(env, value, 0, chars, units);
+    if (!pending(env)) {
+      out[sd_utf16_to_utf8((const uint16_t *)units, (size_t)chars, out)] = '\0';
+      free(units);
+      return out;
+    }
+  }
+  free(units);
+  free(out);
+  return NULL;
 }
 
 /* Pushes a Java String/Boolean/Long/Integer/Number as a Lua value; null and anything else are
  * nil. */
 static void push_java_value(JNIEnv *env, const struct java_types *t, lua_State *L, jobject value) {
-  if (!value) {
+  if (!value || pending(env)) {
     lua_pushnil(L);
   } else if ((*env)->IsInstanceOf(env, value, t->string_class)) {
     push_java_string(env, L, (jstring)value);
@@ -98,7 +138,7 @@ static void push_table(lua_State *L, void *ud) {
   struct java_table *t = ud;
   JNIEnv *env = t->env;
   lua_createtable(L, 0, t->count);
-  for (jsize i = 0; i < t->count; i++) {
+  for (jsize i = 0; i < t->count && !pending(env); i++) {
     jstring key = (jstring)(*env)->GetObjectArrayElement(env, t->keys, i);
     if (!key) continue;
     push_java_string(env, L, key);
@@ -114,6 +154,10 @@ static void push_table(lua_State *L, void *ud) {
 static void push_args(lua_State *L, void *ud) {
   struct java_table *t = ud;
   for (jsize i = 0; i < t->count; i++) {
+    if (pending(t->env)) { /* still push exactly count values */
+      lua_pushnil(L);
+      continue;
+    }
     jobject arg = (*t->env)->GetObjectArrayElement(t->env, t->values, i);
     push_java_value(t->env, t->types, L, arg);
     if (arg) (*t->env)->DeleteLocalRef(t->env, arg);
@@ -135,16 +179,23 @@ static jsize pairs(JNIEnv *env, jobjectArray keys, jobjectArray values) {
   return k < v ? k : v;
 }
 
-JNIEXPORT jboolean JNICALL FN(load)(JNIEnv *env, jobject thiz, jstring source, jstring pack_dir,
+JNIEXPORT jboolean JNICALL FN(load)(JNIEnv *env, jobject thiz, jbyteArray source, jstring pack_dir,
                                     jint cart_map) {
   (void)thiz;
-  const char *src = (*env)->GetStringUTFChars(env, source, NULL);
-  if (!src) return JNI_FALSE; /* OutOfMemoryError pending: no further JNI calls */
-  const char *dir = (*env)->GetStringUTFChars(env, pack_dir, NULL);
-  sd_script_set_memory(sd_mem, (int)cart_map);
-  bool ok = dir && sd_script_load(src, dir);
-  (*env)->ReleaseStringUTFChars(env, source, src);
-  if (dir) (*env)->ReleaseStringUTFChars(env, pack_dir, dir);
+  if (!source) return JNI_FALSE;
+  jsize size = (*env)->GetArrayLength(env, source);
+  char *src = malloc((size_t)size + 1u);
+  char *dir = utf8_dup(env, pack_dir);
+  bool ok = false;
+  if (src && dir) {
+    (*env)->GetByteArrayRegion(env, source, 0, size, (jbyte *)src);
+    if (!pending(env)) {
+      sd_script_set_memory(sd_mem, (int)cart_map);
+      ok = sd_script_load_buffer(src, (size_t)size, dir);
+    }
+  }
+  free(src);
+  free(dir);
   return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -158,20 +209,23 @@ JNIEXPORT jstring JNICALL FN(action)(JNIEnv *env, jobject thiz, jstring name, jo
   (void)thiz;
   struct java_types types;
   if (!lookup_types(env, &types)) return NULL;
-  const char *name_c = (*env)->GetStringUTFChars(env, name, NULL);
-  if (!name_c) {
-    release_types(env, &types);
+  char *name_c = utf8_dup(env, name);
+  char *deny_c = deny_reason ? utf8_dup(env, deny_reason) : NULL;
+  char *json = NULL;
+  if (name_c && !pending(env)) {
+    jsize n = args ? (*env)->GetArrayLength(env, args) : 0;
+    struct java_table t = {env, &types, NULL, args, n < MAX_ARGS ? n : MAX_ARGS};
+    /* A deny reason that couldn't be read still denies. */
+    const char *deny = deny_reason ? (deny_c ? deny_c : "writes are not allowed") : NULL;
+    json = sd_script_action(name_c, push_args, &t, (int)t.count, deny);
+  }
+  free(name_c);
+  free(deny_c);
+  release_types(env, &types);
+  if (pending(env)) {
+    free(json);
     return NULL;
   }
-  const char *deny_c = deny_reason ? (*env)->GetStringUTFChars(env, deny_reason, NULL) : NULL;
-  jsize n = args ? (*env)->GetArrayLength(env, args) : 0;
-  struct java_table t = {env, &types, NULL, args, n < MAX_ARGS ? n : MAX_ARGS};
-  /* A deny reason that couldn't be read still denies. */
-  const char *deny = deny_reason ? (deny_c ? deny_c : "writes are not allowed") : NULL;
-  char *json = sd_script_action(name_c, push_args, &t, (int)t.count, deny);
-  (*env)->ReleaseStringUTFChars(env, name, name_c);
-  if (deny_c) (*env)->ReleaseStringUTFChars(env, deny_reason, deny_c);
-  release_types(env, &types);
   return take_json(env, json);
 }
 

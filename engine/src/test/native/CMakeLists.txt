@@ -53,7 +53,8 @@ set_target_properties(test_rewind PROPERTIES LINKER_LANGUAGE CXX)
 add_test(NAME rewind COMMAND test_rewind "${CMAKE_CURRENT_BINARY_DIR}/tmp")
 
 add_library(sd_script STATIC
-  "${ENGINE_SRC}/sd_bus.c" "${ENGINE_SRC}/pack_script.c" "${ENGINE_SRC}/pack_helpers.c")
+  "${ENGINE_SRC}/sd_bus.c" "${ENGINE_SRC}/pack_script.c" "${ENGINE_SRC}/pack_helpers.c"
+  "${ENGINE_SRC}/sd_utf.c")
 target_include_directories(sd_script PUBLIC "${ENGINE_SRC}")
 target_link_libraries(sd_script PUBLIC sd_lua m)
 set_target_properties(sd_script PROPERTIES C_STANDARD 11)
@@ -71,4 +72,5 @@ sd_script_test(script_write)
 sd_script_test(script_helpers)
 sd_script_test(script_store)
 sd_script_test(script_dos)
+sd_script_test(script_utf)
 set_tests_properties(script_dos PROPERTIES TIMEOUT 120)

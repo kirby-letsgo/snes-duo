@@ -37,6 +37,9 @@ void sd_script_set_memory(sd_mem_fn mem, int cart_map);
  * level, then init(). Writes are closed throughout. False on failure (nothing stays loaded). */
 bool sd_script_load(const char *source, const char *pack_dir);
 
+/* sd_script_load with [size] bytes of [source] (main.lua's raw bytes; may contain NUL). */
+bool sd_script_load_buffer(const char *source, size_t size, const char *pack_dir);
+
 /* update(ui) at emulated frame [frame] (emu.frame()). Its table as malloc'd JSON (free it), or
  * NULL. */
 char *sd_script_tick(int64_t frame);

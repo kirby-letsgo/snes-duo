@@ -37,6 +37,7 @@ jobs:
           clang-tidy-18 -p build/native
           engine/src/main/cpp/host.c engine/src/main/cpp/resampler.c engine/src/main/cpp/rewind.c
           engine/src/main/cpp/sd_bus.c engine/src/main/cpp/pack_script.c engine/src/main/cpp/pack_helpers.c
+          engine/src/main/cpp/sd_utf.c
 
   android:
     name: Android build, lint and unit tests

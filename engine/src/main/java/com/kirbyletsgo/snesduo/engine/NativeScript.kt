@@ -19,8 +19,11 @@ object NativeScript {
     const val CART_SA1 = 3
     const val CART_SUPERFX = 4
 
-    /** Loads main.lua [source] from [packDir] against the loaded game's memory; false with [lastError] on failure. */
-    external fun load(source: String, packDir: String, cartMap: Int): Boolean
+    /**
+     * Loads main.lua from its raw file bytes [source] (Lua text; modules are read from [packDir]) against the loaded
+     * game's memory; false with [lastError] on failure. Strings passed to the script arrive as standard UTF-8.
+     */
+    external fun load(source: ByteArray, packDir: String, cartMap: Int): Boolean
 
     /** `update(ui)` at emulated frame [frame]: its table as JSON, or null ([lastError] says why). */
     external fun tick(frame: Long): String?

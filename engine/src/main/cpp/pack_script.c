@@ -1103,6 +1103,10 @@ static bool fail_load(lua_State *L) {
 }
 
 bool sd_script_load(const char *source, const char *pack_dir) {
+  return sd_script_load_buffer(source, strlen(source), pack_dir);
+}
+
+bool sd_script_load_buffer(const char *source, size_t size, const char *pack_dir) {
   sd_script_unload();
   S.last_error[0] = '\0';
   S.frame = 0;
@@ -1116,7 +1120,7 @@ bool sd_script_load(const char *source, const char *pack_dir) {
   start_budget(BUDGET_LOAD, TIME_LOAD_MS);
   lua_pushcfunction(L, setup_body);
   if (lua_pcall(L, 0, 0, 0) != LUA_OK) return fail_load(L);
-  if (luaL_loadbufferx(L, source, strlen(source), "=main.lua", "t") != LUA_OK) return fail_load(L);
+  if (luaL_loadbufferx(L, source, size, "=main.lua", "t") != LUA_OK) return fail_load(L);
   if (lua_pcall(L, 0, 0, 0) != LUA_OK) return fail_load(L);
   lua_pushcfunction(L, init_body);
   if (lua_pcall(L, 0, 0, 0) != LUA_OK) return fail_load(L);
