@@ -22,8 +22,9 @@ class PcmCarry(private val capacity: Int) {
 
     /**
      * Writes carried samples, then the first [count] of [data], through [sink] (which returns samples accepted, or a
-     * negative error code). Keeps whatever isn't accepted, also when the sink fails. Returns samples accepted; if the
-     * sink failed before accepting anything this call, its error code.
+     * negative error code). Keeps whatever isn't accepted, also when the sink fails. Returns samples accepted this
+     * call, or the sink's error code if it failed before accepting anything. A partial drain followed by an error
+     * returns the drained count (those samples did reach the sink); the error shows up again on the next call.
      */
     fun write(data: ShortArray, count: Int, sink: (ShortArray, Int, Int) -> Int): Int {
         val drained = if (size > 0) drain(sink) else 0

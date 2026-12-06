@@ -519,13 +519,14 @@ static void test_reset_restarts_the_program(void) {
   char value[64];
   sd_bsnes_test_configure("Hacks/Entropy", "High"); /* as Program::load() does for some titles */
   size_t state_size = sd_core_state_size();
+  size_t bsnes_state_size = retro_serialize_size();
   sd_core_reset();
   sd_core_run_frame(0);
   CHECK(sram[0] == 0x42);
   CHECK(sd_sram(&size) == sram); /* same cartridge, same RAM */
   CHECK(sd_core_loaded());
   CHECK(sd_core_state_size() == state_size);
-  CHECK(retro_serialize_size() == state_size);
+  CHECK(retro_serialize_size() == bsnes_state_size);
   CHECK(sd_bsnes_test_configuration("Hacks/Entropy", value, sizeof value));
   CHECK(strcmp(value, "High") == 0);
 

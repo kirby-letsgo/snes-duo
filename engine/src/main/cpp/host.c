@@ -393,7 +393,8 @@ void sd_core_run_frame(uint32_t buttons) {
 
 /* retro_reset is bsnes's soft reset (System::power(reset = true)): it keeps the cartridge, its
  * RAM and the configuration Program::load() chose for this title, so nothing here is redone. The
- * state layout depends only on the cartridge and those settings, so g_state_size stays valid. */
+ * cached core state size stays valid because reset changes neither the cartridge nor the
+ * configuration the state layout depends on. */
 void sd_core_reset(void) {
   if (g_loaded) retro_reset();
 }
