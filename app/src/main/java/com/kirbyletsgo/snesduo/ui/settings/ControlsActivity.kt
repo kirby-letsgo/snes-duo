@@ -31,14 +31,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.kirbyletsgo.snesduo.controls.Binding
@@ -53,13 +58,19 @@ import com.kirbyletsgo.snesduo.controls.KeyCapture
 import com.kirbyletsgo.snesduo.controls.KeyNames
 import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.ui.ControllerNav
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 /**
  * Settings › Controls: pick a row, press a button. While a capture runs every key goes to it (the capture is drawn
  * in this window, not a dialog, so keys reach [dispatchKeyEvent]); keys still held when it ends are swallowed until
- * released, so e.g. cancelling with BACK doesn't also leave the page.
+ * released, so e.g. cancelling with BACK doesn't also leave the page. D-pad keys Android synthesizes from the stick
+ * or hat are ignored during a capture (a real D-pad button can still be assigned). Analog-only triggers can't be
+ * assigned here; they still act as L2 / R2 in game.
  */
 class ControlsActivity : ComponentActivity() {
     private class Capture(val target: CaptureTarget, val keys: KeyCapture)
@@ -67,7 +78,9 @@ class ControlsActivity : ComponentActivity() {
     /** null until the saved scheme has loaded (the screen waits, so focus lands on real rows). */
     private var scheme by mutableStateOf<ControlScheme?>(null)
     private var capture by mutableStateOf<Capture?>(null)
-    private var note by mutableStateOf<String?>(null)
+
+    /** One-shot messages for the snackbar; the same text twice shows twice. */
+    private val noteQueue = Channel<String>(Channel.BUFFERED)
 
     private val gate = CaptureKeyGate()
 
@@ -76,11 +89,14 @@ class ControlsActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { graph.settings.settings.collect { scheme = it.controls } }
         }
+        // The clock only matters while a capture runs (it cancels long holds).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    delay(TICK_MS)
-                    tick()
+                snapshotFlow { capture != null }.collectLatest { capturing ->
+                    while (capturing) {
+                        delay(TICK_MS)
+                        tick()
+                    }
                 }
             }
         }
@@ -89,12 +105,11 @@ class ControlsActivity : ComponentActivity() {
             onCancelCapture = ::endCapture,
             onClear = ::clear,
             onReset = ::reset,
-            onDismissNote = { note = null },
             onBack = ::finish
         )
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                scheme?.let { ControlsScreen(it, capture?.target, note, actions) }
+                scheme?.let { ControlsScreen(it, capture?.target, noteQueue.receiveAsFlow(), actions) }
             }
         }
     }
@@ -112,11 +127,10 @@ class ControlsActivity : ComponentActivity() {
         val isDown = event.action == KeyEvent.ACTION_DOWN
         val isUp = event.action == KeyEvent.ACTION_UP
         val current = capture
+        if (current != null && CaptureKeyGate.isSynthesizedDpad(code, event.flags)) return true
         return when (gate.onKey(code, isDown, isUp, event.repeatCount, capturing = current != null)) {
             CaptureKeyGate.Verdict.SWALLOW -> true
-            // Gamepad buttons nothing handled are swallowed: Android's default key map would turn them into BACK.
-            CaptureKeyGate.Verdict.PASS ->
-                super.dispatchKeyEvent(ControllerNav.translate(event)) || KeyEvent.isGamepadButton(code)
+            CaptureKeyGate.Verdict.PASS -> ControllerNav.dispatch(event) { super.dispatchKeyEvent(it) }
             CaptureKeyGate.Verdict.DELIVER -> {
                 if ((isDown || isUp) && current != null) {
                     onOutcome(current, current.keys.onKey(code, isDown, event.eventTime, event.repeatCount))
@@ -170,13 +184,8 @@ class ControlsActivity : ComponentActivity() {
 
     private fun assign(target: CaptureTarget, binding: Binding) {
         val s = scheme ?: return
-        val unassigned = if (target ==
-            CaptureTarget.HotkeyButton
-        ) {
-            s.actionsUnassignedBy(binding.keyCode)
-        } else {
-            emptyList()
-        }
+        val isHotkeyButton = target == CaptureTarget.HotkeyButton
+        val unassigned = if (isHotkeyButton) s.actionsUnassignedBy(binding.keyCode) else emptyList()
         val change = when (target) {
             is CaptureTarget.Button -> s.assignButton(target.bit, binding.keyCode)
             is CaptureTarget.Action -> s.assignAction(target.action, binding)
@@ -187,10 +196,10 @@ class ControlsActivity : ComponentActivity() {
 
     private fun applyChange(change: Change, extraNote: String? = null) {
         when (change) {
-            is Change.Refused -> note = ControlTexts.refusal(change.reason)
+            is Change.Refused -> noteQueue.trySend(ControlTexts.refusal(change.reason))
             is Change.Done -> {
                 save(change.scheme)
-                note = ControlTexts.moved(change.moved) ?: extraNote
+                (ControlTexts.moved(change.moved) ?: extraNote)?.let { noteQueue.trySend(it) }
             }
         }
     }
@@ -213,31 +222,35 @@ class ControlsActions(
     val onCancelCapture: () -> Unit,
     val onClear: (CaptureTarget) -> Unit,
     val onReset: (ControlsReset) -> Unit,
-    val onDismissNote: () -> Unit,
     val onBack: () -> Unit
 )
 
 private const val CAPTURE_SCRIM_ALPHA = 0.7f
 
 @Composable
-fun ControlsScreen(scheme: ControlScheme, capturing: CaptureTarget?, note: String?, actions: ControlsActions) {
+fun ControlsScreen(scheme: ControlScheme, capturing: CaptureTarget?, notes: Flow<String>, actions: ControlsActions) {
     val snackbar = remember { SnackbarHostState() }
     val initialFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { initialFocus.requestFocus() }
-    LaunchedEffect(note) {
-        val text = note ?: return@LaunchedEffect
-        snackbar.showSnackbar(text)
-        actions.onDismissNote()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(notes, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            notes.collect {
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(it)
+            }
+        }
     }
     BackHandler(enabled = capturing != null, onBack = actions.onCancelCapture)
     Box(Modifier.fillMaxSize()) {
         SettingsScaffold("Controls", actions.onBack, selectHint = "Assign", snackbar = snackbar) { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+                item { NoteText(NEXT_LAUNCH_NOTE) }
                 buttonRows(scheme, actions, initialFocus)
                 hotkeyRows(scheme, actions)
             }
         }
-        if (capturing != null) CaptureOverlay(capturing, actions.onCancelCapture)
+        if (capturing != null) CaptureOverlay(capturing, scheme.hotkeyButton != null, actions.onCancelCapture)
     }
 }
 
@@ -276,7 +289,7 @@ private fun LazyListScope.hotkeyRows(scheme: ControlScheme, actions: ControlsAct
 
 /** Drawn in this window (not a dialog) so key events keep reaching the activity. Not focusable. */
 @Composable
-private fun CaptureOverlay(target: CaptureTarget, onCancel: () -> Unit) {
+private fun CaptureOverlay(target: CaptureTarget, hotkeySet: Boolean, onCancel: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -289,10 +302,11 @@ private fun CaptureOverlay(target: CaptureTarget, onCancel: () -> Unit) {
             tonalElevation = 6.dp,
             modifier = Modifier.padding(24.dp).widthIn(max = 420.dp)
         ) {
-            Column(Modifier.padding(24.dp)) {
+            // A polite live region, so a screen reader announces the prompt when the capture starts.
+            Column(Modifier.padding(24.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
                 Text(ControlTexts.captureTitle(target), style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(12.dp))
-                Text(ControlTexts.captureHint(target) + " Back or a tap outside also cancels.")
+                Text(ControlTexts.captureHint(target, hotkeySet))
             }
         }
     }

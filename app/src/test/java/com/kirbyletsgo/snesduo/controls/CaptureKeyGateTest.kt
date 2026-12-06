@@ -67,4 +67,30 @@ class CaptureKeyGateTest {
         gate.captureStarted()
         assertEquals(Verdict.DELIVER, down(a, capturing = true, repeat = 0))
     }
+
+    @Test
+    fun `repeats of a key held through the end of a capture are swallowed`() {
+        gate.captureStarted()
+        down(b, capturing = true)
+        gate.captureEnded()
+        assertEquals(Verdict.SWALLOW, down(b, capturing = false, repeat = 1))
+        assertEquals(Verdict.SWALLOW, up(b, capturing = false))
+        assertEquals(Verdict.PASS, down(b, capturing = false, repeat = 1))
+    }
+
+    @Test
+    fun `a fresh press after the capture is normal again`() {
+        gate.captureStarted()
+        down(b, capturing = true)
+        gate.captureEnded()
+        assertEquals(Verdict.PASS, down(b, capturing = false))
+        assertEquals(Verdict.PASS, up(b, capturing = false))
+    }
+
+    @Test
+    fun `only fallback d-pad keys count as synthesized`() {
+        assertEquals(true, CaptureKeyGate.isSynthesizedDpad(21, 0x400))
+        assertEquals(false, CaptureKeyGate.isSynthesizedDpad(21, 0))
+        assertEquals(false, CaptureKeyGate.isSynthesizedDpad(96, 0x400))
+    }
 }

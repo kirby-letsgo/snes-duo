@@ -41,9 +41,14 @@ object ControlTexts {
         CaptureTarget.HotkeyButton -> "Press the hotkey button"
     }
 
-    fun captureHint(target: CaptureTarget): String = if (target is CaptureTarget.Action) {
-        "Press a button, or hold the hotkey button and press another. Hold any button to cancel."
-    } else {
-        "Press a button. Hold any button to cancel."
+    fun captureHint(target: CaptureTarget, hotkeySet: Boolean): String {
+        val combo = if (target is CaptureTarget.Action &&
+            hotkeySet
+        ) {
+            ", or hold the hotkey button and press another"
+        } else {
+            ""
+        }
+        return "Press a button$combo. Hold any button for 2 seconds to cancel. Back or a tap outside also cancels."
     }
 }

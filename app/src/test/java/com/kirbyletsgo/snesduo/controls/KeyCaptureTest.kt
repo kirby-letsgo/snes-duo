@@ -30,9 +30,32 @@ class KeyCaptureTest {
         val c = KeyCapture(hotkeyButton = KEYCODE_BUTTON_SELECT, allowCombo = false)
         c.onKey(KEYCODE_BUTTON_SELECT, true, 0)
         c.onKey(KEYCODE_BUTTON_R1, true, 50)
+        assertEquals(KeyCapture.Outcome.Waiting, c.onKey(KEYCODE_BUTTON_R1, false, 80))
         assertEquals(
             KeyCapture.Outcome.Captured(Binding.Single(KEYCODE_BUTTON_SELECT)),
-            c.onKey(KEYCODE_BUTTON_R1, false, 100)
+            c.onKey(KEYCODE_BUTTON_SELECT, false, 100)
+        )
+    }
+
+    @Test fun `a second key pressed at once does not replace the first`() {
+        val c = KeyCapture(hotkeyButton = null, allowCombo = true)
+        c.onKey(KEYCODE_BUTTON_R1, true, 0)
+        c.onKey(KEYCODE_BUTTON_SELECT, true, 10)
+        assertEquals(KeyCapture.Outcome.Waiting, c.onKey(KEYCODE_BUTTON_SELECT, false, 20))
+        assertEquals(
+            KeyCapture.Outcome.Captured(Binding.Single(KEYCODE_BUTTON_R1)),
+            c.onKey(KEYCODE_BUTTON_R1, false, 30)
+        )
+    }
+
+    @Test fun `releasing the hotkey button before the combo key waits for the combo key`() {
+        val c = KeyCapture(hotkeyButton = KEYCODE_BUTTON_SELECT, allowCombo = true)
+        c.onKey(KEYCODE_BUTTON_SELECT, true, 0)
+        c.onKey(KEYCODE_BUTTON_R1, true, 10)
+        assertEquals(KeyCapture.Outcome.Waiting, c.onKey(KEYCODE_BUTTON_SELECT, false, 20))
+        assertEquals(
+            KeyCapture.Outcome.Captured(Binding.WithHotkey(KEYCODE_BUTTON_R1)),
+            c.onKey(KEYCODE_BUTTON_R1, false, 30)
         )
     }
 

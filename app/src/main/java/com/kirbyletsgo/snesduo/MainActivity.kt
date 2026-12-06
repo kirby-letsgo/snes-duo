@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
     // page or the app), DPAD_CENTER (pressing the focused button, e.g. Remove) or MENU.
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        super.dispatchKeyEvent(ControllerNav.translate(event)) || KeyEvent.isGamepadButton(event.keyCode)
+        ControllerNav.dispatch(event) { super.dispatchKeyEvent(it) }
 
     private fun play(game: GameEntity) {
         if (launching) return

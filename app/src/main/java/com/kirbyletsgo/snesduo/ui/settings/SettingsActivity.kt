@@ -52,7 +52,7 @@ class SettingsActivity : ComponentActivity() {
     // Gamepad buttons nothing handled are swallowed: Android's default key map would turn them into BACK.
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        super.dispatchKeyEvent(ControllerNav.translate(event)) || KeyEvent.isGamepadButton(event.keyCode)
+        ControllerNav.dispatch(event) { super.dispatchKeyEvent(it) }
 }
 
 class SettingsActions(
@@ -69,7 +69,7 @@ fun SettingsScreen(settings: GlobalSettings, actions: SettingsActions) {
     LaunchedEffect(Unit) { initialFocus.requestFocus() }
     SettingsScaffold("Settings", actions.onBack) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            item { NoteText("Video and fast-forward changes apply the next time a game starts.") }
+            item { NoteText(NEXT_LAUNCH_NOTE) }
             item { SectionHeader("Video (default for every game)") }
             items(AspectMode.entries) { mode ->
                 val focus = if (settings.aspect == mode) Modifier.focusRequester(initialFocus) else Modifier

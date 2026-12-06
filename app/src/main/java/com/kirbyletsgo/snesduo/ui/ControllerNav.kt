@@ -14,6 +14,13 @@ object ControllerNav {
         else -> null
     }
 
+    /**
+     * The one key-dispatch rule for menu activities: pass [event] translated to [superDispatch] (the activity's
+     * `super.dispatchKeyEvent`), and swallow gamepad buttons it didn't handle.
+     */
+    fun dispatch(event: KeyEvent, superDispatch: (KeyEvent) -> Boolean): Boolean =
+        superDispatch(translate(event)) || KeyEvent.isGamepadButton(event.keyCode)
+
     fun translate(event: KeyEvent): KeyEvent {
         val code = navigationKeyFor(event.keyCode) ?: return event
         return KeyEvent(

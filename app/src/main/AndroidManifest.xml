@@ -24,6 +24,7 @@
 
         <activity
             android:name=".ui.settings.ControlsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:exported="false" />
 
         <activity

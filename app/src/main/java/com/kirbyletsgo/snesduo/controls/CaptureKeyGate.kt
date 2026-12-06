@@ -25,7 +25,7 @@ class CaptureKeyGate {
         if (fresh) held += keyCode
         if (isUp) held -= keyCode
         return when {
-            !capturing -> if (isUp && ignoreUntilUp.remove(keyCode)) Verdict.SWALLOW else Verdict.PASS
+            !capturing -> afterCapture(keyCode, isUp, fresh, repeatCount)
             keyCode in ignoreUntilUp -> {
                 if (isUp || fresh) ignoreUntilUp -= keyCode
                 // A fresh press of an ignored key (it was released unseen) counts; its release and repeats don't.
@@ -33,6 +33,17 @@ class CaptureKeyGate {
             }
             else -> Verdict.DELIVER
         }
+    }
+
+    /** Keys held through the end of a capture: swallow their repeats and release; a fresh press is normal again. */
+    private fun afterCapture(keyCode: Int, isUp: Boolean, fresh: Boolean, repeatCount: Int): Verdict = when {
+        isUp -> if (ignoreUntilUp.remove(keyCode)) Verdict.SWALLOW else Verdict.PASS
+        fresh -> {
+            ignoreUntilUp -= keyCode
+            Verdict.PASS
+        }
+        repeatCount > 0 && keyCode in ignoreUntilUp -> Verdict.SWALLOW
+        else -> Verdict.PASS
     }
 
     fun captureStarted() {
@@ -47,5 +58,19 @@ class CaptureKeyGate {
     fun reset() {
         held.clear()
         ignoreUntilUp.clear()
+    }
+
+    companion object {
+        private const val FLAG_FALLBACK = 0x400 // KeyEvent.FLAG_FALLBACK
+
+        /**
+         * A D-pad key Android made up from a stick or hat (it flags these as fallback events), as opposed to a real
+         * D-pad button. A capture ignores these so brushing the stick isn't taken as an assignment. Analog-only
+         * triggers likewise can't be captured here; they still work as L2 / R2 in game (InputMapper.onTriggers).
+         */
+        fun isSynthesizedDpad(keyCode: Int, flags: Int): Boolean =
+            (flags and FLAG_FALLBACK) != 0 && keyCode in DPAD_KEYS
+
+        private val DPAD_KEYS = setOf(19, 20, 21, 22, 23) // KEYCODE_DPAD_UP, _DOWN, _LEFT, _RIGHT, _CENTER
     }
 }

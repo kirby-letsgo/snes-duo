@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kirbyletsgo.snesduo.ui.ButtonHint
 import com.kirbyletsgo.snesduo.ui.FocusRingWidth
@@ -91,6 +93,8 @@ fun SectionHeader(text: String) {
         modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp)
     )
 }
+
+const val NEXT_LAUNCH_NOTE = "Changes apply the next time a game starts."
 
 @Composable
 fun NoteText(text: String) {
@@ -185,7 +189,12 @@ fun ValueRow(
                 .weight(1f)
                 .focusRequester(rowFocus)
                 .focusRing(interaction)
-                .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    onClick = onClick
+                )
                 .padding(horizontal = 8.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -193,10 +202,14 @@ fun ValueRow(
             Text(value, color = MaterialTheme.colorScheme.primary)
         }
         if (onClear != null) {
-            NavButton("Clear", {
-                rowFocus.requestFocus()
-                onClear()
-            })
+            NavButton(
+                "Clear",
+                {
+                    rowFocus.requestFocus()
+                    onClear()
+                },
+                Modifier.semantics { contentDescription = "Clear $label" }
+            )
         }
     }
 }
