@@ -78,6 +78,7 @@ static size_t reserve(sd_rewind *r, size_t len) {
 
 static bool grow_chunks(sd_rewind *r) {
   size_t cap = r->chunk_cap * 2;
+  if (cap == 0) return false; /* never: create() allocates the index */
   chunk *grown = malloc(cap * sizeof *grown);
   if (!grown) return false;
   for (size_t i = 0; i < r->n; i++) grown[i] = *at(r, i);
@@ -135,7 +136,10 @@ void sd_rewind_push(sd_rewind *r, const uint8_t *state) {
   }
   size_t len = (size_t)packed;
   size_t off = reserve(r, len);
-  if (r->n == r->chunk_cap && !grow_chunks(r)) drop_oldest(r);
+  if (r->n == r->chunk_cap && !grow_chunks(r)) {
+    if (r->n == 0) return; /* no index at all: keep just the head */
+    drop_oldest(r);
+  }
   memcpy(r->arena + off, r->packed, len);
   *at(r, r->n) = (chunk){off, len};
   r->n++;

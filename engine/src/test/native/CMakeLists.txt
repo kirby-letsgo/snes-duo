@@ -26,9 +26,10 @@ target_link_libraries(test_rewind_ring PRIVATE sd_lz4)
 add_test(NAME rewind_ring COMMAND test_rewind_ring)
 
 add_library(sd_host STATIC
-  "${ENGINE_SRC}/host.c" "${ENGINE_SRC}/resampler.c" "${ENGINE_SRC}/snes_bridge.cpp")
+  "${ENGINE_SRC}/host.c" "${ENGINE_SRC}/resampler.c" "${ENGINE_SRC}/rewind.c"
+  "${ENGINE_SRC}/snes_bridge.cpp")
 target_include_directories(sd_host PUBLIC "${ENGINE_SRC}")
-target_link_libraries(sd_host PUBLIC bsnes_core)
+target_link_libraries(sd_host PUBLIC bsnes_core sd_lz4)
 set_target_properties(sd_host PROPERTIES CXX_STANDARD 17)
 
 add_executable(test_host test_host.c rom_builder.c)
@@ -40,3 +41,8 @@ add_executable(test_savestate test_savestate.c rom_builder_handshake.c)
 target_link_libraries(test_savestate PRIVATE sd_host m)
 set_target_properties(test_savestate PROPERTIES LINKER_LANGUAGE CXX)
 add_test(NAME savestate COMMAND test_savestate "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+
+add_executable(test_rewind test_rewind.c rom_builder.c rom_builder_handshake.c)
+target_link_libraries(test_rewind PRIVATE sd_host m)
+set_target_properties(test_rewind PROPERTIES LINKER_LANGUAGE CXX)
+add_test(NAME rewind COMMAND test_rewind "${CMAKE_CURRENT_BINARY_DIR}/tmp")

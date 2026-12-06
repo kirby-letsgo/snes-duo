@@ -45,6 +45,24 @@ extern "C" void sd_bsnes_after_load(void) {
 
 extern "C" void sd_bsnes_save_ram(void) { program->save(); }
 
+// serialize(false) (sfc/system/serialization.cpp) appends cpu/smp/ppu/coprocessor stacks
+// (Thread::serializeStack) and never calls runToSave, so the Strict setting above does not apply
+// to it. On a libco backend that can't serialize stacks (co_serializable() == 0; aarch64 and
+// amd64 can) bsnes silently makes a synchronized state instead: still correct, just a slower load.
+extern "C" size_t sd_bsnes_fast_state_size(void) { return emulator->serialize(false).size(); }
+
+extern "C" bool sd_bsnes_fast_state_save(void *buf, size_t size) {
+  serializer s = emulator->serialize(false);
+  if (s.size() != size) return false;
+  memcpy(buf, s.data(), size);
+  return true;
+}
+
+extern "C" bool sd_bsnes_fast_state_load(const void *buf, size_t size) {
+  serializer s(static_cast<const uint8_t *>(buf), (uint)size);
+  return emulator->unserialize(s);
+}
+
 #ifdef SD_TEST_HOOKS
 extern "C" void sd_bsnes_audio_batch(unsigned *index, unsigned *max) {
   *index = audio_buffer_index;

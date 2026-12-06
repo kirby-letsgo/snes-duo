@@ -74,6 +74,28 @@ size_t sd_core_state_size(void);
 bool sd_core_state_save(void *buf, size_t size);
 bool sd_core_state_load(const void *buf, size_t size);
 
+/* Rewind. Snapshots are in-process bsnes states (sd_bsnes_fast_state_*) plus the gamepad
+ * trailer, kept in memory only (rewind.h). The history is emptied by sd_core_load,
+ * sd_core_unload, sd_core_reset and a successful sd_core_state_load: an in-process state must
+ * never be restored across any of those.
+ *
+ * sd_core_rewind_configure: (re)creates the history for the loaded game with `budget` bytes for
+ * compressed snapshots (plus about 3 uncompressed states). 0 turns rewind off and frees it. False
+ * when nothing is loaded or memory is short (rewind is then off). */
+bool sd_core_rewind_configure(size_t budget);
+
+/* Records the current moment as the newest snapshot. Call between frames. False when rewind is
+ * off or the state couldn't be taken. */
+bool sd_core_rewind_capture(void);
+
+/* Steps back: restores the newest snapshot and removes it, except the last one, which is restored
+ * and kept (holding rewind at the oldest moment stays there). The picture updates only when the
+ * next frame runs. False when rewind is off or the history is empty. */
+bool sd_core_rewind_step(void);
+
+/* Snapshots held (0 when rewind is off). */
+size_t sd_core_rewind_count(void);
+
 #ifdef __cplusplus
 }
 #endif

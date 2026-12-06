@@ -12,6 +12,7 @@
 #include "bsnes_libretro.h"
 #include "libretro.h"
 #include "resampler.h"
+#include "rewind.h"
 #include "snes_bridge.h"
 
 #ifdef __ANDROID__
@@ -37,6 +38,11 @@ static double g_out_rate = SD_CORE_RATE;
  * trailer (sd_pad_state_size() bytes); g_state_size, the size callers see, includes both. */
 static size_t g_state_size;
 static size_t g_core_state_size;
+
+/* Rewind snapshots: bsnes's in-process state (g_fast_state_size bytes) + the gamepad trailer. */
+static sd_rewind *g_rewind;
+static uint8_t *g_rewind_state;
+static size_t g_fast_state_size;
 
 static uint32_t *g_video;
 static size_t g_video_cap; /* pixels */
@@ -314,6 +320,18 @@ static void remember_sram(void) {
   if (g_sram_shadow && sram) memcpy(g_sram_shadow, sram, g_sram_shadow_size);
 }
 
+static void rewind_free(void) {
+  sd_rewind_destroy(g_rewind);
+  free(g_rewind_state);
+  g_rewind = NULL;
+  g_rewind_state = NULL;
+  g_fast_state_size = 0;
+}
+
+static void rewind_clear(void) {
+  if (g_rewind) sd_rewind_clear(g_rewind);
+}
+
 static void forget_sram(void) {
   free(g_sram_shadow);
   g_sram_shadow = NULL;
@@ -370,6 +388,7 @@ void sd_core_unload(void) {
     log_cb(RETRO_LOG_ERROR, "battery save write failed on unload\n");
   }
   forget_sram();
+  rewind_free();
   g_loaded = false;
   g_state_size = g_core_state_size = 0;
 }
@@ -402,7 +421,9 @@ void sd_core_run_frame(uint32_t buttons) {
  * cached core state size stays valid because reset changes neither the cartridge nor the
  * configuration the state layout depends on. */
 void sd_core_reset(void) {
-  if (g_loaded) retro_reset();
+  if (!g_loaded) return;
+  retro_reset();
+  rewind_clear(); /* history from before the reset is a different run */
 }
 
 const uint32_t *sd_core_video(int *width, int *height) {
@@ -450,5 +471,53 @@ bool sd_core_state_load(const void *buf, size_t size) {
   if (size != g_state_size && size != g_core_state_size) return false;
   if (!retro_unserialize(buf, g_core_state_size)) return false;
   if (size == g_state_size) sd_pad_state_load((const uint8_t *)buf + g_core_state_size);
+  /* retro_unserialize ran System::power(), which rebuilt every thread: the history's in-process
+   * states no longer belong to this run. */
+  rewind_clear();
   return true;
 }
+
+bool sd_core_rewind_configure(size_t budget) {
+  rewind_free();
+  if (!g_loaded) return false;
+  if (budget == 0) return true;
+  size_t fast = sd_bsnes_fast_state_size();
+  if (fast == 0) return false;
+  size_t size = fast + sd_pad_state_size();
+  g_rewind_state = malloc(size);
+  g_rewind = g_rewind_state ? sd_rewind_create(size, budget) : NULL;
+  if (!g_rewind) {
+    log_cb(RETRO_LOG_ERROR, "rewind: not enough memory for a %zu-byte history\n", budget);
+    rewind_free();
+    return false;
+  }
+  g_fast_state_size = fast;
+  return true;
+}
+
+bool sd_core_rewind_capture(void) {
+  if (!g_rewind) return false;
+  if (!sd_bsnes_fast_state_save(g_rewind_state, g_fast_state_size)) return false;
+  /* serialize(false) keeps the live controller devices out of the state, like retro_serialize. */
+  sd_pad_state_save(g_rewind_state + g_fast_state_size);
+  sd_rewind_push(g_rewind, g_rewind_state);
+  return true;
+}
+
+bool sd_core_rewind_step(void) {
+  if (!g_rewind) return false;
+  bool got = sd_rewind_count(g_rewind) > 1 ? sd_rewind_pop(g_rewind, g_rewind_state)
+                                           : sd_rewind_peek(g_rewind, g_rewind_state);
+  if (!got) return false;
+  if (!sd_bsnes_fast_state_load(g_rewind_state, g_fast_state_size)) {
+    log_cb(RETRO_LOG_ERROR, "rewind: bsnes refused a snapshot; history dropped\n");
+    rewind_clear();
+    return false;
+  }
+  /* unserialize(false) doesn't reconnect the pads (no System::power()), so without this they
+   * would keep the present's latch and shift position instead of the snapshot's. */
+  sd_pad_state_load(g_rewind_state + g_fast_state_size);
+  return true;
+}
+
+size_t sd_core_rewind_count(void) { return g_rewind ? sd_rewind_count(g_rewind) : 0; }

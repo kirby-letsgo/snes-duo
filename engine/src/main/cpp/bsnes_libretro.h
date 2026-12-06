@@ -22,6 +22,17 @@ void sd_bsnes_after_load(void);
  * returns for RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY. No-op when nothing is loaded. */
 void sd_bsnes_save_ram(void);
 
+/* In-process ("unsynchronized") states, for the rewind ring only. bsnes's serialize(false) skips
+ * runToSave and saves each emulated thread's libco stack instead; loading one skips
+ * System::power(), so it costs ~0.025 ms instead of ~7 ms for a retro_unserialize. The saved
+ * stacks hold raw return addresses and pointers into this process's cothreads, so such a state is
+ * valid only in this process, for the game loaded now, until the next load, reset or synchronized
+ * state load: never write one to disk. The gamepad trailer is not included (see sd_pad_state_*).
+ * size: exactly sd_bsnes_fast_state_size(). */
+size_t sd_bsnes_fast_state_size(void);
+bool sd_bsnes_fast_state_save(void *buf, size_t size);
+bool sd_bsnes_fast_state_load(const void *buf, size_t size);
+
 #ifdef SD_TEST_HOOKS
 /* Test builds only. libretro.cpp's audio batch fill level and flush point, in int16 samples. */
 void sd_bsnes_audio_batch(unsigned *index, unsigned *max);
