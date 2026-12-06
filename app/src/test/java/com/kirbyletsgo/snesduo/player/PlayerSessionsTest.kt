@@ -57,4 +57,42 @@ class PlayerSessionsTest {
         sessions.begin(zelda) {}
         assertFalse(sessions.awaitIdle(timeoutMs = 1_000))
     }
+
+    @Test fun `a detached session is closing - start goes through awaitIdle, quit is a no-op`() {
+        var quit = 0
+        val token = sessions.begin(zelda) { quit++ }
+        sessions.detach(token)
+        assertEquals(LaunchDecision.Start, sessions.decide(0x777L))
+        assertEquals(LaunchDecision.Start, sessions.decide(1L))
+        sessions.requestQuit()
+        assertEquals(0, quit)
+        assertEquals(zelda, sessions.running.value)
+    }
+
+    @Test fun `detach with a stale token is ignored`() {
+        val old = sessions.begin(zelda) {}
+        val mario = RunningGame(1L, "Mario")
+        sessions.begin(mario) {}
+        sessions.detach(old)
+        assertEquals(LaunchDecision.BringForward, sessions.decide(1L))
+    }
+
+    @Test fun `awaitIdle after detach still waits for end`() = runTest {
+        val token = sessions.begin(zelda) {}
+        sessions.detach(token)
+        val waiter = async { sessions.awaitIdle(timeoutMs = 5_000) }
+        runCurrent()
+        assertFalse(waiter.isCompleted)
+        sessions.end(token)
+        assertTrue(waiter.await())
+        assertEquals(LaunchDecision.Start, sessions.decide(0x777L))
+    }
+
+    @Test fun `a new session after a closing one is not closing`() {
+        val token = sessions.begin(zelda) {}
+        sessions.detach(token)
+        sessions.end(token)
+        sessions.begin(zelda) {}
+        assertEquals(LaunchDecision.BringForward, sessions.decide(0x777L))
+    }
 }

@@ -15,6 +15,8 @@ class GameSession(
     private val policy: SramFlushPolicy = SramFlushPolicy(),
     private val clock: () -> Long = System::currentTimeMillis
 ) {
+    private var failing = false
+
     fun runFrame(buttons: Int) {
         core.runFrame(buttons)
         if (policy.onFrame(core::sramChanged)) flushSram()
@@ -25,16 +27,23 @@ class GameSession(
         if (core.sramChanged()) flushSram()
     }
 
+    /** Carries out [command]. A slot outside [StateSlots.SLOTS] fails; an exception thrown by `done` is dropped. */
     fun execute(command: EmuCommand) {
         when (command) {
-            is EmuCommand.SaveState -> command.done(saveState(command.slot))
-            is EmuCommand.LoadState -> command.done(loadState(command.slot))
+            is EmuCommand.SaveState -> answer(command.done, command.slot in StateSlots.SLOTS && saveState(command.slot))
+            is EmuCommand.LoadState -> answer(command.done, command.slot in StateSlots.SLOTS && loadState(command.slot))
             EmuCommand.FlushSram -> flushSramIfChanged()
         }
     }
 
     private fun flushSram() {
-        if (!core.flushSram()) onSaveError("Couldn't write the battery save; the previous one is kept")
+        if (core.flushSram()) {
+            failing = false
+        } else {
+            // Report a streak of failures once, not on every retry.
+            if (!failing) onSaveError("Couldn't write the battery save; the previous one is kept")
+            failing = true
+        }
         policy.flushed()
     }
 
@@ -60,5 +69,12 @@ class GameSession(
         val state = slots.readState(slot) ?: return false
         if (state.coreStateSize != core.stateSize() || state.payload.size != state.coreStateSize) return false
         return core.loadState(state.payload)
+    }
+
+    companion object {
+        /** Calls a command's callback; a bug in the UI's callback must not take down the emulation thread. */
+        fun answer(done: (Boolean) -> Unit, ok: Boolean) {
+            runCatching { done(ok) }
+        }
     }
 }

@@ -150,4 +150,30 @@ class GameSessionTest {
         session.flushSramIfChanged()
         assertEquals(1, core.flushes)
     }
+
+    @Test fun `only the first failure of a streak is reported`() {
+        core.sramDirty = true
+        core.flushOk = false
+        session.flushSramIfChanged()
+        session.flushSramIfChanged()
+        assertEquals(2, core.flushes)
+        assertEquals(1, errors.size)
+        core.flushOk = true
+        session.flushSramIfChanged()
+        core.sramDirty = true
+        core.flushOk = false
+        session.flushSramIfChanged()
+        assertEquals(2, errors.size)
+    }
+
+    @Test fun `an invalid slot fails instead of throwing`() {
+        assertEquals(false, execute { r -> EmuCommand.SaveState(0) { r += it } })
+        assertEquals(false, execute { r -> EmuCommand.LoadState(10) { r += it } })
+    }
+
+    @Test fun `a throwing done callback does not escape execute`() {
+        session.execute(EmuCommand.SaveState(1) { error("callback bug") })
+        session.execute(EmuCommand.LoadState(1) { error("callback bug") })
+        assertTrue(StateSlots(statesDir).file(1).isFile)
+    }
 }

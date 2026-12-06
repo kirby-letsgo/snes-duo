@@ -29,12 +29,16 @@ class PlayerSessions {
     private var owner: Any? = null
     private var quit: (() -> Unit)? = null
 
+    /** The player is gone (onDestroy) but its emulation thread hasn't ended yet. */
+    private var closing = false
+
     /** Registers [game]; [quit] closes its player (called from the main thread). Returns the token for [end]. */
     @Synchronized
     fun begin(game: RunningGame, quit: () -> Unit): Any {
         val token = Any()
         owner = token
         this.quit = quit
+        closing = false
         state.value = game
         return token
     }
@@ -45,7 +49,20 @@ class PlayerSessions {
         if (owner !== token) return
         owner = null
         quit = null
+        closing = false
         state.value = null
+    }
+
+    /**
+     * The player behind [token] is being destroyed; its emulation thread is still unloading (or hung). From now on
+     * there is no activity to bring forward or close, so [decide] answers Start (callers then wait in [awaitIdle]).
+     * Ignored if a newer session began.
+     */
+    @Synchronized
+    fun detach(token: Any) {
+        if (owner !== token) return
+        quit = null
+        closing = true
     }
 
     /** Asks the running player to close. Main thread. */
@@ -54,8 +71,10 @@ class PlayerSessions {
         close?.invoke()
     }
 
+    @Synchronized
     fun decide(crc32: Long): LaunchDecision {
         val current = state.value ?: return LaunchDecision.Start
+        if (closing) return LaunchDecision.Start
         return if (current.crc32 == crc32) LaunchDecision.BringForward else LaunchDecision.Switch(current)
     }
 

@@ -10,6 +10,8 @@ import java.util.Locale
 import java.util.zip.CRC32
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -23,8 +25,11 @@ class GameLauncherTest {
     private val source = object : RomSource {
         override fun list(folderUri: String) = emptyList<RomDocument>()
 
-        override fun open(fileUri: String): InputStream =
-            if (fileUri == "content://rom") ByteArrayInputStream(rom) else throw IOException("missing")
+        override fun open(fileUri: String): InputStream = when (fileUri) {
+            "content://rom" -> ByteArrayInputStream(rom)
+            "content://revoked" -> throw SecurityException("Permission Denial")
+            else -> throw IOException("missing")
+        }
     }
 
     private val launcher by lazy { GameLauncher(source, File(tmp.root, "staged"), File(tmp.root, "saves")) }
@@ -45,5 +50,19 @@ class GameLauncherTest {
     @Test(expected = IOException::class)
     fun `a missing file fails`() {
         launcher.prepare("content://gone", "x.sfc", "x")
+    }
+
+    @Test fun `revoked folder access becomes a readable IOException`() {
+        val e = assertThrows(IOException::class.java) { launcher.prepare("content://revoked", "x.sfc", "x") }
+        assertEquals("Folder access was revoked — re-add the folder.", e.message)
+    }
+
+    @Test fun `stale temp files in the staging folder are swept`() {
+        val stale = File(tmp.root, "staged/game123.tmp").apply {
+            parentFile!!.mkdirs()
+            writeText("junk")
+        }
+        launcher.prepare("content://rom", "Game.sfc", "Game")
+        assertFalse(stale.exists())
     }
 }

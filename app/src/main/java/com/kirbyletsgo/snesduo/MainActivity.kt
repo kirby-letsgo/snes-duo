@@ -84,7 +84,13 @@ class MainActivity : ComponentActivity() {
     private fun startGame(game: GameEntity) {
         launching = true
         lifecycleScope.launch {
-            if (!graph.sessions.awaitIdle()) Log.w(TAG, "Previous game is still closing; starting anyway")
+            if (!graph.sessions.awaitIdle()) {
+                // Its thread still holds the process-wide core; a new player couldn't start.
+                Log.w(TAG, "Previous game didn't finish closing")
+                launching = false
+                viewModel.showMessage("The previous game isn't responding — restart SNES Duo.")
+                return@launch
+            }
             val result = withContext(Dispatchers.IO) {
                 runCatching { graph.launcher.prepare(game.fileUri, game.fileName, game.title) }
             }

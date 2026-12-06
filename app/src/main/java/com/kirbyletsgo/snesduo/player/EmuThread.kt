@@ -6,6 +6,7 @@ import com.kirbyletsgo.snesduo.saves.StateSlots
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 
 /** What the emulation thread tells its player. All calls arrive on the emulation thread. */
 interface EmuEvents {
@@ -40,27 +41,59 @@ class EmuThread(
 
     private val commands = ConcurrentLinkedQueue<EmuCommand>()
 
+    /** Set once the thread stops taking commands; anything posted after that is answered right away. */
+    @Volatile private var closed = false
+
     /**
-     * Queues [command] for the emulation thread. Commands run between frames and while paused; save/load commands
-     * still queued when the game ends get `done(false)` before [EmuEvents.onExit].
+     * Queues [command] for the emulation thread. Commands run between frames and while paused. Save/load commands
+     * that can't run because the game ended get `done(false)`: on this thread before [EmuEvents.onExit], or, when
+     * posted after the thread finished, on the posting thread.
      */
     fun post(command: EmuCommand) {
         commands.add(command)
+        // poll() hands each command to exactly one caller, so this can't answer a command twice.
+        if (closed) failPendingCommands()
     }
 
     override fun run() {
         try {
-            // NativeCore is process-global: only one game may use it at a time.
-            CORE.acquireUninterruptibly()
             try {
-                if (running) runGame()
+                if (acquireCore()) runGameHoldingCore()
             } finally {
-                CORE.release()
+                closed = true
+                failPendingCommands()
             }
         } finally {
-            failPendingCommands()
             events.onExit()
         }
+    }
+
+    private fun runGameHoldingCore() {
+        try {
+            if (running) runGame()
+        } finally {
+            CORE.release()
+        }
+    }
+
+    /**
+     * NativeCore is process-global: only one game may use it at a time. Waits for the previous game's thread to
+     * release it, but not forever: a hung thread must not hang this player too. False if we quit or gave up.
+     */
+    private fun acquireCore(): Boolean {
+        val start = System.nanoTime()
+        try {
+            while (!CORE.tryAcquire(ACQUIRE_POLL_MS, TimeUnit.MILLISECONDS)) {
+                if (!running) return false
+                if (System.nanoTime() - start > TimeUnit.MILLISECONDS.toNanos(ACQUIRE_TIMEOUT_MS)) {
+                    events.onError("The previous game is still closing. Restart SNES Duo if this keeps happening.")
+                    return false
+                }
+            }
+        } catch (ignored: InterruptedException) {
+            return false // quit() while waiting
+        }
+        return true
     }
 
     private fun runGame() {
@@ -107,8 +140,10 @@ class EmuThread(
             runCommands(session)
             sleep(PAUSE_POLL_MS)
         }
-        audio.resume()
-        pacer.reset()
+        if (running) {
+            audio.resume()
+            pacer.reset()
+        }
     }
 
     private fun runCommands(session: GameSession) {
@@ -118,8 +153,8 @@ class EmuThread(
     private fun failPendingCommands() {
         while (true) {
             when (val command = commands.poll() ?: return) {
-                is EmuCommand.SaveState -> command.done(false)
-                is EmuCommand.LoadState -> command.done(false)
+                is EmuCommand.SaveState -> GameSession.answer(command.done, false)
+                is EmuCommand.LoadState -> GameSession.answer(command.done, false)
                 EmuCommand.FlushSram -> Unit // unload wrote the battery save
             }
         }
@@ -146,5 +181,7 @@ class EmuThread(
         const val TAG = "EmuThread"
         const val PAUSE_POLL_MS = 16L
         const val QUIT_TIMEOUT_MS = 2000L
+        const val ACQUIRE_POLL_MS = 100L
+        const val ACQUIRE_TIMEOUT_MS = 8000L
     }
 }

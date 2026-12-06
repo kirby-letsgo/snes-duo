@@ -25,6 +25,7 @@ class PlayerActivity : ComponentActivity() {
     private val frames = FrameExchange()
     private var gameView: GameView? = null
     private var emu: EmuThread? = null
+    private var sessionToken: Any? = null
     private var lastHatX = 0f
     private var lastHatY = 0f
 
@@ -47,7 +48,7 @@ class PlayerActivity : ComponentActivity() {
 
         val sessions = graph.sessions
         val game = RunningGame(intent.getLongExtra(EXTRA_CRC, 0L), intent.getStringExtra(EXTRA_TITLE).orEmpty())
-        val token = sessions.begin(game) { runOnUiThread { finish() } }
+        val token = sessions.begin(game) { runOnUiThread { finish() } }.also { sessionToken = it }
         emu = EmuThread(romPath, File(saveDir), input, frames, Events(sessions, token)).also { it.start() }
     }
 
@@ -89,6 +90,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        // From here on there's no activity to bring forward; the library waits for the thread to end instead.
+        sessionToken?.let { graph.sessions.detach(it) }
         emu?.quit()
         emu = null
         super.onDestroy()
