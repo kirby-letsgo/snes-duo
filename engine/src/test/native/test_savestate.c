@@ -7,6 +7,7 @@
  * saved with the SMP mid-instruction (bsnes "Fast" runToSave) loses an SPC700 port access, so the
  * sums disagree or the handshake hangs; a state that drops the gamepad's latch/shift state changes
  * the manually read pad bits. */
+#include "bsnes_libretro.h"
 #include "host.h"
 #include "rom_builder.h"
 #include "snes_bridge.h"
@@ -74,6 +75,7 @@ static int round_trip_divergence(const char *rom_path) {
   if (!origin || !state) {
     free(origin);
     free(state);
+    sd_core_unload();
     return 0;
   }
   CHECK(sd_core_state_save(origin, size));
@@ -125,6 +127,9 @@ static void test_manual_pad_read_survives_save_load_every_frame(void) {
  * before the trailer existed) still loads; any other size is refused. */
 static void test_state_size_includes_pad_trailer_and_legacy_states_load(void) {
   CHECK(sd_core_load(smp_rom_path, save_dir));
+  char method[16];
+  CHECK(sd_bsnes_test_configuration("System/Serialization/Method", method, sizeof method));
+  CHECK(strcmp(method, "Strict") == 0); /* "Fast" can save the SMP mid-instruction */
   for (int frame = 0; frame < 30; frame++) run_frame(frame);
   size_t size = sd_core_state_size();
   size_t trailer = sd_pad_state_size();

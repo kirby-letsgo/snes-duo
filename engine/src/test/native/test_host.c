@@ -494,6 +494,9 @@ static void test_load_resets_title_hacks(void) {
   CHECK(strcmp(value, "Low") == 0);
   CHECK(sd_bsnes_test_configuration("Hacks/PPU/Fast", value, sizeof value));
   CHECK(strcmp(value, "true") == 0);
+  /* Strict save-state serialization (see sd_bsnes_before_load). */
+  CHECK(sd_bsnes_test_configuration("System/Serialization/Method", value, sizeof value));
+  CHECK(strcmp(value, "Strict") == 0);
   sd_core_unload();
 }
 

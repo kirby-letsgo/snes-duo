@@ -27,7 +27,9 @@ extern "C" void sd_bsnes_before_load(void) {
   // "Strict" restarts until every thread reached its boundary with no switch in between. The
   // state format is unchanged. Upstream bsnes (as of 4412031b8) still defaults to Fast and only
   // forces Strict for Star Ocean, Tales of Phantasia (v111.6) and the Super Game Boy (b8dcfcd).
-  emulator->configure("System/Serialization/Method", "Strict");
+  if (!emulator->configure("System/Serialization/Method", "Strict") && libretro_print) {
+    libretro_print(RETRO_LOG_ERROR, "could not select Strict save-state serialization\n");
+  }
 
   // loadSuperFamicom() only assigns the ROM sections the new game has, so a previous game's
   // data/expansion/firmware ROMs (and a stale Game Boy / BS Memory location) would linger.

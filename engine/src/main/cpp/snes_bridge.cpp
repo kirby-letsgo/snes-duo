@@ -2,7 +2,7 @@
 
 #include <sfc/sfc.hpp>
 
-#include <string.h>
+#include <cstring>
 
 namespace {
 
@@ -59,6 +59,7 @@ extern "C" uint8_t *sd_sram(size_t *size) { return sd_mem(SD_MEM_CART_RAM, size)
 // Grant<Tag, &Gamepad::field> defines a friend get(Tag) that returns the member pointer. It is
 // standard C++ and needs no change to the engine/bsnes submodule; if bsnes renames a field this
 // fails to compile rather than misbehaving.
+namespace {
 namespace sd_pad_access {
 template <typename Tag, typename Tag::type Member> struct Grant {
   friend typename Tag::type get(Tag) { return Member; }
@@ -86,7 +87,6 @@ SD_PAD_FIELD(r, boolean)
 #undef SD_PAD_FIELD
 } // namespace sd_pad_access
 
-namespace {
 // Per port: [0] 1 = gamepad present, [1] latched, [2..3] counter (LE, 0..16), [4..5] buttons
 // bitmask, bit i = each_button() field i (b,y,select,start,up,down,left,right,a,x,l,r).
 constexpr size_t kPadBytes = 6;
@@ -110,7 +110,7 @@ extern "C" size_t sd_pad_state_size(void) { return 2 * kPadBytes; }
 extern "C" void sd_pad_state_save(uint8_t *out) {
   using namespace sd_pad_access;
   for (unsigned port = 0; port < 2; port++, out += kPadBytes) {
-    memset(out, 0, kPadBytes);
+    std::memset(out, 0, kPadBytes);
     auto *g = pad(port);
     if (!g) continue;
     unsigned counter = g->*get(counter_t{});
