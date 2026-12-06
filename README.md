@@ -8,14 +8,15 @@ companion built from a pack that reads the game's memory live.
 
 ## Building
 
-You need JDK 17, the Android SDK with NDK `27.2.12479018` and CMake `3.22.1`.
+You need JDK 17, the Android SDK with NDK `27.2.12479018` and CMake `3.22.1`. Point Gradle at the
+SDK with `ANDROID_HOME` or a `local.properties` containing `sdk.dir=...`.
 
 ```sh
 git clone --recurse-submodules <this repo>
 ./gradlew assembleDebug
 ```
 
-Native unit tests (bsnes host) run on your computer:
+Native unit tests (bsnes host) run on your computer (needs CMake and Ninja):
 
 ```sh
 cmake -S engine/src/test/native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release

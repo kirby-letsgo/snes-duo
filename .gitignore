@@ -8,3 +8,7 @@ local.properties
 .externalNativeBuild/
 /captures
 .kotlin/
+app/roms/
+*.sfc
+*.smc
+*.srm

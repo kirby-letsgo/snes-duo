@@ -8,9 +8,10 @@
 JNIEXPORT jboolean JNICALL FN(load)(JNIEnv *env, jobject thiz, jstring rom, jstring save_dir) {
   (void)thiz;
   const char *rom_c = (*env)->GetStringUTFChars(env, rom, NULL);
+  if (!rom_c) return JNI_FALSE; /* OutOfMemoryError pending: no further JNI calls */
   const char *save_c = (*env)->GetStringUTFChars(env, save_dir, NULL);
-  bool ok = rom_c && save_c && sd_core_load(rom_c, save_c);
-  if (rom_c) (*env)->ReleaseStringUTFChars(env, rom, rom_c);
+  bool ok = save_c && sd_core_load(rom_c, save_c);
+  (*env)->ReleaseStringUTFChars(env, rom, rom_c);
   if (save_c) (*env)->ReleaseStringUTFChars(env, save_dir, save_c);
   return ok ? JNI_TRUE : JNI_FALSE;
 }
