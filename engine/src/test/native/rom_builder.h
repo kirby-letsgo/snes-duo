@@ -30,3 +30,17 @@ bool sd_build_test_sa1_rom(const char *path);
  *   loop: INC $10; BRA loop      -> WRAM $7E0010 counts forever */
 #define SD_TEST_SUPERFX_RAM_SIZE (64 * 1024)
 bool sd_build_test_superfx_rom(const char *path);
+
+/* Writes a 32 KiB NTSC LoROM save-state regression cartridge (rom_builder_handshake.c, source
+ * handshake.asm) to `path`. The S-CPU uploads a 29-byte SPC700 program through the IPL, then both
+ * CPUs spin on a per-byte counter handshake over $2140/$2141: the SPC700 adds each byte to a
+ * running sum, writes the sum to $F5 and then acks by echoing the counter on $F4; the S-CPU checks
+ * the sum after every ack. Once per 256 bytes the S-CPU stalls (frame & 31) loop iterations so the
+ * loop phase at the frame boundary sweeps every instruction. WRAM results:
+ *   $7E0010-11 acks whose sum matched (keeps increasing unless hung)
+ *   $7E0012-13 sum mismatches (a lost or replayed SPC700 port access)
+ *   $7E0014-15 NMI count; $7E001A = $5A once the SPC700 program runs
+ * pad_test: auto-joypad is off and the S-CPU also runs a manual $4016 read (strobe + 16 bits,
+ * one step per ack) and sums the words into $7E0028-29, so the pad's latch/shift state is live
+ * across frame boundaries. Otherwise auto-joypad is on. */
+bool sd_build_test_handshake_rom(const char *path, bool pad_test);

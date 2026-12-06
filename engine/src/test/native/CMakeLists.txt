@@ -29,3 +29,8 @@ add_executable(test_host test_host.c rom_builder.c)
 target_link_libraries(test_host PRIVATE sd_host m)
 set_target_properties(test_host PROPERTIES LINKER_LANGUAGE CXX)
 add_test(NAME host COMMAND test_host "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+
+add_executable(test_savestate test_savestate.c rom_builder_handshake.c)
+target_link_libraries(test_savestate PRIVATE sd_host m)
+set_target_properties(test_savestate PROPERTIES LINKER_LANGUAGE CXX)
+add_test(NAME savestate COMMAND test_savestate "${CMAKE_CURRENT_BINARY_DIR}/tmp")
