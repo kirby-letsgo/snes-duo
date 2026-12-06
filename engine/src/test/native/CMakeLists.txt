@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 project(snesduo_native_tests C CXX)
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/bsnes.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/lz4.cmake")
 # Test-only accessors in bsnes_libretro.cpp (never defined for the Android build).
 target_compile_definitions(bsnes_core PUBLIC SD_TEST_HOOKS)
 set(ENGINE_SRC "${CMAKE_CURRENT_LIST_DIR}/../../main/cpp")
