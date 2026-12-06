@@ -22,7 +22,9 @@ class LibraryActions(
     val onPlay: (GameEntity) -> Unit,
     val onAddFolder: () -> Unit,
     val onRemoveFolder: (String) -> Unit,
-    val onRescan: () -> Unit
+    val onRescan: () -> Unit,
+    val onGameSettings: (GameEntity) -> Unit,
+    val onSettings: () -> Unit
 )
 
 data class LibraryUiState(

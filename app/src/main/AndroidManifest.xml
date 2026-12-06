@@ -30,6 +30,10 @@
             android:name=".ui.settings.SettingsActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ui.settings.GameSettingsActivity"
+            android:exported="false" />
+
     </application>
 
 </manifest>

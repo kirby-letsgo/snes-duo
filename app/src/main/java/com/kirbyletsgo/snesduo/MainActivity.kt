@@ -1,6 +1,7 @@
 package com.kirbyletsgo.snesduo
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
@@ -25,6 +26,8 @@ import com.kirbyletsgo.snesduo.ui.library.LibraryActions
 import com.kirbyletsgo.snesduo.ui.library.LibraryApp
 import com.kirbyletsgo.snesduo.ui.library.LibraryViewModel
 import com.kirbyletsgo.snesduo.ui.library.SwitchGameDialog
+import com.kirbyletsgo.snesduo.ui.settings.GameSettingsActivity
+import com.kirbyletsgo.snesduo.ui.settings.SettingsActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,7 +49,9 @@ class MainActivity : ComponentActivity() {
             onPlay = ::play,
             onAddFolder = { pickFolder.launch(null) },
             onRemoveFolder = viewModel::removeFolder,
-            onRescan = viewModel::rescan
+            onRescan = viewModel::rescan,
+            onGameSettings = { startActivity(GameSettingsActivity.intent(this, it.crc32, it.title)) },
+            onSettings = { startActivity(Intent(this, SettingsActivity::class.java)) }
         )
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {

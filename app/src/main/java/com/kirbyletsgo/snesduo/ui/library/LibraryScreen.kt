@@ -112,6 +112,7 @@ private fun LibraryScreen(
                     // Stays enabled while scanning (disabling it would drop its focus); the view model queues it.
                     NavButton("Rescan", actions.onRescan)
                     NavButton("Folders", onShowFolders)
+                    NavButton("Settings", actions.onSettings)
                 }
             )
         },
@@ -131,7 +132,12 @@ private fun LibraryScreen(
             }
         }
     }
-    infoCrc?.let { crc -> state.items.gameWithCrc(crc) }?.let { GameInfoDialog(it) { infoCrc = null } }
+    infoCrc?.let { crc -> state.items.gameWithCrc(crc) }?.let {
+        GameInfoDialog(it, actions.onGameSettings) {
+            infoCrc =
+                null
+        }
+    }
     problemUri?.let { uri -> state.items.errorForFile(uri) }?.let { ProblemDialog(it) { problemUri = null } }
 }
 
@@ -148,7 +154,7 @@ private fun HintBar() {
         horizontalArrangement = Arrangement.spacedBy(32.dp)
     ) {
         ButtonHint("A", "Play")
-        ButtonHint("Y", "Game info")
+        ButtonHint("Y", "Game info and settings")
     }
 }
 
@@ -173,7 +179,7 @@ private fun LibraryContent(
             button = "Rescan",
             onClick = actions.onRescan
         )
-        else -> CartridgeGrid(state.items, actions.onPlay, onInfo, onProblem, screenHasFocus)
+        else -> CartridgeGrid(state.items, actions, onInfo, onProblem, screenHasFocus)
     }
 }
 
@@ -197,7 +203,7 @@ private fun EmptyLibrary(text: String, button: String?, onClick: () -> Unit) {
 @Composable
 private fun CartridgeGrid(
     items: List<LibraryItem>,
-    onPlay: (GameEntity) -> Unit,
+    actions: LibraryActions,
     onInfo: (GameEntity) -> Unit,
     onProblem: (ScanErrorEntity) -> Unit,
     screenHasFocus: () -> Boolean
@@ -227,13 +233,14 @@ private fun CartridgeGrid(
             when (item) {
                 is LibraryItem.Game -> Cartridge(
                     item,
-                    onClick = { onPlay(item.game) },
+                    onClick = { actions.onPlay(item.game) },
                     onInfo = { onInfo(item.game) },
+                    onGameSettings = { actions.onGameSettings(item.game) },
                     modifier = modifier
                 )
                 is LibraryItem.Unreadable -> {
                     val show = { onProblem(item.error) }
-                    Cartridge(item, onClick = show, onInfo = show, modifier = modifier)
+                    Cartridge(item, onClick = show, onInfo = show, onGameSettings = null, modifier = modifier)
                 }
             }
         }
@@ -245,7 +252,13 @@ private fun CartridgeGrid(
  * get a ! badge and explain themselves instead. The focused cartridge gets a thick ring.
  */
 @Composable
-private fun Cartridge(item: LibraryItem, onClick: () -> Unit, onInfo: () -> Unit, modifier: Modifier = Modifier) {
+private fun Cartridge(
+    item: LibraryItem,
+    onClick: () -> Unit,
+    onInfo: () -> Unit,
+    onGameSettings: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
     val error = item is LibraryItem.Unreadable
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -277,7 +290,7 @@ private fun Cartridge(item: LibraryItem, onClick: () -> Unit, onInfo: () -> Unit
                     modifier = Modifier.align(Alignment.TopEnd)
                 )
             } else {
-                Box(Modifier.align(Alignment.TopEnd)) { InfoMenu(onInfo) }
+                Box(Modifier.align(Alignment.TopEnd)) { InfoMenu(onInfo, onGameSettings) }
             }
         }
     }
@@ -306,10 +319,16 @@ private fun CartridgeLabel(item: LibraryItem, error: Boolean, modifier: Modifier
 
 /** The touch-only ⋮ menu; the D-pad skips it (Y does the same thing). */
 @Composable
-private fun InfoMenu(onInfo: () -> Unit) {
+private fun InfoMenu(onInfo: () -> Unit, onGameSettings: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
     TextButton(onClick = { open = true }, modifier = Modifier.focusProperties { canFocus = false }) { Text("⋮") }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        if (onGameSettings != null) {
+            DropdownMenuItem(text = { Text("Game settings") }, onClick = {
+                open = false
+                onGameSettings()
+            })
+        }
         DropdownMenuItem(text = { Text("Game info") }, onClick = {
             open = false
             onInfo()
@@ -318,8 +337,16 @@ private fun InfoMenu(onInfo: () -> Unit) {
 }
 
 @Composable
-private fun GameInfoDialog(game: GameEntity, onDismiss: () -> Unit) {
-    ControllerDialog(title = game.title, confirm = DialogButton("Close", onDismiss), onDismiss = onDismiss) {
+private fun GameInfoDialog(game: GameEntity, onGameSettings: (GameEntity) -> Unit, onDismiss: () -> Unit) {
+    ControllerDialog(
+        title = game.title,
+        confirm = DialogButton("Close", onDismiss),
+        dismiss = DialogButton("Game settings") {
+            onDismiss()
+            onGameSettings(game)
+        },
+        onDismiss = onDismiss
+    ) {
         // Eight short rows always fit, so the dialog needs no D-pad scrolling.
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             LibraryItems.info(game).forEach { (label, value) ->
