@@ -161,6 +161,81 @@ bool sd_pack_read8(uint32_t addr, uint8_t *out) {
   return sd_bus_read8(addr, S.cart_map, S.mem, out);
 }
 
+static int unmapped(lua_State *L) {
+  lua_pushnil(L);
+  lua_pushliteral(L, "unmapped");
+  return 2;
+}
+
+/* The bus address at stack index [idx], if it is one (0..0xFFFFFF). */
+static bool arg_addr(lua_State *L, int idx, uint32_t *addr) {
+  lua_Integer a = luaL_checkinteger(L, idx);
+  if (a < 0 || a > 0xFFFFFF) return false;
+  *addr = (uint32_t)a;
+  return true;
+}
+
+/* [n] little-endian bytes at the address in argument 1; signed for s8/s16. */
+static int read_le(lua_State *L, int n, bool is_signed) {
+  uint32_t addr;
+  if (!arg_addr(L, 1, &addr)) return unmapped(L);
+  uint32_t v = 0;
+  for (int i = 0; i < n; i++) {
+    uint8_t b;
+    uint32_t a = addr + (uint32_t)i;
+    if (a > 0xFFFFFFu || !sd_pack_read8(a, &b)) return unmapped(L);
+    v |= (uint32_t)b << (8 * i);
+  }
+  lua_Integer out = (lua_Integer)v;
+  uint32_t sign = 1u << (8 * n - 1);
+  if (is_signed && (v & sign)) out -= (lua_Integer)sign * 2; /* two's complement, no narrowing */
+  lua_pushinteger(L, out);
+  return 1;
+}
+
+static int l_mem_u8(lua_State *L) { return read_le(L, 1, false); }
+static int l_mem_u16(lua_State *L) { return read_le(L, 2, false); }
+static int l_mem_u24(lua_State *L) { return read_le(L, 3, false); }
+static int l_mem_s8(lua_State *L) { return read_le(L, 1, true); }
+static int l_mem_s16(lua_State *L) { return read_le(L, 2, true); }
+
+#define BYTES_MAX 65536
+
+static int l_mem_bytes(lua_State *L) {
+  uint32_t addr;
+  bool ok = arg_addr(L, 1, &addr);
+  lua_Integer n = luaL_checkinteger(L, 2);
+  if (n < 0 || n > BYTES_MAX) return luaL_error(L, "mem.bytes: 0 to %d bytes per call", BYTES_MAX);
+  if (!ok) return unmapped(L);
+  sd_pack_charge(L, (size_t)n);
+  luaL_Buffer buf;
+  char *out = luaL_buffinitsize(L, &buf, (size_t)n);
+  for (lua_Integer i = 0; i < n; i++) {
+    uint8_t b;
+    uint32_t a = addr + (uint32_t)i;
+    if (a > 0xFFFFFFu || !sd_pack_read8(a, &b)) return unmapped(L);
+    out[i] = (char)b;
+  }
+  luaL_pushresultsize(&buf, (size_t)n);
+  return 1;
+}
+
+static int l_mem_sram(lua_State *L) {
+  lua_Integer offset = luaL_checkinteger(L, 1);
+  lua_Integer n = luaL_checkinteger(L, 2);
+  if (n < 0 || n > BYTES_MAX) return luaL_error(L, "mem.sram: 0 to %d bytes per call", BYTES_MAX);
+  size_t size = 0;
+  uint8_t *ram = S.mem ? S.mem(SD_MEM_CART_RAM, &size) : NULL;
+  if (!ram || offset < 0 || (size_t)offset > size || (size_t)n > size - (size_t)offset) {
+    lua_pushnil(L);
+    lua_pushliteral(L, "out of range");
+    return 2;
+  }
+  sd_pack_charge(L, (size_t)n);
+  lua_pushlstring(L, (const char *)ram + offset, (size_t)n);
+  return 1;
+}
+
 /* ---- emu, log -------------------------------------------------------------------------------- */
 
 static int l_emu_frame(lua_State *L) {
@@ -826,6 +901,12 @@ static void remove_global(lua_State *L, const char *name) {
 }
 
 static void register_api(lua_State *L) {
+  static const luaL_Reg mem_funcs[] = {
+      {"u8", l_mem_u8},   {"u16", l_mem_u16},     {"u24", l_mem_u24},   {"s8", l_mem_s8},
+      {"s16", l_mem_s16}, {"bytes", l_mem_bytes}, {"sram", l_mem_sram}, {NULL, NULL}};
+  luaL_newlib(L, mem_funcs);
+  lua_setglobal(L, "mem");
+
   static const luaL_Reg pack_funcs[] = {{"require", l_pack_require}, {NULL, NULL}};
   luaL_newlib(L, pack_funcs);
   lua_setglobal(L, "pack");
