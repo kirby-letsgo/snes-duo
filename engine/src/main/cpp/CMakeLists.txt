@@ -3,6 +3,7 @@ project(snesduo_engine C CXX)
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/bsnes.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/lz4.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/lua.cmake")
 
 add_library(snesduo SHARED host.c resampler.c rewind.c snes_bridge.cpp jni_core.c)
 target_include_directories(snesduo PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
