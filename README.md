@@ -8,6 +8,12 @@ companion built from a pack that reads the game's memory live.
 
 Add a ROM folder in the library (Folders → Add); games are scanned from .sfc/.smc/.zip.
 
+## Playing
+
+- **BACK** (key or gesture) opens the quick menu: save/load state, fast-forward speed, aspect, reset, quit.
+- Hold **R2** to fast-forward.
+- Library → **Settings** for button mapping and hotkeys; changes apply from the next game launch.
+
 ## Building
 
 You need JDK 17, the Android SDK with NDK `27.2.12479018` and CMake `3.22.1`. Point Gradle at the

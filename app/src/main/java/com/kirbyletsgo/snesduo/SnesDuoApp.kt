@@ -2,6 +2,7 @@ package com.kirbyletsgo.snesduo
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import com.kirbyletsgo.snesduo.launch.GameLauncher
 import com.kirbyletsgo.snesduo.library.db.LibraryDatabase
 import com.kirbyletsgo.snesduo.library.scan.LibraryScanner
@@ -11,6 +12,7 @@ import com.kirbyletsgo.snesduo.player.PlayerSessions
 import com.kirbyletsgo.snesduo.settings.GameSettingsStore
 import com.kirbyletsgo.snesduo.settings.SettingsRepository
 import java.io.File
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,9 +31,13 @@ class AppGraph(private val app: Application) {
 
     /**
      * For writes that must outlive the screen that started them (a setting changed just before quitting). Starts on
-     * the main thread, so writes launched in order reach their store in order.
+     * the main thread, so writes launched in order reach their store in order. A failed write (disk full) is logged,
+     * never allowed to crash the process — a game may be running on the other screen.
      */
-    val writes = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val writes = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate +
+            CoroutineExceptionHandler { _, e -> Log.w("Settings", "Couldn't store a setting", e) }
+    )
     val settings: SettingsRepository by lazy { SettingsRepository.create(app) }
     val gameSettings: GameSettingsStore by lazy { GameSettingsStore(database.gameSettings()) }
     val launcher: GameLauncher by lazy {

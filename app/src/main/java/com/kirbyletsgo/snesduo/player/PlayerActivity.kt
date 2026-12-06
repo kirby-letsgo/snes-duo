@@ -409,6 +409,7 @@ class PlayerActivity : ComponentActivity() {
     /**
      * Posts a command and waits for its answer: true/false from the command, null if the emulation thread didn't
      * answer in time. `done` may run on the emulation thread or, after the game ended, right away on this one.
+     * A timeout only cancels a command that hasn't started; one already running (a load is milliseconds) still applies.
      */
     private suspend fun runCommand(command: ((Boolean) -> Unit) -> EmuCommand.Answered): Boolean? {
         val thread = emu ?: return false

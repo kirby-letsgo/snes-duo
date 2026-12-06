@@ -133,10 +133,7 @@ private fun LibraryScreen(
         }
     }
     infoCrc?.let { crc -> state.items.gameWithCrc(crc) }?.let {
-        GameInfoDialog(it, actions.onGameSettings) {
-            infoCrc =
-                null
-        }
+        GameInfoDialog(it, actions.onGameSettings) { infoCrc = null }
     }
     problemUri?.let { uri -> state.items.errorForFile(uri) }?.let { ProblemDialog(it) { problemUri = null } }
 }
