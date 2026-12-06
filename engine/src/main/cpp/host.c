@@ -391,6 +391,13 @@ void sd_core_run_frame(uint32_t buttons) {
   retro_run();
 }
 
+/* retro_reset is bsnes's soft reset (System::power(reset = true)): it keeps the cartridge, its
+ * RAM and the configuration Program::load() chose for this title, so nothing here is redone. The
+ * state layout depends only on the cartridge and those settings, so g_state_size stays valid. */
+void sd_core_reset(void) {
+  if (g_loaded) retro_reset();
+}
+
 const uint32_t *sd_core_video(int *width, int *height) {
   *width = g_video_w;
   *height = g_video_h;

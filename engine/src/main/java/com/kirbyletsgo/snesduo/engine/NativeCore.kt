@@ -32,6 +32,9 @@ object NativeCore {
     /** Runs one frame with [buttons] (see [SnesButtons]) held on controller 1. */
     external fun runFrame(buttons: Int)
 
+    /** Presses the console's reset button: the game restarts. Battery RAM and the loaded cartridge are kept. */
+    external fun reset()
+
     /**
      * Copies the latest frame (XRGB8888, bytes B,G,R,X, tightly packed) into the direct buffer [dst]
      * and writes its width and height into [size]. False before the first frame or if [dst] is too small.

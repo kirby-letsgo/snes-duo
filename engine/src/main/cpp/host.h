@@ -50,6 +50,10 @@ bool sd_core_sram_changed(void);
 /* Runs one frame with port-1 buttons held (SD_BTN_* bits). */
 void sd_core_run_frame(uint32_t buttons);
 
+/* Presses the console's reset button: the game restarts; battery RAM, the loaded cartridge, the
+ * title's hack settings and sd_core_state_size() stay. No-op when nothing is loaded. */
+void sd_core_reset(void);
+
 /* Latest frame, XRGB8888 (bytes B,G,R,X), tightly packed. NULL before the first frame. */
 const uint32_t *sd_core_video(int *width, int *height);
 

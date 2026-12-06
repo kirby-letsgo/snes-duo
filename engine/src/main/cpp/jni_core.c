@@ -40,6 +40,12 @@ JNIEXPORT void JNICALL FN(runFrame)(JNIEnv *env, jobject thiz, jint buttons) {
   sd_core_run_frame((uint32_t)buttons);
 }
 
+JNIEXPORT void JNICALL FN(reset)(JNIEnv *env, jobject thiz) {
+  (void)env;
+  (void)thiz;
+  sd_core_reset();
+}
+
 JNIEXPORT jboolean JNICALL FN(copyVideo)(JNIEnv *env, jobject thiz, jobject dst, jintArray size) {
   (void)thiz;
   int w = 0, h = 0;

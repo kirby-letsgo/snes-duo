@@ -1,5 +1,6 @@
 #include "bsnes_libretro.h"
 #include "host.h"
+#include "libretro.h"
 #include "rom_builder.h"
 #include "snes_bridge.h"
 #include "test.h"
@@ -497,6 +498,49 @@ static void test_load_resets_title_hacks(void) {
   sd_core_unload();
 }
 
+/* Reset restarts the program (which writes 0x42 to SRAM once, at start) and keeps battery RAM,
+ * the cartridge, the measured state size and the title's hack settings (reset is not a reload). */
+static void test_reset_restarts_the_program(void) {
+  sd_core_reset(); /* nothing loaded: a no-op */
+  CHECK(sd_core_load(rom_path, save_dir));
+  sd_core_run_frame(0);
+  size_t size = 0;
+  uint8_t *sram = sd_sram(&size);
+  CHECK(sram != NULL);
+  if (!sram) {
+    sd_core_unload();
+    return;
+  }
+  CHECK(sram[0] == 0x42);
+  sram[0] = 0x00;
+  sd_core_run_frame(0);
+  CHECK(sram[0] == 0x00); /* the program doesn't write it again by itself */
+
+  char value[64];
+  sd_bsnes_test_configure("Hacks/Entropy", "High"); /* as Program::load() does for some titles */
+  size_t state_size = sd_core_state_size();
+  sd_core_reset();
+  sd_core_run_frame(0);
+  CHECK(sram[0] == 0x42);
+  CHECK(sd_sram(&size) == sram); /* same cartridge, same RAM */
+  CHECK(sd_core_loaded());
+  CHECK(sd_core_state_size() == state_size);
+  CHECK(retro_serialize_size() == state_size);
+  CHECK(sd_bsnes_test_configuration("Hacks/Entropy", value, sizeof value));
+  CHECK(strcmp(value, "High") == 0);
+
+  /* States still round-trip after a reset. */
+  uint8_t *state = malloc(state_size);
+  CHECK(state != NULL);
+  if (state) {
+    CHECK(sd_core_state_save(state, state_size));
+    CHECK(sd_core_state_load(state, state_size));
+    free(state);
+  }
+  sd_core_unload();
+  sd_bsnes_test_configure("Hacks/Entropy", "Low");
+}
+
 /* bsnes's libretro target treats .gb/.gbc paths as Super Game Boy loads and looks for the SGB
  * BIOS via GET_SYSTEM_DIRECTORY, which the host does not answer: refuse them up front. */
 static void test_game_boy_paths_are_rejected(void) {
@@ -576,5 +620,6 @@ int main(int argc, char **argv) {
   test_superfx_cart_ram();
   test_plain_cart_after_sa1();
   test_load_resets_title_hacks();
+  test_reset_restarts_the_program();
   TEST_EXIT("host");
 }
