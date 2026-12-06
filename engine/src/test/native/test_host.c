@@ -262,6 +262,20 @@ static void test_plain_cart_after_sa1(void) {
   sd_core_unload();
 }
 
+/* bsnes's libretro target treats .gb/.gbc paths as Super Game Boy loads and looks for the SGB
+ * BIOS via GET_SYSTEM_DIRECTORY, which the host does not answer: refuse them up front. */
+static void test_game_boy_paths_are_rejected(void) {
+  char gb_path[1100];
+  snprintf(gb_path, sizeof gb_path, "%s.gb", rom_path); /* a real file, just misnamed */
+  CHECK(sd_build_test_rom(gb_path, false));
+  CHECK(!sd_core_load(gb_path, save_dir));
+  CHECK(!sd_core_loaded());
+  snprintf(gb_path, sizeof gb_path, "%s.gbc", rom_path);
+  CHECK(sd_build_test_rom(gb_path, false));
+  CHECK(!sd_core_load(gb_path, save_dir));
+  CHECK(!sd_core_loaded());
+}
+
 static void test_save_dir_too_long_is_rejected(void) {
   char long_dir[2048];
   memset(long_dir, 'a', sizeof long_dir - 1);
@@ -308,6 +322,7 @@ int main(int argc, char **argv) {
   test_input_reaches_the_game();
   test_unload_writes_srm();
   test_save_dir_too_long_is_rejected();
+  test_game_boy_paths_are_rejected();
   test_pal_then_ntsc();
   test_output_rate_survives_reload();
   test_sa1_cart_ram_and_iram();

@@ -57,9 +57,13 @@ static bool env_cb(unsigned cmd, void *data) {
   case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
     return *(const enum retro_pixel_format *)data == RETRO_PIXEL_FORMAT_XRGB8888;
   case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
-  case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
     *(const char **)data = g_save_dir;
     return true;
+  case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+    /* Not answered: bsnes asks only to find the Super Game Boy BIOS for .gb/.gbc paths (which
+     * sd_core_load refuses). Coprocessor firmware comes from the ROM image or HLE, so nothing
+     * should ever be looked up in the per-game save folder. */
+    return false;
   case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
     ((struct retro_log_callback *)data)->log = log_cb;
     return true;
@@ -132,6 +136,17 @@ static bool readable_rom(const char *path) {
   return ok;
 }
 
+static bool ends_with(const char *s, const char *suffix) {
+  size_t n = strlen(s), m = strlen(suffix);
+  return n >= m && strcmp(s + n - m, suffix) == 0;
+}
+
+/* bsnes's retro_load_game takes these (case-sensitive) suffixes as Super Game Boy loads and
+ * then reads the system directory, which env_cb leaves unanswered. */
+static bool game_boy_path(const char *path) {
+  return ends_with(path, ".gb") || ends_with(path, ".gbc");
+}
+
 static bool ensure_dir(const char *path) {
   struct stat st;
   if (stat(path, &st) == 0) return S_ISDIR(st.st_mode);
@@ -140,7 +155,7 @@ static bool ensure_dir(const char *path) {
 
 bool sd_core_load(const char *rom_path, const char *save_dir) {
   if (g_loaded) sd_core_unload();
-  if (!readable_rom(rom_path)) return false;
+  if (game_boy_path(rom_path) || !readable_rom(rom_path)) return false;
   if (strlen(save_dir) >= sizeof g_save_dir) return false;
   if (!ensure_dir(save_dir)) return false;
   snprintf(g_save_dir, sizeof g_save_dir, "%s", save_dir);

@@ -26,7 +26,8 @@ enum {
 /* All functions: call from one thread (the emulation thread). */
 
 /* Loads the ROM file at rom_path. bsnes reads/writes battery saves as
- * <save_dir>/<rom file name without extension>.srm (written on unload). */
+ * <save_dir>/<rom file name without extension>.srm (written on unload). Refuses .gb/.gbc paths
+ * (bsnes would treat them as Super Game Boy loads needing a BIOS from a system directory). */
 bool sd_core_load(const char *rom_path, const char *save_dir);
 void sd_core_unload(void);
 bool sd_core_loaded(void);
