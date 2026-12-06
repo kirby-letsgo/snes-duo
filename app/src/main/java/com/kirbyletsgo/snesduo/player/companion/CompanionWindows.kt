@@ -46,6 +46,9 @@ class CompanionWindows(
     private var activityStopped = false
     private var reported = false
 
+    /** Robolectric can't put the game on a secondary display; tests set its display here. */
+    internal var gameDisplayForTest: Int? = null
+
     /** True while the companion is on screen. */
     val isShowing: Boolean get() = target != Target.None && !(target is Target.Activity && activityStopped)
 
@@ -119,8 +122,12 @@ class CompanionWindows(
         }
     }
 
-    /** The game window's display (its decor view's once attached; Activity.display otherwise). */
-    private fun gameDisplayId(): Int = activity.window?.decorView?.display?.displayId
+    /**
+     * The game window's display (its decor view's once attached; Activity.display otherwise). peekDecorView: reading
+     * decorView would create the decor, breaking requestWindowFeature when [open] runs in onCreate.
+     */
+    private fun gameDisplayId(): Int = gameDisplayForTest
+        ?: activity.window?.peekDecorView()?.display?.displayId
         ?: runCatching { activity.display?.displayId }.getOrNull()
         ?: CompanionPlacement.MAIN_DISPLAY
 
@@ -190,12 +197,25 @@ class CompanionWindows(
             override fun onLost() {
                 if (session !== created) return
                 session = null
-                lost(Target.Activity(displayId), "companion activity closed outside the game")
+                closedByPlayer(Target.Activity(displayId))
             }
         }
         created = CompanionActivity.show(activity, displayId, controller, input, events) ?: return false
         session = created
         return true
+    }
+
+    /**
+     * The companion activity finished without the game asking: only the player (or a task removal they made) does
+     * that, since Android destroying it for memory doesn't finish it (it's started again on the game's next start).
+     * The player's choice stands: that target isn't used again until the game's next onStart. A Presentation can't
+     * be told apart (a dismiss is always Android's: its display went away), so it keeps re-place-with-cap.
+     */
+    private fun closedByPlayer(at: Target) {
+        Log.i(TAG, "Companion activity at $at closed by the player; not reopening it until the game restarts")
+        failed += at
+        setTarget(Target.None)
+        handler.post { reconcile("companion activity closed by the player") }
     }
 
     /** Android took the window at [at] away: re-place it, unless that keeps happening there. */

@@ -122,12 +122,73 @@ class CompanionWindowsTest {
         windows.open()
         idle()
         val p = presentation()!!
+        val hook = controller.onTextFocus
         windows.close()
         assertFalse(p.isShowing)
         assertTrue(p.isEnded)
         assertEquals(listOf(true, false), available)
-        // The hook was reset to a no-op, so a later text focus change doesn't reach the dead window.
-        controller.onTextFocus(true)
+        assertNotSame(hook, controller.onTextFocus)
+    }
+
+    @Test fun `a presentation Android keeps dismissing is re-placed twice, then left closed until start`() {
+        ShadowDisplayManager.addDisplay("w480dp-h640dp")
+        windows.open()
+        idle()
+        val first = presentation()!!
+        first.dismiss()
+        idle()
+        val second = presentation()!!
+        assertNotSame(first, second)
+        second.dismiss()
+        idle()
+        val third = presentation()!!
+        assertNotSame(second, third)
+        third.dismiss()
+        idle()
+        assertNull(presentation())
+        assertFalse(windows.isShowing)
+        windows.onStop()
+        windows.onStart()
+        idle()
+        assertNotNull(presentation())
+        assertTrue(windows.isShowing)
+    }
+
+    @Test fun `a presentation dismissed while stopped is replaced on start, not shown again`() {
+        ShadowDisplayManager.addDisplay("w480dp-h640dp")
+        windows.open()
+        idle()
+        val p = presentation()!!
+        windows.onStop()
+        p.dismiss() // its dismiss listener runs later; onStart sees an ended, still-current dialog
+        windows.onStart()
+        idle()
+        val now = presentation()!!
+        assertNotSame(p, now)
+        assertTrue(p.isEnded)
+        assertFalse(now.isEnded)
+        assertTrue(windows.isShowing)
+    }
+
+    @Test fun `a companion activity the player closes stays closed until the game starts again`() {
+        windows.gameDisplayForTest = 2
+        assertTrue(windows.open())
+        val companion = Robolectric.buildActivity(CompanionActivity::class.java).setup()
+        assertEquals(listOf(true), available)
+        companion.pause().stop()
+        assertEquals(listOf(true, false), available) // HOME on its display: not on screen
+        companion.start().resume()
+        assertEquals(listOf(true, false, true), available)
+        companion.get().finish()
+        companion.pause().stop().destroy()
+        idle()
+        assertFalse(windows.isShowing)
+        assertEquals(false, available.last())
+        windows.onStop()
+        windows.onStart()
+        idle()
+        assertTrue(windows.isShowing)
+        assertEquals(true, available.last())
     }
 
     @Test fun `no re-check runs once the game is finishing`() {
