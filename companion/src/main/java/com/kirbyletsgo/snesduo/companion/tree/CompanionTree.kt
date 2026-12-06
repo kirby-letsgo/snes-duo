@@ -89,7 +89,26 @@ class CompanionTree(
     fun updateFromScript(values: Map<String, Any?>, warnings: MutableList<String> = mutableListOf()) {
         val uiActions = values[UI_KEY]
         update(if (UI_KEY in values) values - UI_KEY else values)
-        if (uiActions != null) perform(Actions.parseScriptResult(uiActions, warnings))
+        if (uiActions != null) {
+            heldScriptUi.addLast(uiActions)
+            while (heldScriptUi.size > MAX_HELD_SCRIPT_UI) heldScriptUi.removeFirst()
+        }
+        // Politeness: the player tapped a moment ago, so the game doesn't get to switch pages yet.
+        if (clock() - lastTapAt < POLITE_MS) return
+        while (heldScriptUi.isNotEmpty()) perform(Actions.parseScriptResult(heldScriptUi.removeFirst(), warnings))
+    }
+
+    /** Milliseconds on a monotonic clock; tests replace it. */
+    var clock: () -> Long = { System.nanoTime() / NANOS_PER_MILLI }
+
+    private var lastTapAt = Long.MIN_VALUE / 2
+    private val heldScriptUi = ArrayDeque<Any?>()
+
+    /** The player tapped [node]: runs its `onClick` (if any) and holds back script page switches for a while. */
+    fun tap(node: CompanionNode) {
+        val onClick = node.onClick ?: return
+        lastTapAt = clock()
+        onClick()
     }
 
     private fun rebind() {
@@ -498,6 +517,13 @@ class CompanionTree(
         /** One `zoom: in` / `out` step. */
         const val ZOOM_STEP = 1.5f
         private const val MAX_HISTORY = 32
+
+        /** How long after a tap the script's own `ui` page switches wait. */
+        const val POLITE_MS = 4_000L
+
+        /** Script `ui` entries kept while waiting (oldest dropped). */
+        private const val MAX_HELD_SCRIPT_UI = 8
+        private const val NANOS_PER_MILLI = 1_000_000L
         private val WHOLE_BINDING = Regex("^\\{([^{}]+)\\}$")
 
         /** The original single-`child` box: a frame around its child that doesn't stretch in its parent. */

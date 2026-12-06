@@ -312,11 +312,11 @@ private fun CssNode(node: CompanionNode, tree: CompanionTree, platform: Companio
     if (style.keyword("overflow") == "auto" || style.keyword("overflow") == "scroll") {
         modifier = modifier.verticalScroll(rememberScrollState())
     }
-    node.onClick?.takeIf { tappable }?.let { onClick ->
+    node.onClick?.takeIf { tappable }?.let {
         val interactions = remember { MutableInteractionSource() }
         val pressed by interactions.collectIsPressedAsState()
         LaunchedEffect(pressed) { tree.setPressed(node, pressed) }
-        modifier = modifier.clickable(interactionSource = interactions, indication = null, onClick = onClick)
+        modifier = modifier.clickable(interactionSource = interactions, indication = null) { tree.tap(node) }
     }
     // A tap that makes its own box untappable removes the effect above before it sees the
     // release, so clear `:pressed` here or the box keeps its pressed look.
