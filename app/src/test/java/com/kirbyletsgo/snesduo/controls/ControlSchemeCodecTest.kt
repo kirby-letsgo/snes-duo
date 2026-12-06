@@ -56,7 +56,8 @@ class ControlSchemeCodecTest {
 
     @Test fun `two actions on one key keep only the first`() {
         val base = ControlSchemeCodec.encode(default.copy(actions = emptyMap()))
-        val decoded = ControlSchemeCodec.decode("$base;a.QUICK_SAVE=s$KEYCODE_BUTTON_MODE;a.EXIT=s$KEYCODE_BUTTON_MODE")
+        val both = "a.QUICK_SAVE=s$KEYCODE_BUTTON_MODE;a.EXIT=s$KEYCODE_BUTTON_MODE"
+        val decoded = ControlSchemeCodec.decode("$base;$both")
         assertEquals(mapOf(HotkeyAction.QUICK_SAVE to Binding.Single(KEYCODE_BUTTON_MODE)), decoded.actions)
     }
 
