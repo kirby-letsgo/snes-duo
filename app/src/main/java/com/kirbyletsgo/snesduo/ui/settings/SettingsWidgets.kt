@@ -111,12 +111,13 @@ private const val DISABLED_ALPHA = 0.38f
 
 const val NEXT_LAUNCH_NOTE = "Changes apply the next time a game starts."
 
+/** Explanatory text; greyed out with [enabled] false, like the rows it describes. */
 @Composable
-fun NoteText(text: String) {
+fun NoteText(text: String, enabled: Boolean = true) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else DISABLED_ALPHA),
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
     )
 }

@@ -11,10 +11,12 @@ import java.io.IOException
  * Emulation thread only. [onSaveError] reports a battery save that couldn't be written (the previous one is kept:
  * writes are atomic, and the save stays "changed" so the next flush retries). [nanoClock] times capture frames.
  *
- * Rewinding and loading a state bring back older battery RAM, which the next flush writes over the battery save. So
- * the first flush after a rewind step or a successful state load first copies the battery save on disk
- * ([batterySave], when it exists) to `<name>.srm.bak` beside it, replacing any older backup: the progress the player
- * just rewound past is one file rename away. Best effort: a failed copy doesn't stop the flush.
+ * Rewinding and loading a state can bring back older battery RAM, which the next flush writes over the battery save.
+ * So when a rewind step or a successful state load leaves the battery RAM different from what was last written, the
+ * next flush first copies the battery save on disk ([batterySave], when it exists) to `<name>.srm.bak` beside it,
+ * replacing any older backup: the progress the player just rewound past is one file rename away. A rewind or load
+ * that brought back the same battery RAM arms nothing, so a later ordinary in-game save keeps the existing backup.
+ * Best effort: a failed copy doesn't stop the flush.
  */
 @Suppress("LongParameterList") // all but the first three have defaults; tests inject the clocks and files
 class GameSession(
@@ -29,7 +31,7 @@ class GameSession(
 ) {
     private var failing = false
 
-    /** A rewind step or state load happened since the last flush: back up the battery save before writing it. */
+    /** A rewind step or state load changed the battery RAM since the last flush: back up the save before writing. */
     private var backupBeforeNextFlush = false
 
     /** Emulated frames per normal-speed frame (fast-forward); keeps battery-save timing in wall-clock time. */
@@ -64,7 +66,7 @@ class GameSession(
         if (!core.rewindStep()) return false
         core.runFrame(0)
         r.onRewound()
-        backupBeforeNextFlush = true
+        armBackupIfChanged()
         return true
     }
 
@@ -145,8 +147,13 @@ class GameSession(
         val state = slots.readState(slot) ?: return false
         if (state.coreStateSize != core.stateSize() || state.payload.size != state.coreStateSize) return false
         if (!core.loadState(state.payload)) return false
-        backupBeforeNextFlush = true
+        armBackupIfChanged()
         return true
+    }
+
+    /** Owes a backup once the battery RAM differs from the last written save (checked until armed). */
+    private fun armBackupIfChanged() {
+        if (!backupBeforeNextFlush) backupBeforeNextFlush = core.sramChanged()
     }
 
     companion object {

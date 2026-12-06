@@ -55,6 +55,9 @@ class EmuThread(
     /** The loop's last mode was rewinding (emulation thread only). */
     private var rewinding = false
 
+    /** The capture slowdown has been logged (emulation thread only). */
+    private var degradeLogged = false
+
     /** Set once the thread stops taking commands; anything posted after that is answered right away. */
     @Volatile private var closed = false
 
@@ -145,9 +148,6 @@ class EmuThread(
             // AudioTrack and friends throw runtime exceptions; report them instead of crashing the process.
             events.onError("Playback stopped: ${e.message}")
         } finally {
-            if (session.rewindInterval > RewindPolicy.BASE_INTERVAL) {
-                Log.i(TAG, "Rewind recorded every ${session.rewindInterval}th frame to keep full speed")
-            }
             // Unload first so the battery save is written even if releasing audio throws.
             try {
                 runPendingSaves(session)
@@ -160,13 +160,13 @@ class EmuThread(
     }
 
     /**
-     * Sets up this game's rewind history. Null when rewind is off, or when there isn't memory for it (the player is
-     * told; the game runs without rewind).
+     * Sets up this game's rewind history. Null when rewind is off, or when the core can't keep one (not enough memory,
+     * or no in-process state for this game; the player is told and the game runs without rewind).
      */
     private fun startRewind(fps: Double): RewindPolicy? {
         if (rewindBufferMb <= 0) return null
         if (!NativeCore.rewindConfigure(rewindBufferMb * BYTES_PER_MB)) {
-            events.onNotice("Not enough memory for rewind; it's off for this game")
+            events.onNotice("Rewind isn't available for this game")
             return null
         }
         return RewindPolicy(frameNanos = (NANOS_PER_SECOND / fps).toLong())
@@ -242,12 +242,20 @@ class EmuThread(
             session.rewindStep()
         } else {
             session.runFrame(input.buttonsForFrame())
+            logDegrade(session)
             true
         }
         if (drawn && frames.publish()) events.onFrame()
         audio.pump()
         val delay = (if (mode.rewinding) rewindPacer else pacer).delayNanos(System.nanoTime())
         if (delay > 0) sleep(delay / 1_000_000, (delay % 1_000_000).toInt())
+    }
+
+    /** Logs, once, the moment captures slowed to every 8th frame to keep full speed (no toast: nothing to do). */
+    private fun logDegrade(session: GameSession) {
+        if (degradeLogged || session.rewindInterval <= RewindPolicy.BASE_INTERVAL) return
+        degradeLogged = true
+        Log.i(TAG, "Rewind recorded every ${session.rewindInterval}th frame to keep full speed")
     }
 
     /**

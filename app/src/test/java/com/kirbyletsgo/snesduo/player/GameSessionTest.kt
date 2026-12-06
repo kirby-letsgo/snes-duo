@@ -276,7 +276,7 @@ class GameSessionTest {
         assertEquals(1, core.steps)
         assertEquals(frames + 1, core.frames)
         assertEquals(0, core.lastButtons)
-        assertEquals(checks, core.sramChecks)
+        assertEquals(checks + 1, core.sramChecks) // only the backup check; the flush policy isn't fed
         assertEquals(0, core.flushes)
     }
 
@@ -338,8 +338,8 @@ class GameSessionTest {
         srm.writeText("progress")
         val s = backupSession()
         repeat(4) { s.runFrame(0) }
+        core.sramDirty = true // the rewound RAM differs from the save on disk
         assertTrue(s.rewindStep())
-        core.sramDirty = true
         s.flushSramIfChanged()
         assertEquals("progress", bak.readText())
         assertEquals("new", srm.readText())
@@ -349,8 +349,8 @@ class GameSessionTest {
         srm.writeText("progress")
         val s = backupSession()
         StateSlots(statesDir).write(2, byteArrayOf(7, 8, 9), savedAt = 1L, coreStateSize = 3)
+        core.sramDirty = true // the loaded RAM differs from the save on disk
         s.execute(EmuCommand.LoadState(2))
-        core.sramDirty = true
         repeat(3) { s.runFrame(0) } // the policy's own flush
         assertEquals(1, core.flushes)
         assertEquals("progress", bak.readText())
@@ -360,8 +360,8 @@ class GameSessionTest {
         srm.writeText("progress")
         val s = backupSession(written = "rewound")
         repeat(4) { s.runFrame(0) }
-        s.rewindStep()
         core.sramDirty = true
+        s.rewindStep()
         s.flushSramIfChanged()
         core.sramDirty = true
         s.flushSramIfChanged()
@@ -380,11 +380,11 @@ class GameSessionTest {
     @Test fun `a failed load or an empty history arms no backup`() {
         srm.writeText("progress")
         val s = backupSession()
+        core.sramDirty = true
         assertFalse(s.rewindStep())
         StateSlots(statesDir).write(2, byteArrayOf(7, 8, 9), savedAt = 1L, coreStateSize = 3)
         core.loadOk = false
         s.execute(EmuCommand.LoadState(2))
-        core.sramDirty = true
         s.flushSramIfChanged()
         assertFalse(bak.exists())
     }
@@ -392,8 +392,8 @@ class GameSessionTest {
     @Test fun `with no battery save on disk there is nothing to back up and the flush still runs`() {
         val s = backupSession()
         repeat(4) { s.runFrame(0) }
-        s.rewindStep()
         core.sramDirty = true
+        s.rewindStep()
         s.flushSramIfChanged()
         assertEquals(1, core.flushes)
         assertFalse(bak.exists())
@@ -405,26 +405,51 @@ class GameSessionTest {
         bak.writeText("ancient")
         val s = backupSession(written = "second")
         repeat(4) { s.runFrame(0) }
-        s.rewindStep()
         core.sramDirty = true
+        s.rewindStep()
         s.flushSramIfChanged()
         assertEquals("first", bak.readText())
-        s.rewindStep()
         core.sramDirty = true
+        s.rewindStep()
         s.flushSramIfChanged()
         assertEquals("second", bak.readText())
     }
 
-    @Test fun `unloading after a rewind backs up only when the save will change`() {
+    @Test fun `unloading after a rewind that changed the battery RAM backs up first`() {
         srm.writeText("progress")
         val s = backupSession()
         repeat(4) { s.runFrame(0) }
-        s.rewindStep()
-        s.prepareUnload()
-        assertFalse(bak.exists())
         core.sramDirty = true
+        s.rewindStep()
         s.prepareUnload()
         assertEquals("progress", bak.readText())
         assertEquals(0, core.flushes)
+    }
+
+    @Test fun `a rewind or load that brought back the same battery RAM keeps the existing backup`() {
+        srm.writeText("progress")
+        bak.writeText("rewound past")
+        val s = backupSession()
+        repeat(4) { s.runFrame(0) }
+        assertTrue(s.rewindStep()) // battery RAM clean
+        StateSlots(statesDir).write(2, byteArrayOf(7, 8, 9), savedAt = 1L, coreStateSize = 3)
+        s.execute(EmuCommand.LoadState(2)) // still clean
+        core.sramDirty = true // an ordinary in-game save later
+        s.flushSramIfChanged()
+        s.prepareUnload()
+        assertEquals(1, core.flushes)
+        assertEquals("rewound past", bak.readText())
+    }
+
+    @Test fun `a later rewind step that changes the battery RAM still arms the backup`() {
+        srm.writeText("progress")
+        val s = backupSession()
+        repeat(8) { s.runFrame(0) }
+        s.rewindStep() // clean
+        core.sramDirty = true
+        s.rewindStep() // crosses an in-game save
+        core.sramDirty = true
+        s.flushSramIfChanged()
+        assertEquals("progress", bak.readText())
     }
 }

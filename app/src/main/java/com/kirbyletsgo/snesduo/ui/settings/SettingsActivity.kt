@@ -86,7 +86,7 @@ fun SettingsScreen(settings: GlobalSettings, actions: SettingsActions) {
             }
             item { SectionHeader("Rewind") }
             item { SwitchRow("Rewind", settings.rewind, actions.onRewind) }
-            item { NoteText(rewindBufferNote(settings.rewindBufferMb)) }
+            item { NoteText(rewindBufferNote(settings.rewindBufferMb), enabled = settings.rewind) }
             item { SubLabel("History size", enabled = settings.rewind) }
             // Off: greyed out and unfocusable, so the D-pad skips them; the chosen size is kept for later.
             items(GlobalSettings.REWIND_BUFFER_SIZES_MB) { mb ->
