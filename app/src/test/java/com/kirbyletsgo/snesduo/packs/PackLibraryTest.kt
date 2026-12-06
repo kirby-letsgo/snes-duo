@@ -1,0 +1,129 @@
+package com.kirbyletsgo.snesduo.packs
+
+import com.kirbyletsgo.snesduo.companion.PackInstaller
+import com.kirbyletsgo.snesduo.companion.PackProblem
+import com.kirbyletsgo.snesduo.companion.runtime.CartMap
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class PackLibraryTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val library by lazy {
+        PackLibrary(File(tmp.root, "packs"), File(tmp.root, "data"), File(tmp.root, "cache"), maxZipBytes = 4_096)
+    }
+
+    private fun pack(
+        id: String,
+        match: String,
+        script: String? = "function update() return {} end",
+        layout: String = """{"type":"text","text":"x"}"""
+    ) {
+        val dir = File(tmp.root, "packs/$id").apply { mkdirs() }
+        val scriptField = if (script != null) ""","script":"main.lua"""" else ""
+        File(
+            dir,
+            "manifest.json"
+        ).writeText(
+            """{"id":"$id","name":"${id.uppercase()}","formatVersion":3,"tickHz":5,"match":$match$scriptField}"""
+        )
+        File(dir, "layout.json").writeText(layout)
+        script?.let { File(dir, "main.lua").writeText(it) }
+    }
+
+    private fun game(choice: String?) = CompanionGame(0xABCDL, "Game", "SUPER GAME", CartMap.HIROM, choice)
+
+    @Test fun `resolves automatic, none, explicit and missing choices`() {
+        pack("exact", """{"crc32":["0000ABCD"]}""")
+        pack("other", """{"title":["ELSE"]}""")
+        assertEquals("exact", library.resolve(null, 0xABCDL, "SUPER GAME")?.id)
+        assertNull(library.resolve(PACK_NONE, 0xABCDL, "SUPER GAME"))
+        assertEquals("other", library.resolve("other", 0xABCDL, "SUPER GAME")?.id)
+        assertNull(library.resolve("gone", 0xABCDL, "SUPER GAME"))
+    }
+
+    @Test fun `prepares a ready pack with its script, cart map and store`() {
+        pack("exact", """{"crc32":["0000ABCD"]}""")
+        library.writeStore("exact", 0xABCDL, """{"best":7}""")
+        val ready = library.prepare(game(null)) as PreparedPack.Ready
+        val runtime = ready.runtime!!
+        assertEquals("exact", runtime.id)
+        assertEquals(5, runtime.tickHz)
+        assertEquals(CartMap.HIROM, runtime.cartMap)
+        assertEquals(mapOf("best" to 7L), runtime.store)
+        assertEquals("function update() return {} end", runtime.source)
+    }
+
+    @Test fun `a pack without a script has no runtime`() {
+        pack("static", """{"crc32":["0000ABCD"]}""", script = null)
+        assertNull((library.prepare(game(null)) as PreparedPack.Ready).runtime)
+    }
+
+    @Test fun `problems and missing packs are reported`() {
+        assertEquals(PreparedPack.None, library.prepare(game(null)))
+        pack("broken", """{"crc32":["0000ABCD"]}""", layout = """{"type":"wobble"}""")
+        val problem = library.prepare(game(null)) as PreparedPack.Problem
+        assertEquals("BROKEN", problem.packName)
+        assertEquals("layout.json", problem.problem.file)
+    }
+
+    @Test fun `store files round-trip and a corrupt one reads as empty`() {
+        library.writeStore("p", 1L, """{"a":"b"}""")
+        assertEquals(File(tmp.root, "data/p/00000001.json"), library.storeFile("p", 1L))
+        assertEquals(mapOf("a" to "b"), library.readStore("p", 1L))
+        library.storeFile("p", 1L).writeText("{")
+        assertEquals(emptyMap<String, Any?>(), library.readStore("p", 1L))
+        assertEquals(emptyMap<String, Any?>(), library.readStore("q", 2L))
+    }
+
+    private fun zip(vararg entries: Pair<String, String>): ByteArray = ByteArrayOutputStream().also { bytes ->
+        ZipOutputStream(bytes).use { zos ->
+            for ((name, text) in entries) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(text.toByteArray())
+                zos.closeEntry()
+            }
+        }
+    }.toByteArray()
+
+    @Test fun `imports a zip from a stream and refuses huge files`() {
+        val ok = zip(
+            "manifest.json" to """{"id":"imp","formatVersion":3,"match":{"title":["X"]}}""",
+            "layout.json" to """{"type":"text","text":"x"}"""
+        )
+        assertEquals("imp", library.import { ok.inputStream() }.id)
+        assertTrue(File(tmp.root, "packs/imp/manifest.json").isFile)
+        val huge = ByteArray(5_000)
+        val e = assertThrows(PackInstaller.InstallException::class.java) { library.import { huge.inputStream() } }
+        assertTrue(e.message!!.contains("larger"))
+        assertThrows(PackInstaller.InstallException::class.java) { library.import { null } }
+        assertEquals(emptyList<String>(), File(tmp.root, "cache").list()!!.toList())
+    }
+
+    @Test fun `the fingerprint changes with any file of the pack`() {
+        pack("exact", """{"crc32":["0000ABCD"]}""")
+        val first = library.fingerprint("exact")!!
+        assertEquals(first, library.fingerprint("exact"))
+        File(tmp.root, "packs/exact/main.lua").writeText("function update() return {a=1} end")
+        val second = library.fingerprint("exact")!!
+        assertTrue(first != second)
+        File(tmp.root, "packs/exact/assets").mkdirs()
+        File(tmp.root, "packs/exact/assets/x.png").writeText("png")
+        assertTrue(second != library.fingerprint("exact"))
+        assertNull(library.fingerprint("gone"))
+        assertNull(library.fingerprint("../escape"))
+    }
+
+    @Test fun `problem type is the loader's`() {
+        assertEquals(PackProblem("a", "b"), PreparedPack.Problem("n", PackProblem("a", "b")).problem)
+    }
+}
