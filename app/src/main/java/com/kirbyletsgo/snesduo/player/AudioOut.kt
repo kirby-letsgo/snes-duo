@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.util.Log
 import com.kirbyletsgo.snesduo.engine.NativeCore
 
 /**
@@ -38,16 +39,21 @@ class AudioOut {
         .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
         .setTransferMode(AudioTrack.MODE_STREAM)
         .build()
+        .also { t -> runCatching { t.setBufferSizeInFrames(t.bufferCapacityInFrames) } }
 
     private val control = RateControl(sampleRate.toDouble(), targetFrames)
     private val scratch = ShortArray(SCRATCH_SAMPLES)
     private var written = 0L
     private var headBase = 0
+    private var errorLogged = false
 
     fun start() {
         NativeCore.setOutputRate(sampleRate.toDouble())
         track.play()
         restartCount()
+        val silence = ShortArray(targetFrames * 2)
+        val accepted = track.write(silence, 0, silence.size, AudioTrack.WRITE_NON_BLOCKING)
+        if (accepted > 0) written += accepted / 2
     }
 
     fun pump() {
@@ -55,6 +61,7 @@ class AudioOut {
         while (frames > 0) {
             val samples = track.write(scratch, 0, frames * 2, AudioTrack.WRITE_NON_BLOCKING)
             if (samples > 0) written += samples / 2
+            if (samples < 0) logWriteError(samples)
             // A short read means the core's queue is drained.
             frames = if (frames * 2 < scratch.size) 0 else NativeCore.readAudio(scratch)
         }
@@ -63,11 +70,7 @@ class AudioOut {
 
     fun pause() = track.pause()
 
-    fun resume() {
-        track.flush()
-        track.play()
-        restartCount()
-    }
+    fun resume() = track.play()
 
     fun release() {
         track.stop()
@@ -82,10 +85,22 @@ class AudioOut {
     /** Frames written but not yet played. The head is a wrapping 32-bit count. */
     private fun queued(): Long {
         val played = (track.playbackHeadPosition - headBase).toLong() and 0xFFFFFFFFL
+        if (played > written + sampleRate) {
+            // The head counter was reset behind our back; resynchronise.
+            restartCount()
+            return 0
+        }
         return (written - played).coerceAtLeast(0)
     }
 
+    private fun logWriteError(code: Int) {
+        if (errorLogged) return
+        errorLogged = true
+        Log.w(TAG, "AudioTrack.write failed: $code")
+    }
+
     private companion object {
+        const val TAG = "AudioOut"
         const val MIN_RATE = 22_050
         const val MAX_RATE = 96_000
         const val FALLBACK_RATE = 48_000

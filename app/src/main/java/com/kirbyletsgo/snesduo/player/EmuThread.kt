@@ -23,9 +23,10 @@ class EmuThread(
             onError("Couldn't load this ROM")
             return
         }
-        val audio = AudioOut()
-        val pacer = FramePacer(NativeCore.fps())
+        var created: AudioOut? = null
         try {
+            val audio = AudioOut().also { created = it }
+            val pacer = FramePacer(NativeCore.fps())
             audio.start()
             while (running) {
                 if (paused) {
@@ -37,7 +38,7 @@ class EmuThread(
         } catch (ignored: InterruptedException) {
             // quit() interrupted a sleep; fall through to unload.
         } finally {
-            audio.release()
+            created?.release()
             NativeCore.unload()
         }
     }

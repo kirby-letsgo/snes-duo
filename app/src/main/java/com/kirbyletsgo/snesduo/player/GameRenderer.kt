@@ -20,6 +20,9 @@ class GameRenderer(private val frames: FrameExchange) : GLSurfaceView.Renderer {
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         program = linkProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+        val vao = IntArray(1)
+        GLES30.glGenVertexArrays(1, vao, 0)
+        GLES30.glBindVertexArray(vao[0])
         val ids = IntArray(1)
         GLES30.glGenTextures(1, ids, 0)
         texture = ids[0]
@@ -67,9 +70,13 @@ class GameRenderer(private val frames: FrameExchange) : GLSurfaceView.Renderer {
 
     private fun linkProgram(vertexSource: String, fragmentSource: String): Int {
         val p = GLES30.glCreateProgram()
-        GLES30.glAttachShader(p, compile(GLES30.GL_VERTEX_SHADER, vertexSource))
-        GLES30.glAttachShader(p, compile(GLES30.GL_FRAGMENT_SHADER, fragmentSource))
+        val vs = compile(GLES30.GL_VERTEX_SHADER, vertexSource)
+        val fs = compile(GLES30.GL_FRAGMENT_SHADER, fragmentSource)
+        GLES30.glAttachShader(p, vs)
+        GLES30.glAttachShader(p, fs)
         GLES30.glLinkProgram(p)
+        GLES30.glDeleteShader(vs)
+        GLES30.glDeleteShader(fs)
         val ok = IntArray(1)
         GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, ok, 0)
         check(ok[0] != 0) { "Shader link failed: ${GLES30.glGetProgramInfoLog(p)}" }
@@ -99,7 +106,7 @@ void main() {
 
         // The core's XRGB8888 is bytes B,G,R,X; uploaded as RGBA, so swizzle back.
         const val FRAGMENT_SHADER = """#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 uv;
 uniform sampler2D tex;
 out vec4 color;
