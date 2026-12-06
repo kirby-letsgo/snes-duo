@@ -27,7 +27,7 @@ object RomStaging {
     fun stage(input: InputStream, displayName: String, stagingDir: File, savesRoot: File): StagedRom {
         stagingDir.mkdirs()
         val rom = File(stagingDir, "game.sfc")
-        val tmp = File(stagingDir, "game.sfc.tmp")
+        val tmp = File.createTempFile("game", ".tmp", stagingDir)
         try {
             if (displayName.lowercase().endsWith(".zip")) {
                 extractRom(input, tmp)
@@ -35,7 +35,7 @@ object RomStaging {
                 require(isRomName(displayName)) { "Not a SNES ROM: $displayName" }
                 tmp.outputStream().use { input.copyTo(it) }
             }
-            Files.move(tmp.toPath(), rom.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            Files.move(tmp.toPath(), rom.toPath(), StandardCopyOption.ATOMIC_MOVE)
         } finally {
             tmp.delete()
         }

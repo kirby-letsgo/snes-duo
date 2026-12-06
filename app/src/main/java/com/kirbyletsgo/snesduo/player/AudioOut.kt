@@ -90,6 +90,11 @@ class AudioOut {
             restartCount()
             return 0
         }
+        if (written - played > track.bufferCapacityInFrames + sampleRate / 10) {
+            // Head went backwards (reset to 0 with headBase already 0, or a 32-bit wrap); resynchronise.
+            restartCount()
+            return 0
+        }
         return (written - played).coerceAtLeast(0)
     }
 

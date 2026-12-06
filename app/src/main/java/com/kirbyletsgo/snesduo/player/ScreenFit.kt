@@ -20,9 +20,8 @@ object ScreenFit {
         aspect: AspectMode,
         integer: Boolean
     ): Viewport {
-        if (aspect == AspectMode.STRETCH) return Viewport(0, 0, surfaceWidth, surfaceHeight)
         val (baseW, baseH) = baseSize(videoWidth, videoHeight)
-        if (minOf(baseW, baseH, surfaceWidth, surfaceHeight) <= 0) {
+        if (minOf(baseW, baseH, surfaceWidth, surfaceHeight) <= 0 || aspect == AspectMode.STRETCH) {
             return Viewport(0, 0, maxOf(surfaceWidth, 0), maxOf(surfaceHeight, 0))
         }
         val shape = aspect.ratio ?: (baseW.toFloat() / baseH)

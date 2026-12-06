@@ -20,6 +20,8 @@ class PlayerActivity : ComponentActivity() {
     private val frames = FrameExchange()
     private lateinit var gameView: GameView
     private var emu: EmuThread? = null
+    private var lastHatX = 0f
+    private var lastHatY = 0f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,8 +87,15 @@ class PlayerActivity : ComponentActivity() {
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
-            input.onHat(event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y))
-            return true
+            val x = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+            val y = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            val hadHat = lastHatX != 0f || lastHatY != 0f
+            lastHatX = x
+            lastHatY = y
+            if (x != 0f || y != 0f || hadHat) {
+                input.onHat(x, y)
+                return true
+            }
         }
         return super.dispatchGenericMotionEvent(event)
     }

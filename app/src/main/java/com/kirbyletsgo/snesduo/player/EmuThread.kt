@@ -1,5 +1,6 @@
 package com.kirbyletsgo.snesduo.player
 
+import android.util.Log
 import com.kirbyletsgo.snesduo.engine.NativeCore
 
 /**
@@ -37,9 +38,18 @@ class EmuThread(
             }
         } catch (ignored: InterruptedException) {
             // quit() interrupted a sleep; fall through to unload.
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: RuntimeException
+        ) {
+            // AudioTrack and friends throw runtime exceptions; report them instead of crashing the process.
+            onError("Playback stopped: ${e.message}")
         } finally {
-            created?.release()
-            NativeCore.unload()
+            // Unload first so the battery save is written even if releasing audio throws.
+            try {
+                NativeCore.unload()
+            } finally {
+                created?.release()
+            }
         }
     }
 
@@ -62,10 +72,13 @@ class EmuThread(
     fun quit() {
         running = false
         interrupt()
-        join()
+        join(QUIT_TIMEOUT_MS)
+        if (isAlive) Log.w(TAG, "Emulation thread did not stop within ${QUIT_TIMEOUT_MS}ms")
     }
 
     private companion object {
+        const val TAG = "EmuThread"
         const val PAUSE_POLL_MS = 16L
+        const val QUIT_TIMEOUT_MS = 2000L
     }
 }

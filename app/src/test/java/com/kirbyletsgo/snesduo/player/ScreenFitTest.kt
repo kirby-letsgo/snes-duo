@@ -43,4 +43,8 @@ class ScreenFitTest {
     @Test fun `empty video size returns the full surface without throwing`() {
         assertEquals(Viewport(0, 0, 1920, 1080), ScreenFit.viewport(1920, 1080, 0, 0, AspectMode.PIXEL_PERFECT, true))
     }
+
+    @Test fun `negative surface gives a non negative viewport`() {
+        assertEquals(Viewport(0, 0, 0, 0), ScreenFit.viewport(-5, -5, 256, 224, AspectMode.STRETCH, false))
+    }
 }

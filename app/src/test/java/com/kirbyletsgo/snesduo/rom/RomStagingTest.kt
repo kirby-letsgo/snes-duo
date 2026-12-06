@@ -111,5 +111,6 @@ class RomStagingTest {
         }
         assertArrayEquals(rom, File(staging, "game.sfc").readBytes())
         assertEquals(listOf("game.sfc"), staging.list()!!.toList())
+        assertTrue(staging.listFiles()!!.none { it.name.endsWith(".tmp") })
     }
 }
