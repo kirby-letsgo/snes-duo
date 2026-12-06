@@ -249,9 +249,11 @@ class PlayerActivity : ComponentActivity() {
         return handled || super.dispatchKeyEvent(event) || KeyEvent.isGamepadButton(event.keyCode)
     }
 
-    /** D-pad keys Android made from joystick motion (see [JoystickKeyGuard]). */
-    private fun isSynthesized(event: KeyEvent) =
-        event.flags and KeyEvent.FLAG_FALLBACK != 0 || event.isFromSource(InputDevice.SOURCE_JOYSTICK)
+    /**
+     * D-pad keys Android made from joystick motion (see [JoystickKeyGuard]). Those always carry
+     * FLAG_FALLBACK; checking the source too could misclassify a pad whose real d-pad reports SOURCE_JOYSTICK.
+     */
+    private fun isSynthesized(event: KeyEvent) = event.flags and KeyEvent.FLAG_FALLBACK != 0
 
     /** Gamepad A/Start confirm and B goes back; the d-pad moves. Other keys (volume) stay with the system. */
     private fun onMenuKey(event: KeyEvent, down: Boolean): Boolean {
