@@ -210,6 +210,18 @@ class CompanionRuntimeTest {
         assertTrue(host.log.isEmpty())
     }
 
+    @Test fun `unload follows failed loads, which the host must tolerate, and a second shutdown does nothing`() {
+        host.loadError = "bad"
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.retry()
+        frames(2L..2L)
+        runtime.shutdown()
+        runtime.shutdown()
+        assertEquals(listOf("load:src:LOROM:[]", "unload", "load:src:LOROM:[]", "unload"), host.log)
+        assertTrue(events.log.none { it.startsWith("store:") })
+    }
+
     @Test fun `shutdown saves the store and unloads`() {
         runtime.attach(pack())
         frames(1L..1L)

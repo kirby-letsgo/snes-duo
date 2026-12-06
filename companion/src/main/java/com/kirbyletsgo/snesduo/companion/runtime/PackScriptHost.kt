@@ -29,6 +29,10 @@ interface PackScriptHost {
     /** The store as JSON if it changed since the last call. */
     fun takeStore(): String?
 
+    /**
+     * Frees the VM. Must be idempotent: the runtime may call it twice in a row, after a failed [load] (to clear what
+     * it left behind before retrying), and when nothing is loaded.
+     */
     fun unload()
 }
 

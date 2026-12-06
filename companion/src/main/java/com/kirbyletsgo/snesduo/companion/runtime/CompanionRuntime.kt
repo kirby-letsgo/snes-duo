@@ -2,6 +2,7 @@ package com.kirbyletsgo.snesduo.companion.runtime
 
 import com.kirbyletsgo.snesduo.companion.ScriptFailure
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
@@ -36,11 +37,10 @@ class CompanionRuntime(
     private val calls = ConcurrentLinkedQueue<Pair<String, List<Any?>>>()
     private val pendingUi = AtomicReference<Map<String, Any?>?>(null)
 
-    @Volatile private var tickRequested = false
-
-    @Volatile private var retryRequested = false
-
-    @Volatile private var accessChanged = false
+    // Set by UI threads, consumed with getAndSet on the emulation thread so a request made meanwhile isn't lost.
+    private val tickRequested = AtomicBoolean(false)
+    private val retryRequested = AtomicBoolean(false)
+    private val accessChanged = AtomicBoolean(false)
 
     /** Asked before each action; replace it from any thread (4d supplies the real decision). */
     @Volatile var writeDecision: () -> WriteDecision = { WriteDecision.Denied(DEFAULT_DENY) }
@@ -48,31 +48,31 @@ class CompanionRuntime(
     /** Runs [pack] from the next frame on (null: none). Any thread. */
     fun attach(pack: RuntimePack?) {
         wanted = pack
-        tickRequested = true
+        tickRequested.set(true)
     }
 
     /** The screen's UI state (`ui` in Lua) changed. Any thread. */
     fun setUi(ui: Map<String, Any?>) {
         pendingUi.set(ui)
-        tickRequested = true
+        tickRequested.set(true)
     }
 
     /** Queues `actions[name](args)`. Any thread. */
     fun call(name: String, args: List<Any?>) {
         if (calls.size < MAX_QUEUED_CALLS) calls.add(name to args)
-        tickRequested = true
+        tickRequested.set(true)
     }
 
     /** The player tapped Retry on a paused script. Any thread. */
     fun retry() {
-        retryRequested = true
-        tickRequested = true
+        retryRequested.set(true)
+        tickRequested.set(true)
     }
 
     /** The write decision may have changed (an answer, the setting): held actions are looked at again. Any thread. */
     fun writeAccessChanged() {
-        accessChanged = true
-        tickRequested = true
+        accessChanged.set(true)
+        tickRequested.set(true)
     }
 
     fun afterFrame(frame: Long) {
@@ -94,20 +94,13 @@ class CompanionRuntime(
             calls.clear()
             return
         }
-        if (retryRequested) {
-            retryRequested = false
-            retry(pack)
-        }
+        if (retryRequested.getAndSet(false)) retry(pack)
         if (paused) {
             calls.clear()
             return
         }
-        if (accessChanged) {
-            accessChanged = false
-            consentAsked = false
-        }
-        val requested = tickRequested
-        tickRequested = false
+        if (accessChanged.getAndSet(false)) consentAsked = false
+        val requested = tickRequested.getAndSet(false)
         pendingUi.getAndSet(null)?.let { ui ->
             lastUi = ui
             host.setUi(ui)?.let { report("ui: $it", paused = false) }
@@ -139,7 +132,7 @@ class CompanionRuntime(
         }
         loadOk = true
         if (lastUi.isNotEmpty()) host.setUi(lastUi)
-        tickRequested = true
+        tickRequested.set(true)
         lastStoreCheck = clock()
     }
 
@@ -169,7 +162,7 @@ class CompanionRuntime(
             listener.onFailure(null)
         }
         if (loadOk) {
-            tickRequested = true
+            tickRequested.set(true)
         } else {
             host.unload() // whatever the failed load left behind
             load(pack)

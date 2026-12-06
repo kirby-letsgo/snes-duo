@@ -53,8 +53,17 @@ class ComposeHostOwner :
         if (registry.currentState.isAtLeast(Lifecycle.State.STARTED)) registry.currentState = Lifecycle.State.CREATED
     }
 
-    /** Call when the host goes away; disposes the compositions. */
+    /** True once [destroy] ended an attached owner. */
+    val isDestroyed: Boolean get() = registry.currentState == Lifecycle.State.DESTROYED
+
+    /**
+     * Call when the host goes away; disposes the compositions. Does nothing if the owner was never attached (the host
+     * finished before creating its view: LifecycleRegistry can't go from INITIALIZED to DESTROYED) or is already
+     * destroyed.
+     */
     fun destroy() {
+        val state = registry.currentState
+        if (state == Lifecycle.State.INITIALIZED || state == Lifecycle.State.DESTROYED) return
         registry.currentState = Lifecycle.State.DESTROYED
     }
 }
