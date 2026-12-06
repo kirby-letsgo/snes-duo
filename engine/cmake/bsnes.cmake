@@ -39,6 +39,7 @@ set(BSNES_SOURCES
   ${B}/gb/Core/save_state.c
   ${B}/gb/Core/sgb.c
   ${B}/gb/Core/sm83_cpu.c
+  # gb/Core/symbol_hash.c omitted: its header is empty under GB_DISABLE_DEBUGGER (matches bsnes gb/GNUmakefile)
   ${B}/gb/Core/timing.c
   ${B}/processor/arm7tdmi/arm7tdmi.cpp
   ${B}/processor/spc700/spc700.cpp
