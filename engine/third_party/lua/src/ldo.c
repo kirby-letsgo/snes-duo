@@ -411,19 +411,19 @@ static void rethook (lua_State *L, CallInfo *ci, int nres) {
 */
 /* SNES Duo: a self-referential '__call' (mt.__call = t) made precall loop here forever, shifting
 ** the arguments on every hop (O(k^2)) with no hook: minutes on the emulation thread. Each hop is
-** now reported to the embedder (LUA_TMCALL_HOOK, charged to the script's budget) and a chain is
-** capped at SD_MAXCALLCHAIN hops. Both may raise here, before the stack is touched, where the
-** stock "attempt to call" error is raised too. */
+** now charged for the slots it shifts (LUA_CHARGE_HOOK: one instruction per 4 slots, clock
+** checked) and a chain is capped at SD_MAXCALLCHAIN hops. Both may raise here, before the stack
+** is touched, where the stock "attempt to call" error is raised too. */
 #define SD_MAXCALLCHAIN	2000
-#if defined(LUA_TMCALL_HOOK)
-void LUA_TMCALL_HOOK (lua_State *L);
+#if defined(LUA_CHARGE_HOOK)
+void LUA_CHARGE_HOOK (lua_State *L, size_t units);
 #endif
 
 static StkId tryfuncTM (lua_State *L, StkId func, int *hops) {
   const TValue *tm;
   StkId p;
-#if defined(LUA_TMCALL_HOOK)
-  LUA_TMCALL_HOOK(L);
+#if defined(LUA_CHARGE_HOOK)
+  LUA_CHARGE_HOOK(L, cast_sizet(L->top.p - func) / 4 + 1);  /* slots the shift moves */
 #endif
   if (l_unlikely(++*hops > SD_MAXCALLCHAIN))
     luaG_runerror(L, "'__call' chain too long; possible loop");

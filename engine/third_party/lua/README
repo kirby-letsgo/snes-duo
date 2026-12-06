@@ -44,9 +44,14 @@ so these patches keep such work metered or linear:
    table.unpack, ...) never executes a VM instruction, so the count hook never fires. (The
    embedder also pre-charges table.sort n*ceil(log2 n) when it has no Lua comparator.)
 
-7. ldo.c (tryfuncTM, luaD_precall, luaD_pretailcall): each '__call' hop calls
-   LUA_TMCALL_HOOK (charged to the budget) and a chain is capped at 2000 hops ("'__call'
-   chain too long"). A self-referential __call (mt.__call = t) otherwise looped in precall,
+7. ldo.c (tryfuncTM, luaD_precall, luaD_pretailcall): each '__call' hop is charged to the
+   budget for the stack slots it shifts (LUA_CHARGE_HOOK, one instruction per 4 slots) and a
+   chain is capped at 2000 hops ("'__call' chain too long"). A self-referential __call (mt.__call = t) otherwise looped in precall,
    shifting the arguments every hop (O(k^2)) with no hook, for minutes before "stack
    overflow". Both raise before the stack is modified, where stock Lua raises its own
    "attempt to call" error.
+
+8. lobject.c (luaO_str2num) and lbaselib.c (tonumber with a base): strings longer than 256
+   bytes are not numbers. l_str2int, strtod and b_str2int scan the whole string in C (a 7 MiB
+   numeral: ~1 s per conversion, no hook). luaO_str2num is the single path for arithmetic
+   coercion, lua_stringtonumber, lua_tointegerx/luaL_check* and the lexer.

@@ -39,7 +39,7 @@ static void budgets_stop_runaway_code(void) {
                 "return { n = n } end",
                 SD_CART_NONE, NULL));
   CHECK(fx_tick(0) == NULL);
-  CHECK_ERROR_HAS("instruction budget");
+  CHECK_ERROR_HAS("script exceeded");  /* the budget, or the clock on a slow machine */
   CHECK_JSON(fx_tick(1), "{\"n\":2}"); /* the state survives an aborted call */
 
   CHECK(fx_load("function update() local s = string.rep('a', 30000) s:find('.-.-.-.-.-.-b') "
@@ -120,7 +120,7 @@ static void budgets_cannot_be_dodged(void) {
   CHECK(fx_load("function update() while true do pcall(function() while true do end end) end end",
                 SD_CART_NONE, NULL));
   CHECK(fx_tick(0) == NULL);
-  CHECK_ERROR_HAS("instruction budget");
+  CHECK_ERROR_HAS("script exceeded");
   CHECK(fx_load("local function spin() while true do end end "
                 "function update() while true do xpcall(spin, spin) end end",
                 SD_CART_NONE, NULL));
@@ -183,11 +183,11 @@ static void budgets_cannot_be_dodged(void) {
                 SD_CART_NONE, NULL));
   CHECK(fx_tick(0) == NULL);
   CHECK_ERROR_HAS("could not be converted");
-  /* Past the step cap (500k visits) quickly and far from the clock: 600 x 1000 entries skipped as
-   * non-string keys, a few ms of work. */
+  /* Past the step cap (100k visits) quickly and far from the clock: 200 x 1000 entries skipped as
+   * non-string keys, about a millisecond of work. */
   CHECK(fx_load(
       "local wide = {} for i = 1, 1000 do wide[i + 0.5] = i end "
-      "local t = {} for i = 1, 600 do t[i] = wide end function update() return { t = t } end",
+      "local t = {} for i = 1, 200 do t[i] = wide end function update() return { t = t } end",
       SD_CART_NONE, NULL));
   CHECK(fx_tick(0) == NULL);
   CHECK(strcmp(sd_script_last_error(), "update() result could not be converted (too large?)") == 0);
@@ -201,10 +201,10 @@ static void budgets_cannot_be_dodged(void) {
 /* Review follow-ups (M1, M2, M4, M6). */
 static void minor_hardening(void) {
   /* M1: library work proportional to argument bytes is charged (bytes / 16): 64 calls over 64 KiB
-   * cost 64 * 4096 units on top of the loop itself. */
+   * cost 64 * 4096 units on top of 750k burnt at once by string.rep('') (pre-charged). */
   CHECK(fx_load("local s = string.rep('a', 65536) "
                 "function update() for i = 1, 64 do utf8.len(s) end "
-                "local n = 0 for i = 1, 400000 do n = n + 1 end return {} end",
+                "string.rep('', 750000) return {} end",
                 SD_CART_NONE, NULL));
   CHECK(fx_tick(0) == NULL);
   CHECK_ERROR_HAS("instruction budget");

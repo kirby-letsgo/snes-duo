@@ -39,8 +39,9 @@
 #define HOOK_INTERVAL 200
 #define JSON_MAX_DEPTH 32
 #define JSON_MAX_BYTES ((size_t)1 << 20)
-/* Below BUDGET_TICK, so the cap (not the budget) stops big walks. */
-#define JSON_MAX_STEPS 500000u
+/* Far below BUDGET_TICK (and ~1 ms of work), so the cap, not the budget or the clock, stops big
+ * walks; a companion snapshot has a few thousand values at most. */
+#define JSON_MAX_STEPS 100000u
 #define ACTION_MAX_ARGS 16
 #define MODULE_MAX_BYTES ((size_t)1 << 20)
 #define MODULE_MAX_NAME 64u

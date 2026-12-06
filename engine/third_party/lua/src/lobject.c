@@ -305,9 +305,19 @@ static const char *l_str2int (const char *s, lua_Integer *result) {
 }
 
 
+/* SNES Duo: strings longer than this are not numbers. l_str2int and strtod scan the whole
+** string in C, where no budget check runs (7 MiB of digits: ~1 s per conversion). Every
+** string->number path goes through here: arithmetic coercion (lvm.c), lua_stringtonumber,
+** lua_tointegerx/luaL_check*, the lexer. */
+#define SD_MAXNUMSTR	256
+
 size_t luaO_str2num (const char *s, TValue *o) {
   lua_Integer i; lua_Number n;
   const char *e;
+  size_t len = 0;
+  while (s[len] != '\0') {  /* bounded strlen */
+    if (++len > SD_MAXNUMSTR) return 0;
+  }
   if ((e = l_str2int(s, &i)) != NULL) {  /* try as an integer */
     setivalue(o, i);
   }

@@ -19,7 +19,7 @@ add_library(sd_lua STATIC ${SD_LUA_SOURCES})
 target_include_directories(sd_lua SYSTEM PUBLIC "${SD_LUA_ROOT}/src")
 target_compile_definitions(sd_lua PRIVATE
   LUA_PATTERN_STEP_HOOK=sd_lua_pattern_step LUA_TAGLOOP_HOOK=sd_lua_tagloop_step
-  LUA_TMCALL_HOOK=sd_lua_tmcall_step
+  LUA_TMCALL_HOOK=sd_lua_tmcall_step LUA_CHARGE_HOOK=sd_pack_charge
   LUAL_OBJECT_NAME=sd_lua_object_name LUA_HASH_SEED_HOOK=sd_lua_hash_seed)
 # Hidden: libsnesduo.so exports only its JNI entry points, not the Lua C API.
 set_target_properties(sd_lua PROPERTIES

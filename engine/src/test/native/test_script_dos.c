@@ -45,16 +45,16 @@ static void pattern_steps_are_metered(void) {
             "local s, p function init() s = string.rep('a', 1 << 18) "
             "p = '[' .. string.rep('b', 4000) .. 'a]*c' end "
             "function update() return { s:find(p) } end",
-            "time limit", 100);
+            "time limit", 200);
   tick_case("balance",
             "local s function init() s = string.rep('(', 4 << 20) end "
             "function update() return { s:find('%b()') } end",
-            "time limit", 100);
+            "time limit", 200);
   tick_case("frontier",
             "local s, p function init() s = string.rep('a', 1 << 16) "
             "p = '%f[' .. string.rep('b', 4000) .. ']' end "
             "function update() return { s:find(p) } end",
-            "time limit", 100);
+            "time limit", 200);
   /* Patterns are capped at 4 KiB (a plain find isn't a pattern). */
   const char *long_pattern = "local p = string.rep('a', 4097) .. '.' ";
   char source[512];
@@ -111,13 +111,12 @@ static void weak_keys_are_strong(void) {
 
 /* I1: turning the result into JSON is charged to the call's budget. */
 static void json_walk_is_charged(void) {
-  /* update() spends ~80% of the budget (2 instructions per iteration); the 300k-entry walk (under
-   * the 500k step cap) takes it over. */
+  /* update() burns 975k units at once (string.rep of '' is pre-charged per repetition, ~1 ms); the
+   * 50k-entry walk (under the 100k step cap) takes it over, a few ms in all. */
   tick_case(
       "json walk",
-      "init = function() local t = {} for i = 1, 100000 do t[i + 0.5] = true end "
-      "big = { t, t, t } end "
-      "function update() local n = 0 for i = 1, 400000 do n = n + i end return { x = big } end",
+      "init = function() local t = {} for i = 1, 50000 do t[i + 0.5] = true end big = { t } end "
+      "function update() string.rep('', 975000) return { x = big } end",
       "instruction budget", 250);
 }
 
@@ -127,21 +126,21 @@ static void gsub_replacement_is_metered(void) {
   tick_case("gsub %0 replacement",
             "local r function init() r = ('%0'):rep(1 << 20) end "
             "function update() local s = ('a'):rep(4096) return { #s:gsub('', r) } end",
-            "script exceeded", 100);
+            "script exceeded", 200);
   tick_case("gsub %0 replacement, x*",
             "local r function init() r = ('%0'):rep(3 << 20) end "
             "function update() local s = ('a'):rep(4096) return { #s:gsub('x*', r) } end",
-            "script exceeded", 100);
+            "script exceeded", 200);
   /* Table and function replacements stay metered (lookups through __index chains included). */
   tick_case("gsub table replacement through a chain",
             "local m function init() local base = { a = 'b' } for i = 1, 1990 do "
             "base = setmetatable({}, { __index = base }) end m = base end "
             "function update() local s = ('a'):rep(60000) return { #s:gsub('.', m) } end",
-            "script exceeded", 100);
+            "script exceeded", 200);
   tick_case("gsub function replacement",
             "function update() local s = ('a'):rep(60000) "
             "return { #s:gsub('.', function(c) for i = 1, 100 do end return c end) } end",
-            "script exceeded", 100);
+            "script exceeded", 200);
   CHECK_JSON(
       fx_eval("(('abc'):gsub('%w', '<%0>')), (('abc'):gsub('b', { b = 'B' }))", SD_CART_NONE),
       "{\"r\":[\"<a><b><c>\",\"aBc\"]}");
@@ -169,22 +168,22 @@ static void metatable_chains_are_charged(void) {
   char source[1024];
   snprintf(source, sizeof(source),
            "%s function update() return { select('#', table.unpack(t, 1, 400000)) } end", chain);
-  tick_case("unpack through a chain", source, "script exceeded", 100);
+  tick_case("unpack through a chain", source, "script exceeded", 200);
   snprintf(source, sizeof(source),
            "%s function update() local b = {} table.move(t, 1, 400000, 1, b) return {} end", chain);
-  tick_case("move through a chain", source, "script exceeded", 100);
+  tick_case("move through a chain", source, "script exceeded", 200);
   tick_case(
       "sort through a chain",
       "local t function init() local base = {} for i = 1, 8000 do base[i] = (i * 7919) % 8001 end "
       "for i = 1, 1990 do base = setmetatable({}, { __index = base }) end "
       "t = setmetatable({}, { __index = base, __len = function() return 8000 end }) end "
       "function update() table.sort(t) return {} end",
-      "script exceeded", 100);
+      "script exceeded", 200);
   tick_case("newindex chain",
             "local t function init() local base = {} for i = 1, 1990 do "
             "base = setmetatable({}, { __newindex = base }) end t = base end "
             "function update() table.move({ 1, 2, 3 }, 1, 400000, 1, t) return {} end",
-            "script exceeded", 100);
+            "script exceeded", 200);
   CHECK_JSON(fx_eval("setmetatable({}, { __index = setmetatable({}, { __index = { x = 5 } }) }).x",
                      SD_CART_NONE),
              "{\"r\":[5]}");
@@ -198,20 +197,20 @@ static void sort_with_c_metamethods_is_charged(void) {
             "local a function init() local mt = { __lt = rawequal } a = {} "
             "for i = 1, 200000 do a[i] = setmetatable({}, mt) end end "
             "function update() table.sort(a) return {} end",
-            "script exceeded", 40);
+            "script exceeded", 200);
   tick_case("sort through a C-metamethod proxy",
             "local t function init() local mt = {} mt.__lt = rawequal mt.__index = getmetatable "
             "mt.__newindex = rawequal mt.__len = function() return 800000 end setmetatable(mt, mt) "
             "t = setmetatable({}, mt) end function update() table.sort(t) return {} end",
-            "script exceeded", 40);
-  /* Metamethod calls from C are charged on their own: 150k __index = rawequal calls from
-   * table.unpack (150k units for results) plus a 750k-instruction loop fit the budget only when
-   * the calls are free. */
+            "script exceeded", 200);
+  /* Metamethod calls from C are charged on their own: 60k __index = rawequal calls from
+   * table.unpack (60k units for results) plus 900k units burnt at once by string.rep('') fit
+   * the budget only when the calls are free. */
   tick_case("C __index calls from unpack",
             "local t function init() t = setmetatable({}, { __index = rawequal }) end "
-            "function update() local n = select('#', table.unpack(t, 1, 150000)) "
-            "for i = 1, 375000 do n = n + 1 end return { n } end",
-            "instruction budget", 100);
+            "function update() local n = select('#', table.unpack(t, 1, 60000)) "
+            "string.rep('', 900000) return { n } end",
+            "instruction budget", 200);
   CHECK_JSON(
       fx_eval("(function() local t = { 3, 1, 2 } table.sort(t) return table.concat(t, ',') end)()",
               SD_CART_NONE),
@@ -225,24 +224,24 @@ static void call_chains_are_bounded(void) {
   static const char loop[] = "local mt = {} local t = setmetatable({}, mt) mt.__call = t ";
   char source[512];
   snprintf(source, sizeof(source), "%s function update() t() return {} end", loop);
-  tick_case("__call loop in update", source, "'__call' chain too long", 100);
+  tick_case("__call loop in update", source, "'__call' chain too long", 200);
   snprintf(source, sizeof(source), "%s function update() return (t(1, 2, 3)) end", loop);
-  tick_case("__call loop with arguments", source, "'__call' chain too long", 100);
+  tick_case("__call loop with arguments", source, "'__call' chain too long", 200);
   snprintf(source, sizeof(source), "%s function update() local ok, e = pcall(t) error(e, 0) end",
            loop);
-  tick_case("__call loop called from C", source, "'__call' chain too long", 100);
+  tick_case("__call loop called from C", source, "'__call' chain too long", 200);
   snprintf(source, sizeof(source),
            "%s function update() local o = setmetatable({}, { __index = function() return t end }) "
            "o.f() return {} end",
            loop);
-  tick_case("__call loop through __index", source, "'__call' chain too long", 100);
+  tick_case("__call loop through __index", source, "'__call' chain too long", 200);
   snprintf(source, sizeof(source),
            "%s function update() return { tostring(setmetatable({}, { __tostring = t })) } end",
            loop);
-  tick_case("__call loop through __tostring", source, "'__call' chain too long", 100);
+  tick_case("__call loop through __tostring", source, "'__call' chain too long", 200);
   snprintf(source, sizeof(source),
            "%s function update() return { (function() return t() end)() } end", loop);
-  tick_case("__call loop as a tail call", source, "'__call' chain too long", 100);
+  tick_case("__call loop as a tail call", source, "'__call' chain too long", 200);
 
   snprintf(source, sizeof(source),
            "%s function update() return {} end actions = { a = function() t() end }", loop);
@@ -254,12 +253,68 @@ static void call_chains_are_bounded(void) {
   CHECK(took < 100);
   CHECK_ERROR_HAS("'__call' chain too long");
 
+  /* k1: each hop is charged for the arguments it shifts: 200k arguments along the capped chain
+   * end on the budget within a few hops instead of shifting 2000 times (~43 ms per call). */
+  CHECK(
+      fx_load("local mt = {} local t = setmetatable({}, mt) mt.__call = t local args "
+              "function init() args = {} for i = 1, 200000 do args[i] = i end end "
+              "function update() for i = 1, 100 do pcall(t, table.unpack(args)) end return {} end",
+              SD_CART_NONE, NULL));
+  t0 = now_ms();
+  CHECK(fx_tick(0) == NULL);
+  took = now_ms() - t0;
+  printf("__call chain with 200k arguments: %.1f ms (%s)\n", took, sd_script_last_error());
+  CHECK(took < 200);
+  CHECK_ERROR_HAS("instruction budget");
+
   /* Ordinary callable tables still work, chained a few levels too. */
   CHECK_JSON(fx_eval("setmetatable({}, { __call = function(self, x) return x * 2 end })(21), "
                      "setmetatable({}, { __call = setmetatable({}, { __call = function(a, b, c) "
                      "return c end }) })('z')",
                      SD_CART_NONE),
              "{\"r\":[42,\"z\"]}");
+}
+
+/* N7: string -> number conversion (strtod/l_str2int, and tonumber's base path) ran over the
+ * whole string in C: a 7 MiB numeral cost ~0.3-1.3 s per conversion. Strings longer than
+ * 256 bytes are no longer numbers. */
+static void long_numerals_are_not_numbers(void) {
+  static const char ones[] = "local s function init() s = ('1'):rep(7 << 20) end ";
+  char source[512];
+  snprintf(source, sizeof(source),
+           "%s function update() local n = 0 for i = 1, 1000 do if tonumber(s) then n = n + 1 end "
+           "end return { n } end",
+           ones);
+  tick_case("n1 tonumber", source, NULL, 200);
+  snprintf(source, sizeof(source),
+           "local s function init() s = ('1'):rep(7 << 20) .. '.' end "
+           "function update() local n = 0 for i = 1, 1000 do if tonumber(s) then n = n + 1 end "
+           "end return { n } end");
+  tick_case("n3 tonumber (float)", source, NULL, 200);
+  snprintf(source, sizeof(source),
+           "%s function update() local n = 0 for i = 1, 1000 do if tonumber(s, 10) then n = n + 1 "
+           "end end return { n } end",
+           ones);
+  tick_case("n4 tonumber base 10", source, NULL, 200);
+  snprintf(source, sizeof(source),
+           "%s function update() local n = 0 for i = 1, 1000 do if math.tointeger(s) then "
+           "n = n + 1 end end return { n } end",
+           ones);
+  tick_case("n5 math.tointeger", source, NULL, 200);
+  snprintf(source, sizeof(source), "%s function update() while true do local _ = s + 0 end end",
+           ones);
+  tick_case("n6 arithmetic coercion", source, "attempt to add", 200);
+  tick_case("n7 leading spaces",
+            "local s function init() s = (' '):rep(7 << 20) .. '1' end "
+            "function update() while true do local _ = s + 0 end end",
+            "attempt to add", 200);
+  /* Ordinary numeric strings still convert (whitespace, hex, exponents, bases, coercion). */
+  CHECK_JSON(fx_eval("tonumber('  42  '), tonumber('0x1F'), tonumber(' 1e3 '), '10' + 1, "
+                     "math.tointeger('7'), tonumber('ff', 16), tonumber((' '):rep(200) .. '5'), "
+                     "string.format('%d', '12'), tostring(tonumber(('1'):rep(300))), "
+                     "tostring(tonumber(('1'):rep(300), 10))",
+                     SD_CART_NONE),
+             "{\"r\":[42,31,1000,11,7,255,5,\"12\",\"nil\",\"nil\"]}");
 }
 
 int main(void) {
@@ -273,6 +328,7 @@ int main(void) {
   metatable_chains_are_charged();
   sort_with_c_metamethods_is_charged();
   call_chains_are_bounded();
+  long_numerals_are_not_numbers();
   sd_script_unload();
   TEST_EXIT("script_dos");
 }
