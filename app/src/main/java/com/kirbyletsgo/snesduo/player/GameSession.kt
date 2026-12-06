@@ -1,6 +1,8 @@
 package com.kirbyletsgo.snesduo.player
 
+import com.kirbyletsgo.snesduo.saves.AtomicFiles
 import com.kirbyletsgo.snesduo.saves.StateSlots
+import java.io.File
 import java.io.IOException
 
 /**
@@ -8,7 +10,13 @@ import java.io.IOException
  * and steps back through the rewind history ([rewind]; null when rewind is off), and carries out [EmuCommand]s.
  * Emulation thread only. [onSaveError] reports a battery save that couldn't be written (the previous one is kept:
  * writes are atomic, and the save stays "changed" so the next flush retries). [nanoClock] times capture frames.
+ *
+ * Rewinding and loading a state bring back older battery RAM, which the next flush writes over the battery save. So
+ * the first flush after a rewind step or a successful state load first copies the battery save on disk
+ * ([batterySave], when it exists) to `<name>.srm.bak` beside it, replacing any older backup: the progress the player
+ * just rewound past is one file rename away. Best effort: a failed copy doesn't stop the flush.
  */
+@Suppress("LongParameterList") // all but the first three have defaults; tests inject the clocks and files
 class GameSession(
     private val core: Core,
     private val slots: StateSlots,
@@ -16,9 +24,13 @@ class GameSession(
     private val policy: SramFlushPolicy = SramFlushPolicy(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val rewind: RewindPolicy? = null,
-    private val nanoClock: () -> Long = System::nanoTime
+    private val nanoClock: () -> Long = System::nanoTime,
+    private val batterySave: File? = null
 ) {
     private var failing = false
+
+    /** A rewind step or state load happened since the last flush: back up the battery save before writing it. */
+    private var backupBeforeNextFlush = false
 
     /** Emulated frames per normal-speed frame (fast-forward); keeps battery-save timing in wall-clock time. */
     var speed: Int
@@ -52,12 +64,21 @@ class GameSession(
         if (!core.rewindStep()) return false
         core.runFrame(0)
         r.onRewound()
+        backupBeforeNextFlush = true
         return true
     }
 
     /** Writes the battery save if it changed since it was last written (pause, quit). */
     fun flushSramIfChanged() {
         if (core.sramChanged()) flushSram()
+    }
+
+    /**
+     * Unloading the game writes the battery save natively, outside [flushSramIfChanged]: call this just before, so a
+     * backup still owed for a rewind or state load is taken when that write will change the save. Never throws.
+     */
+    fun prepareUnload() {
+        if (backupBeforeNextFlush && core.sramChanged()) backUpBatterySave()
     }
 
     /**
@@ -78,6 +99,7 @@ class GameSession(
     }
 
     private fun flushSram() {
+        if (backupBeforeNextFlush) backUpBatterySave()
         if (core.flushSram()) {
             failing = false
         } else {
@@ -86,6 +108,17 @@ class GameSession(
             failing = true
         }
         policy.flushed()
+    }
+
+    /** Copies the battery save on disk to `<name>.srm.bak` (atomically), if there is one. Consumes the pending flag. */
+    private fun backUpBatterySave() {
+        backupBeforeNextFlush = false
+        val save = batterySave ?: return
+        try {
+            if (save.isFile) AtomicFiles.write(File(save.path + BACKUP_SUFFIX), save.readBytes())
+        } catch (ignored: IOException) {
+            // Best effort: the flush itself still runs (and keeps its own atomic write).
+        }
     }
 
     private fun saveState(slot: Int): Boolean {
@@ -105,16 +138,21 @@ class GameSession(
      * Hands the slot's blob to the core unless the slot is empty or corrupt, or was saved by a core whose state size
      * differs from the running one (another bsnes build, or another game's coprocessor layout). The video buffer
      * keeps showing the pre-load picture until the next frame runs. Loading a state also restores the cartridge RAM it
-     * was saved with, so the next battery-save flush writes that older RAM over `game.srm` (normal emulator behaviour;
-     * Plan 2b may add a confirmation or a backup).
+     * was saved with, so the next battery-save flush writes that older RAM over the battery save (normal emulator
+     * behaviour); that flush first keeps the previous save as `.srm.bak` (see the class comment).
      */
     private fun loadState(slot: Int): Boolean {
         val state = slots.readState(slot) ?: return false
         if (state.coreStateSize != core.stateSize() || state.payload.size != state.coreStateSize) return false
-        return core.loadState(state.payload)
+        if (!core.loadState(state.payload)) return false
+        backupBeforeNextFlush = true
+        return true
     }
 
     companion object {
+        /** Appended to the battery save's name for its backup (`game.srm` -> `game.srm.bak`). */
+        const val BACKUP_SUFFIX = ".bak"
+
         /** Calls a command's callback; a bug in the UI's callback must not take down the emulation thread. */
         fun answer(done: (Boolean) -> Unit, ok: Boolean) {
             runCatching { done(ok) }

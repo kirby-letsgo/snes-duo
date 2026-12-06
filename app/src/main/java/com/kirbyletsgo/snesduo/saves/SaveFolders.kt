@@ -4,8 +4,8 @@ import java.io.File
 import java.util.Locale
 
 /**
- * Every game's saves live in `<savesRoot>/<title> [<CRC32>]/` (battery save `game.srm`, states in `states/`).
- * The folder is found by its `[CRC32]` suffix, so renaming the ROM file keeps its saves.
+ * Every game's saves live in `<savesRoot>/<title> [<CRC32>]/` (battery save `<rom name>.srm` (see [batterySave]),
+ * its backup `<rom name>.srm.bak`, states in `states/`). The folder is found by its `[CRC32]` suffix.
  */
 object SaveFolders {
     private val UNSAFE_NAME_CHARS = Regex("[\\\\/:*?\"<>|]")
@@ -28,6 +28,12 @@ object SaveFolders {
         matches.firstOrNull()?.let { return it }
         return File(savesRoot, exact).apply { mkdirs() }
     }
+
+    /**
+     * The battery save bsnes reads and writes for [romFile] in [saveDir]: the ROM's file name with its extension
+     * replaced by `.srm` (bsnes's libretro target names it after the ROM, e.g. `Chrono Trigger (USA).srm`).
+     */
+    fun batterySave(saveDir: File, romFile: File): File = File(saveDir, "${romFile.nameWithoutExtension}.srm")
 
     /** A file-system-safe, at most [MAX_TITLE] chars long version of [title] (never splitting a surrogate pair). */
     internal fun safeName(title: String): String {

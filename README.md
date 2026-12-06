@@ -12,6 +12,8 @@ Add a ROM folder in the library (Folders → Add); games are scanned from .sfc/.
 
 - **BACK** (key or gesture) opens the quick menu: save/load state, fast-forward speed, aspect, reset, quit.
 - Hold **R2** to fast-forward.
+- Hold **L2** to rewind (Settings → Rewind: on/off, 32/64/128 MB history).
+- Rewinding or loading a state backs up the previous battery save as `<game>.srm.bak` before it is next written.
 - Library → **Settings** for button mapping and hotkeys; changes apply from the next game launch.
 
 ## Building

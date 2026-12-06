@@ -10,6 +10,15 @@ import org.junit.rules.TemporaryFolder
 class SaveFoldersTest {
     @get:Rule val tmp = TemporaryFolder()
 
+    @Test fun `the battery save is named after the rom like bsnes names it`() {
+        val dir = File("/saves/Game [00000001]")
+        assertEquals(
+            File(dir, "Chrono Trigger (USA).srm"),
+            SaveFolders.batterySave(dir, File("/roms/Chrono Trigger (USA).sfc"))
+        )
+        assertEquals(File(dir, "a.b.srm"), SaveFolders.batterySave(dir, File("/roms/a.b.zip")))
+    }
+
     @Test fun `creates title plus crc`() {
         val dir = SaveFolders.forGame(tmp.root, "Chrono Trigger (USA)", 0x2D206BF7L)
         assertEquals("Chrono Trigger (USA) [2D206BF7]", dir.name)

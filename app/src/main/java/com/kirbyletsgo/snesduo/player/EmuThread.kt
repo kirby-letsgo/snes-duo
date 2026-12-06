@@ -3,6 +3,7 @@ package com.kirbyletsgo.snesduo.player
 import android.util.Log
 import com.kirbyletsgo.snesduo.controls.InputMapper
 import com.kirbyletsgo.snesduo.engine.NativeCore
+import com.kirbyletsgo.snesduo.saves.SaveFolders
 import com.kirbyletsgo.snesduo.saves.StateSlots
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import java.io.File
@@ -119,7 +120,8 @@ class EmuThread(
             NativeCoreAdapter,
             StateSlots(File(saveDir, "states")),
             events::onNotice,
-            rewind = startRewind(fps)
+            rewind = startRewind(fps),
+            batterySave = SaveFolders.batterySave(saveDir, File(romPath))
         )
         var created: AudioOut? = null
         try {
@@ -149,6 +151,7 @@ class EmuThread(
             // Unload first so the battery save is written even if releasing audio throws.
             try {
                 runPendingSaves(session)
+                session.prepareUnload()
                 NativeCore.unload()
             } finally {
                 runCatching { created?.release() }
