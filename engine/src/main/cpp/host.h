@@ -25,12 +25,27 @@ enum {
 
 /* All functions: call from one thread (the emulation thread). */
 
-/* Loads the ROM file at rom_path. bsnes reads/writes battery saves as
- * <save_dir>/<rom file name without extension>.srm (written on unload). Refuses .gb/.gbc paths
+/* Loads the ROM file at rom_path. bsnes reads battery saves from
+ * <save_dir>/<rom file name without extension>.srm and writes them on unload and on
+ * sd_core_sram_flush(), always atomically (see sd_core_sram_flush). Refuses .gb/.gbc paths
  * (bsnes would treat them as Super Game Boy loads needing a BIOS from a system directory). */
 bool sd_core_load(const char *rom_path, const char *save_dir);
 void sd_core_unload(void);
 bool sd_core_loaded(void);
+
+/* Writes the battery save now. bsnes writes its save files into <save_dir>/.pending; the .srm is
+ * checked against battery RAM (bsnes ignores I/O errors), then each file is fsynced and renamed
+ * over its namesake in <save_dir>, so a crash or a failed write leaves the previous save intact.
+ * Unload writes the same way; if .pending can't be used there, unload writes nothing and keeps the
+ * previous save (never writes straight into <save_dir>, which could truncate it). True when the
+ * save was written, or the game has no battery RAM; false when nothing is loaded or the write
+ * failed (sd_core_sram_changed then stays true). */
+bool sd_core_sram_flush(void);
+
+/* True when battery save RAM (sd_mem(SD_MEM_CART_RAM)) differs from what was last loaded from or
+ * written to disk; false for games without battery RAM. Compares all of it: call every few
+ * frames, not every frame. */
+bool sd_core_sram_changed(void);
 
 /* Runs one frame with port-1 buttons held (SD_BTN_* bits). */
 void sd_core_run_frame(uint32_t buttons);

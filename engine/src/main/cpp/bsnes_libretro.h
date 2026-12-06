@@ -1,4 +1,6 @@
 #pragma once
+#include <stdbool.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -16,8 +18,19 @@ void sd_bsnes_before_load(void);
  * NTSC game could write past audio_buffer. */
 void sd_bsnes_after_load(void);
 
-/* For tests: libretro.cpp's audio batch fill level and flush point, in int16 samples. */
+/* Asks bsnes to write its battery save files now (Program::save), to the directory the host
+ * returns for RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY. No-op when nothing is loaded. */
+void sd_bsnes_save_ram(void);
+
+#ifdef SD_TEST_HOOKS
+/* Test builds only. libretro.cpp's audio batch fill level and flush point, in int16 samples. */
 void sd_bsnes_audio_batch(unsigned *index, unsigned *max);
+
+/* Test builds only. Sets / reads one bsnes configuration value, e.g. "Hacks/Entropy".
+ * Reading copies the value with its terminator into out; false if it doesn't fit. */
+void sd_bsnes_test_configure(const char *name, const char *value);
+bool sd_bsnes_test_configuration(const char *name, char *out, size_t cap);
+#endif
 
 #ifdef __cplusplus
 }
