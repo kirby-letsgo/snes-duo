@@ -39,7 +39,12 @@ class SettingsRepositoryTest {
             actions = mapOf(HotkeyAction.EXIT to Binding.Single(KeyEvent.KEYCODE_BUTTON_MODE))
         )
         repo.setControls(scheme)
-        assertEquals(GlobalSettings(AspectMode.STRETCH, true, 4, scheme), repo.current())
+        repo.setRewind(false)
+        repo.setRewindBufferMb(128)
+        assertEquals(
+            GlobalSettings(AspectMode.STRETCH, true, 4, scheme, rewind = false, rewindBufferMb = 128),
+            repo.current()
+        )
     }
 
     @Test fun `bad stored values are sanitised`() = runTest {
@@ -48,11 +53,13 @@ class SettingsRepositoryTest {
             it[stringPreferencesKey("aspect")] = "WIDE"
             it[intPreferencesKey("ff_speed")] = 9
             it[stringPreferencesKey("controls")] = "garbage"
+            it[intPreferencesKey("rewind_buffer_mb")] = 100
         }
         val settings = SettingsRepository(store).current()
         assertEquals(AspectMode.FOUR_THREE, settings.aspect)
         assertEquals(4, settings.ffSpeed)
         assertEquals(ControlScheme.DEFAULT, settings.controls)
+        assertEquals(64, settings.rewindBufferMb)
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -67,5 +74,22 @@ class SettingsRepositoryTest {
         assertEquals(GlobalSettings(), repo.current())
         repo.setFfSpeed(3)
         assertEquals(3, repo.current().ffSpeed)
+    }
+
+    @Test fun `rewind is on with 64 MB by default`() = runTest {
+        val settings = SettingsRepository(store()).current()
+        assertEquals(true, settings.rewind)
+        assertEquals(64, settings.rewindBufferMb)
+        assertEquals(64, settings.rewindBudgetMb)
+    }
+
+    @Test fun `rewind off means no budget`() {
+        assertEquals(0, GlobalSettings(rewind = false, rewindBufferMb = 128).rewindBudgetMb)
+        assertEquals(128, GlobalSettings(rewindBufferMb = 128).rewindBudgetMb)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `rewind buffer outside 32, 64, 128 MB is rejected`() = runTest {
+        SettingsRepository(store()).setRewindBufferMb(100)
     }
 }

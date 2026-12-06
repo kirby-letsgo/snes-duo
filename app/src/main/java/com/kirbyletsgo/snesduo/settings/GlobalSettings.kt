@@ -29,11 +29,18 @@ data class GlobalSettings(
     val aspect: AspectMode = AspectMode.FOUR_THREE,
     val integerScale: Boolean = false,
     val ffSpeed: Int = DEFAULT_FF_SPEED,
-    val controls: ControlScheme = ControlScheme.DEFAULT
+    val controls: ControlScheme = ControlScheme.DEFAULT,
+    val rewind: Boolean = true,
+    val rewindBufferMb: Int = DEFAULT_REWIND_BUFFER_MB
 ) {
+    /** The rewind memory budget a game starts with: 0 when rewind is off. */
+    val rewindBudgetMb: Int get() = if (rewind) rewindBufferMb else 0
+
     companion object {
         const val DEFAULT_FF_SPEED = 2
         val FF_SPEEDS = 2..4
+        const val DEFAULT_REWIND_BUFFER_MB = 64
+        val REWIND_BUFFER_SIZES_MB = listOf(32, 64, 128)
     }
 }
 
@@ -62,11 +69,23 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { it[CONTROLS] = ControlSchemeCodec.encode(scheme) }
     }
 
+    suspend fun setRewind(on: Boolean) {
+        store.edit { it[REWIND] = on }
+    }
+
+    suspend fun setRewindBufferMb(mb: Int) {
+        require(mb in GlobalSettings.REWIND_BUFFER_SIZES_MB) { "Rewind buffer must be 32, 64 or 128 MB, was $mb" }
+        store.edit { it[REWIND_BUFFER_MB] = mb }
+    }
+
     private fun read(p: Preferences) = GlobalSettings(
         aspect = AspectMode.fromName(p[ASPECT]) ?: AspectMode.FOUR_THREE,
         integerScale = p[INTEGER_SCALE] ?: false,
         ffSpeed = (p[FF_SPEED] ?: GlobalSettings.DEFAULT_FF_SPEED).coerceIn(GlobalSettings.FF_SPEEDS),
-        controls = ControlSchemeCodec.decode(p[CONTROLS])
+        controls = ControlSchemeCodec.decode(p[CONTROLS]),
+        rewind = p[REWIND] ?: true,
+        rewindBufferMb = p[REWIND_BUFFER_MB]?.takeIf { it in GlobalSettings.REWIND_BUFFER_SIZES_MB }
+            ?: GlobalSettings.DEFAULT_REWIND_BUFFER_MB
     )
 
     companion object {
@@ -74,6 +93,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         private val INTEGER_SCALE = booleanPreferencesKey("integer_scale")
         private val FF_SPEED = intPreferencesKey("ff_speed")
         private val CONTROLS = stringPreferencesKey("controls")
+        private val REWIND = booleanPreferencesKey("rewind")
+        private val REWIND_BUFFER_MB = intPreferencesKey("rewind_buffer_mb")
 
         /** A corrupt settings file is replaced by defaults instead of crashing every read. */
         fun createStore(scope: CoroutineScope, produceFile: () -> File): DataStore<Preferences> =
