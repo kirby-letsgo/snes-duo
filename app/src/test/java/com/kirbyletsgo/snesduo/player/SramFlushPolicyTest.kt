@@ -71,4 +71,28 @@ class SramFlushPolicyTest {
         assertFalse(policy.onFrame { true })
         assertEquals(true, policy.onFrame { true })
     }
+
+    @Test fun `under fast-forward every gap is measured in normal-speed frames`() {
+        val policy = SramFlushPolicy(checkEvery = 30, settleFrames = 60, minGapFrames = 600)
+        policy.speed = 2
+        val flushes = policy.run(4000) { true }
+        // Same wall-clock schedule as at speed 1 (checks every 30 real frames, settled at 90, then every 600):
+        // twice as many emulated frames.
+        assertEquals(listOf(180, 1380, 2580, 3780), flushes)
+    }
+
+    @Test fun `changing speed keeps the time already counted`() {
+        val policy = SramFlushPolicy(checkEvery = 30, settleFrames = 60, minGapFrames = 0)
+        val first = policy.run(30) { true } // first seen dirty on frame 30
+        policy.speed = 2
+        val after = policy.run(200) { true }
+        assertEquals(emptyList<Int>(), first)
+        // 60 more real frames to settle = 120 emulated frames at speed 2.
+        assertEquals(120, after.first())
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `speed below one is rejected`() {
+        SramFlushPolicy().speed = 0
+    }
 }

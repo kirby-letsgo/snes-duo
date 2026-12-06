@@ -6,8 +6,8 @@ package com.kirbyletsgo.snesduo.player
  * [minGapFrames] have passed since the last flush (some games write SRAM constantly; this caps flash wear), it
  * answers true. Pausing and quitting flush regardless (see GameSession). Not thread-safe: emulation thread only.
  *
- * All gaps are counted in emulated frames, so under fast-forward they shrink in wall-clock time: Plan 2b must feed
- * real elapsed time or scale these values when the speed changes.
+ * All gaps are counted in normal-speed frames of wall-clock time: at [speed] 2 (fast-forward) each emulated frame
+ * counts as half a frame, so fast-forwarding doesn't flush more often or wear the flash faster.
  */
 class SramFlushPolicy(
     private val checkEvery: Int = 30,
@@ -18,29 +18,40 @@ class SramFlushPolicy(
         require(checkEvery > 0) { "checkEvery must be positive" }
     }
 
-    private var frame = 0L
+    /** Emulated frames per normal-speed frame: 1 normally, 2–4 while fast-forwarding. */
+    var speed: Int = 1
+        set(value) {
+            require(value >= 1) { "Speed must be at least 1, was $value" }
+            field = value
+        }
+
+    // Time in ticks (TICKS_PER_FRAME per normal-speed frame), so every speed up to 10 divides a frame exactly.
+    private var now = 0L
+    private var nextCheck = checkEvery * TICKS_PER_FRAME
     private var dirtySince = NOT_DIRTY
-    private var lastFlush = -minGapFrames.toLong()
+    private var lastFlush = -minGapFrames * TICKS_PER_FRAME
 
     /** Call once per emulated frame. [changed] is only called on check frames. True: flush now, then call [flushed]. */
     fun onFrame(changed: () -> Boolean): Boolean {
-        frame++
-        if (frame % checkEvery != 0L) return false
+        now += TICKS_PER_FRAME / speed
+        if (now < nextCheck) return false
+        nextCheck += checkEvery * TICKS_PER_FRAME
         if (!changed()) {
             dirtySince = NOT_DIRTY
             return false
         }
-        if (dirtySince == NOT_DIRTY) dirtySince = frame
-        return frame - dirtySince >= settleFrames && frame - lastFlush >= minGapFrames
+        if (dirtySince == NOT_DIRTY) dirtySince = now
+        return now - dirtySince >= settleFrames * TICKS_PER_FRAME && now - lastFlush >= minGapFrames * TICKS_PER_FRAME
     }
 
     /** The battery save was just written (by this policy's request, or on pause). */
     fun flushed() {
-        lastFlush = frame
+        lastFlush = now
         dirtySince = NOT_DIRTY
     }
 
     private companion object {
         const val NOT_DIRTY = -1L
+        const val TICKS_PER_FRAME = 2520L // lcm(1..10)
     }
 }

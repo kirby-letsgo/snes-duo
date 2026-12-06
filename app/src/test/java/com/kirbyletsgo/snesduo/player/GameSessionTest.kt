@@ -186,4 +186,13 @@ class GameSessionTest {
         session.execute(EmuCommand.Reset)
         assertEquals(1, core.resets)
     }
+
+    @Test fun `fast-forward speed stretches the battery-save timing to wall-clock time`() {
+        core.sramDirty = true
+        session.speed = 2
+        repeat(5) { session.runFrame(0) }
+        assertEquals(0, core.flushes) // at speed 1 this flushes on frame 3
+        session.runFrame(0)
+        assertEquals(1, core.flushes)
+    }
 }

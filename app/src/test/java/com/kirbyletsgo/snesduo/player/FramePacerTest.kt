@@ -31,4 +31,29 @@ class FramePacerTest {
         pacer.reset()
         assertEquals(20 * ms, pacer.delayNanos(1000 * ms))
     }
+
+    @Test fun `speed two halves the frame time`() {
+        pacer.speed = 2
+        assertEquals(10 * ms, pacer.delayNanos(0))
+        assertEquals(10 * ms, pacer.delayNanos(10 * ms))
+    }
+
+    @Test fun `changing speed starts the schedule over`() {
+        pacer.delayNanos(0)
+        pacer.speed = 4
+        assertEquals(5 * ms, pacer.delayNanos(100 * ms))
+        pacer.speed = 1
+        assertEquals(20 * ms, pacer.delayNanos(300 * ms))
+    }
+
+    @Test fun `setting the same speed keeps the schedule`() {
+        pacer.delayNanos(0)
+        pacer.speed = 1
+        assertEquals(35 * ms, pacer.delayNanos(5 * ms))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `speed below one is rejected`() {
+        pacer.speed = 0
+    }
 }

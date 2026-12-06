@@ -17,6 +17,13 @@ class GameSession(
 ) {
     private var failing = false
 
+    /** Emulated frames per normal-speed frame (fast-forward); keeps battery-save timing in wall-clock time. */
+    var speed: Int
+        get() = policy.speed
+        set(value) {
+            policy.speed = value
+        }
+
     fun runFrame(buttons: Int) {
         core.runFrame(buttons)
         if (policy.onFrame(core::sramChanged)) flushSram()
