@@ -225,6 +225,14 @@ static void test_sa1_cart_ram_and_iram(void) {
 
   sd_core_unload();
   CHECK(first_byte(sa1_srm_path) == 0xA5); /* bsnes saves BW-RAM as the battery save */
+
+  /* Nothing is exposed once the game is unloaded. */
+  size = 1;
+  CHECK(sd_mem(SD_MEM_CART_RAM, &size) == NULL);
+  CHECK(size == 0);
+  size = 1;
+  CHECK(sd_mem(SD_MEM_SA1_IRAM, &size) == NULL);
+  CHECK(size == 0);
 }
 
 static void test_superfx_cart_ram(void) {

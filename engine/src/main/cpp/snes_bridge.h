@@ -18,15 +18,24 @@ enum sd_mem_region {
   SD_MEM_WRAM = 0,
 
   /* The cartridge's battery-backed / work RAM (what bsnes saves as the .srm), whichever chip
-   * owns it; NULL with size 0 when the cartridge has none.
-   *  - Standard carts (bsnes cartridge.ram): LoROM $70-$7D(,$F0-$FF):0000-7FFF, HiROM
-   *    $20-$3F(,$A0-$BF):6000-7FFF, each mirrored to fill the window.
+   * owns it; NULL with size 0 when the cartridge has none. "Mirrored to the size" below means
+   * offset modulo the RAM size.
+   *  - Standard carts (bsnes cartridge.ram):
+   *      LoROM (LOROM-RAM): $70-$7D,$F0-$FF:0000-7FFF; LOROM-RAM#A boards (ROM <= 2 MiB) map
+   *      $70-$7D,$F0-$FF:0000-FFFF with $8000-$FFFF mirroring $0000-$7FFF.
+   *      Offset = (bank-$70)*$8000 + (addr&$7FFF), mirrored to the size (banks $F0-$FF as
+   *      $70-$7F).
+   *      HiROM (HIROM-RAM): $20-$3F,$A0-$BF:6000-7FFF. Offset = (bank-$20)*$2000 +
+   *      (addr-$6000), mirrored to the size (banks $A0-$BF as $20-$3F).
    *  - SA-1 carts (BW-RAM, sa1.bwram): $40-$4F:0000-FFFF linear (offset = (bank-$40)*$10000 +
    *    addr, mirrored to the size); the S-CPU also sees an 8 KiB window at
    *    $00-$3F/$80-$BF:6000-7FFF selecting block BMAPS ($2224) * $2000.
    *  - Super FX carts (GSU RAM, superfx.ram): $70-$71(,$F0-$F1):0000-FFFF linear (offset =
    *    (bank&1)*$10000 + addr, mirrored to the size); the first 8 KiB also appear at
-   *    $00-$3F/$80-$BF:6000-7FFF. */
+   *    $00-$3F/$80-$BF:6000-7FFF.
+   *  - SPC7110 (spc7110.ram), OBC1 (obc1.ram) and Cx4/HitachiDSP (hitachidsp.ram) carts: the
+   *    chip's own save RAM, mapped through the chip (see bsnes boards.bml); no formula here
+   *    yet. */
   SD_MEM_CART_RAM = 1,
 
   /* SA-1 internal I-RAM, 2 KiB; NULL with size 0 unless the cartridge has an SA-1.

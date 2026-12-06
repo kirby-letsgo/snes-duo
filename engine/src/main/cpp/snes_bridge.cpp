@@ -4,7 +4,7 @@
 
 namespace {
 
-template <typename Memory> uint8_t *region(Memory &memory, size_t *size) {
+template <typename Memory> uint8_t *buffer(Memory &memory, size_t *size) {
   *size = memory.size();
   return *size ? memory.data() : nullptr;
 }
@@ -16,21 +16,25 @@ uint8_t *none(size_t *size) {
 
 } // namespace
 
-extern "C" uint8_t *sd_mem(int which, size_t *size) {
+extern "C" uint8_t *sd_mem(int region, size_t *size) {
   using namespace SuperFamicom;
-  switch (which) {
+  switch (region) {
   case SD_MEM_WRAM:
     *size = sizeof(cpu.wram);
     return cpu.wram;
   case SD_MEM_CART_RAM:
-    // cartridge.has is reset at the start of every Cartridge::load(); the chip's memories are
-    // only allocated when its board node is loaded, so size 0 still means "none".
-    if (cartridge.ram.size()) return region(cartridge.ram, size);
-    if (cartridge.has.SA1) return region(sa1.bwram, size);
-    if (cartridge.has.SuperFX) return region(superfx.ram, size);
+    // Chips that own the save RAM keep it outside cartridge.ram (sfc/cartridge/load.cpp).
+    // cartridge.has is reset at the start of every Cartridge::load() but not on unload; the
+    // chips' unload() resets their memories, so size 0 still means "none".
+    if (cartridge.ram.size()) return buffer(cartridge.ram, size);
+    if (cartridge.has.SA1) return buffer(sa1.bwram, size);
+    if (cartridge.has.SuperFX) return buffer(superfx.ram, size);
+    if (cartridge.has.SPC7110) return buffer(spc7110.ram, size);
+    if (cartridge.has.OBC1) return buffer(obc1.ram, size);
+    if (cartridge.has.HitachiDSP) return buffer(hitachidsp.ram, size);
     return none(size);
   case SD_MEM_SA1_IRAM:
-    return cartridge.has.SA1 ? region(sa1.iram, size) : none(size);
+    return cartridge.has.SA1 ? buffer(sa1.iram, size) : none(size);
   default:
     return none(size);
   }
