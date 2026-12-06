@@ -22,6 +22,9 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 /**
  * Compose needs a lifecycle and a saved-state registry from its host view. The companion's hosts (a Presentation,
  * a plain platform Activity) don't provide them, so this supplies them.
+ *
+ * One owner per host window, attached once (in the host's onCreate) and [destroy]ed with it; a new window gets a new
+ * owner. The host forwards its start/stop with [onHostStart]/[onHostStop] so Compose pauses with it. Main thread only.
  */
 class ComposeHostOwner :
     LifecycleOwner,
@@ -38,6 +41,16 @@ class ComposeHostOwner :
         registry.currentState = Lifecycle.State.RESUMED
         host.setViewTreeLifecycleOwner(this)
         host.setViewTreeSavedStateRegistryOwner(this)
+    }
+
+    /** Call from the host's onStart: back to RESUMED after [onHostStop]. */
+    fun onHostStart() {
+        if (registry.currentState.isAtLeast(Lifecycle.State.CREATED)) registry.currentState = Lifecycle.State.RESUMED
+    }
+
+    /** Call from the host's onStop (screen off, window hidden): CREATED, so lifecycle-aware effects pause. */
+    fun onHostStop() {
+        if (registry.currentState.isAtLeast(Lifecycle.State.STARTED)) registry.currentState = Lifecycle.State.CREATED
     }
 
     /** Call when the host goes away; disposes the compositions. */

@@ -71,7 +71,10 @@ class CompanionController(private val builtIn: Stylesheet) {
         content = Content.Pack(pack, tree, platform)
     }
 
-    /** A snapshot from the pack's `update()`; its `ui` entry switches pages (politely, see CompanionTree). */
+    /**
+     * A snapshot from the pack's `update()`; its `ui` entry switches pages (politely, see CompanionTree). Page switches
+     * use gba-duo's action form, `ui = { navigate = "battle" }` (or `back = true`), not a separate `page` key.
+     */
     fun update(values: Map<String, Any?>) {
         val tree = tree ?: return
         val warnings = mutableListOf<String>()

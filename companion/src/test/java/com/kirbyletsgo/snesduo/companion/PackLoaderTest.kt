@@ -64,4 +64,15 @@ class PackLoaderTest {
         val css = File("src/main/assets/companion/default.css").readText()
         assertTrue(PackStyles.builtInFrom(css).warnings.isEmpty())
     }
+
+    @Test
+    fun deeplyNestedFilesAreProblemsNotCrashes() {
+        manifest()
+        val depth = 50_000
+        write("layout.json", """{"type":"column","children":[""".repeat(depth) + "]}".repeat(depth))
+        assertEquals("layout.json", failed().file)
+        val nested = "[".repeat(depth) + "]".repeat(depth)
+        write("manifest.json", """{"id":"p","formatVersion":3,"match":{"title":["X"]},"x":$nested}""")
+        assertEquals("manifest.json", failed().file)
+    }
 }

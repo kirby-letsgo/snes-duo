@@ -104,4 +104,20 @@ class PackManifestTest {
         assertEquals(PackMatch.NONE, m.match(1L, "SUPER METROID"))
         assertEquals(PackMatch.NONE, m.match(1L, ""))
     }
+
+    @Test
+    fun rejectsWronglyTypedFields() {
+        assertTrue(invalid(manifest(""", "layout": 3""")).contains("'layout'"))
+        assertTrue(invalid(manifest(""", "script": ["main.lua"]""")).contains("'script'"))
+        assertTrue(invalid(manifest(""", "tickHz": "4"""")).contains("tickHz"))
+        assertTrue(invalid(manifest(""", "styles": ["a.css", ""]""")).contains("styles"))
+        assertTrue(invalid(manifest(""", "styles": ["  "]""")).contains("styles"))
+    }
+
+    @Test
+    fun matchTakesTheUnsignedCrcValue() {
+        val m = PackManifest.parse(manifest(match = """{"crc32":["FFFFFFFE"]}"""))
+        assertEquals(PackMatch.CRC, m.match(0xFFFFFFFEL, ""))
+        assertEquals(PackMatch.NONE, m.match(0xFFFFFFFE.toInt().toLong(), "")) // sign-extended: not a match
+    }
 }

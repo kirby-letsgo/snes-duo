@@ -4,7 +4,6 @@ import com.kirbyletsgo.snesduo.companion.style.CssParser
 import com.kirbyletsgo.snesduo.companion.style.Stylesheet
 import java.io.File
 import java.io.IOException
-import org.json.JSONException
 
 /** What's wrong with a pack, for the companion's problem card: the pack-relative [file] and a readable [message]. */
 data class PackProblem(val file: String, val message: String)
@@ -35,7 +34,8 @@ object PackLoader {
     private const val MANIFEST = "manifest.json"
 
     /** Carries the first problem out of [loadOrFail]. */
-    private class ProblemException(val problem: PackProblem) : Exception(problem.message)
+    private class ProblemException(val problem: PackProblem, cause: Throwable? = null) :
+        Exception(problem.message, cause)
 
     fun load(dir: File): Result = try {
         Result.Ok(loadOrFail(dir))
@@ -44,23 +44,27 @@ object PackLoader {
     }
 
     private fun loadOrFail(dir: File): LoadedPack {
-        val manifest = try {
-            PackManifest.parse(read(dir, MANIFEST))
-        } catch (e: PackManifest.InvalidManifestException) {
-            fail(MANIFEST, e.message ?: "invalid")
+        val manifestText = read(dir, MANIFEST)
+        val manifest = parsing(MANIFEST) {
+            try {
+                PackManifest.parse(manifestText)
+            } catch (e: PackManifest.InvalidManifestException) {
+                fail(MANIFEST, e.message ?: "invalid")
+            }
         }
         val layoutText = read(dir, manifest.layoutFile)
-        val layout = try {
-            LayoutParser.parseWithWarnings(layoutText)
-        } catch (e: LayoutParser.InvalidLayoutException) {
-            fail(manifest.layoutFile, e.message ?: "invalid")
-        } catch (e: JSONException) {
-            fail(manifest.layoutFile, e.message ?: "invalid")
+        val layout = parsing(manifest.layoutFile) {
+            try {
+                LayoutParser.parseWithWarnings(layoutText)
+            } catch (e: LayoutParser.InvalidLayoutException) {
+                fail(manifest.layoutFile, e.message ?: "invalid")
+            }
         }
         val warnings = layout.warnings.map { "${manifest.layoutFile}: ${it.message}" }.toMutableList()
         val styles = manifest.styleFiles.map { path ->
             val baseDir = file(dir, path).parentFile
-            val sheet = CssParser.parse(read(dir, path), baseDir = baseDir, packDir = dir, sourceName = path)
+            val text = read(dir, path)
+            val sheet = parsing(path) { CssParser.parse(text, baseDir = baseDir, packDir = dir, sourceName = path) }
             warnings += sheet.warnings.map { "$path: ${it.message}" }
             sheet
         }
@@ -68,7 +72,22 @@ object PackLoader {
         return LoadedPack(manifest, dir, layout.root, styles, script, warnings)
     }
 
-    private fun fail(file: String, message: String): Nothing = throw ProblemException(PackProblem(file, message))
+    /**
+     * Runs [parse] over the untrusted pack file [file]. Whatever a parser throws unexpectedly (a JSONException, any
+     * other RuntimeException, or a StackOverflowError from absurdly deep nesting) becomes a problem naming the file
+     * instead of crashing the app. [ProblemException] is a checked exception, so it passes through untouched.
+     */
+    @Suppress("TooGenericExceptionCaught") // see KDoc: a crash parsing a pack file is the file's problem
+    private inline fun <T> parsing(file: String, parse: () -> T): T = try {
+        parse()
+    } catch (e: RuntimeException) {
+        fail(file, e.message ?: e.javaClass.simpleName, e)
+    } catch (e: StackOverflowError) {
+        fail(file, "nested too deeply", e)
+    }
+
+    private fun fail(file: String, message: String, cause: Throwable? = null): Nothing =
+        throw ProblemException(PackProblem(file, message), cause)
 
     /** A pack file, only if it resolves inside [dir]; a missing one is a problem naming [path]. */
     private fun file(dir: File, path: String): File =

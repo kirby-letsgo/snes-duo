@@ -30,6 +30,10 @@ data class PackManifest(
     /** The pack asks to change game memory from its actions (still needs the setting and the player's yes). */
     val canWriteMemory: Boolean get() = MEMORY_WRITE in permissions
 
+    /**
+     * How this pack fits a game. [crc32] is the headerless ROM's CRC32 as the unsigned value `java.util.zip.CRC32`
+     * returns (0..0xFFFFFFFF), never a sign-extended Int.
+     */
     fun match(crc32: Long, headerTitle: String): PackMatch {
         if (crc32 in crc32s) return PackMatch.CRC
         val title = normalizeTitle(headerTitle)
@@ -82,10 +86,10 @@ data class PackManifest(
                 permissions = permissions,
                 crc32s = crcs,
                 titles = titles,
-                tickHz = root.optInt("tickHz", DEFAULT_TICK_HZ).coerceIn(TICK_HZ),
-                layoutFile = safePath(root.optString("layout", "").ifBlank { "layout.json" }, "layout"),
+                tickHz = tickHz(root),
+                layoutFile = safePath(optionalString(root, "layout")?.ifBlank { null } ?: "layout.json", "layout"),
                 styleFiles = strings(root, "styles", "styles").map { safePath(it, "styles") },
-                scriptFile = root.optString("script", "").ifBlank { null }?.let { safePath(it, "script") },
+                scriptFile = optionalString(root, "script")?.ifBlank { null }?.let { safePath(it, "script") },
                 screen = PackScreen.parse(root.optJSONObject("screen"))
             )
         }
@@ -104,6 +108,19 @@ data class PackManifest(
             return crcs to titles
         }
 
+        /** `tickHz` if present must be a number; clamped to [TICK_HZ]. */
+        private fun tickHz(root: JSONObject): Int {
+            val value = root.opt("tickHz") ?: return DEFAULT_TICK_HZ
+            if (value !is Number) invalid("tickHz must be a number")
+            return value.toInt().coerceIn(TICK_HZ)
+        }
+
+        /** An optional string field; anything but a string under [key] is an error. */
+        private fun optionalString(root: JSONObject, key: String): String? {
+            val value = root.opt(key) ?: return null
+            return value as? String ?: invalid("'$key' must be a string")
+        }
+
         /** An optional list of strings; anything else under [key] is an error naming [label]. */
         private fun strings(obj: JSONObject, key: String, label: String): List<String> {
             val value = obj.opt(key) ?: return emptyList()
@@ -113,9 +130,14 @@ data class PackManifest(
             }
         }
 
-        /** A relative path inside the pack: no leading '/', no '\', no '..' segment. */
+        /** A non-empty relative path inside the pack: no leading '/', no '\', no '..' segment. */
         private fun safePath(path: String, label: String): String {
-            val bad = path.startsWith("/") || '\\' in path || path.split('/').any { it == ".." } || '\u0000' in path
+            val bad =
+                path.isBlank() ||
+                    path.startsWith("/") ||
+                    '\\' in path ||
+                    path.split('/').any { it == ".." } ||
+                    '\u0000' in path
             if (bad) invalid("$label: '$path' must be a path inside the pack")
             return path
         }

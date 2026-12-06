@@ -11,10 +11,14 @@ data class PackChoices(val exact: List<PackManifest>, val mayWork: List<PackMani
 /**
  * Installed packs: one folder per pack id under [packsDir], each with a `manifest.json`. Folders starting with '.'
  * (installs in progress), unreadable manifests and folders not named after their manifest's id are skipped, so
- * [list] and [byId] agree. Does file IO: call off the main thread.
+ * [list] and [byId] agree. The first read also cleans up after an interrupted install
+ * ([PackInstaller.recoverStale]). Does file IO: call off the main thread.
  */
 class PackStore(private val packsDir: File) {
+    private val recovery = lazy { if (packsDir.isDirectory) PackInstaller.recoverStale(packsDir) }
+
     fun list(): List<PackManifest> {
+        recovery.value
         val dirs = packsDir.listFiles { f -> f.isDirectory && !f.name.startsWith(".") } ?: return emptyList()
         return dirs.mapNotNull { dir -> read(dir)?.takeIf { it.id == dir.name } }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
@@ -22,6 +26,7 @@ class PackStore(private val packsDir: File) {
 
     fun byId(id: String): PackManifest? {
         if (!PackManifest.isValidId(id)) return null
+        recovery.value
         return read(dir(id))?.takeIf { it.id == id }
     }
 

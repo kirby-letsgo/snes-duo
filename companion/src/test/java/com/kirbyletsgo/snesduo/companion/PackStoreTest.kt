@@ -62,4 +62,14 @@ class PackStoreTest {
     fun missingFolderMeansNoPacks() {
         assertEquals(emptyList<PackManifest>(), PackStore(File(dir, "nope")).list())
     }
+
+    @Test
+    fun firstReadCleansUpAfterAnInterruptedInstall() {
+        pack("a-pack", "A", """{"title":["X"]}""")
+        File(dir, ".tmp-dead").mkdirs()
+        File(dir, ".old-1").mkdirs()
+        File(dir, ".old-1/manifest.json").writeText("""{"id":"b-pack","formatVersion":3,"match":{"title":["X"]}}""")
+        assertEquals(listOf("a-pack", "b-pack"), PackStore(dir).list().map { it.id })
+        assertEquals(setOf("a-pack", "b-pack"), dir.list()!!.toSet())
+    }
 }

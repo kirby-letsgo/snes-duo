@@ -93,22 +93,27 @@ class CompanionTree(
             heldScriptUi.addLast(uiActions)
             while (heldScriptUi.size > MAX_HELD_SCRIPT_UI) heldScriptUi.removeFirst()
         }
-        // Politeness: the player tapped a moment ago, so the game doesn't get to switch pages yet.
-        if (clock() - lastTapAt < POLITE_MS) return
+        // Politeness: the player tapped, dropped or typed a moment ago, so the game doesn't get to switch pages yet.
+        if (clock() - lastInteractionAt < POLITE_MS) return
         while (heldScriptUi.isNotEmpty()) perform(Actions.parseScriptResult(heldScriptUi.removeFirst(), warnings))
     }
 
     /** Milliseconds on a monotonic clock; tests replace it. */
     var clock: () -> Long = { System.nanoTime() / NANOS_PER_MILLI }
 
-    private var lastTapAt = Long.MIN_VALUE / 2
+    private var lastInteractionAt = Long.MIN_VALUE / 2
     private val heldScriptUi = ArrayDeque<Any?>()
 
     /** The player tapped [node]: runs its `onClick` (if any) and holds back script page switches for a while. */
     fun tap(node: CompanionNode) {
         val onClick = node.onClick ?: return
-        lastTapAt = clock()
+        noteInteraction()
         onClick()
+    }
+
+    /** The player is using the companion (tap, drag-drop, text entry): script page switches wait [POLITE_MS]. */
+    private fun noteInteraction() {
+        lastInteractionAt = clock()
     }
 
     private fun rebind() {
@@ -318,7 +323,12 @@ class CompanionTree(
             if (meta.draggable) node.draggable = meta.dragIf?.let { Binding.isTruthy(Binding.resolve(it, ctx)) } ?: true
         }
         if (meta.draggable) node.dragPayload = { payloadValue(meta.drag, context) }
-        if (meta.onDrop.isNotEmpty()) node.onDrop = { payload -> perform(meta.onDrop, dropContext(payload, context)) }
+        if (meta.onDrop.isNotEmpty()) {
+            node.onDrop = { payload ->
+                noteInteraction()
+                perform(meta.onDrop, dropContext(payload, context))
+            }
+        }
     }
 
     /** A drag payload with its `{binding}` placeholders resolved, inside objects and lists too. */
@@ -329,7 +339,10 @@ class CompanionTree(
     }
 
     /** For `:dragging` (the widget being dragged). */
-    fun setDragging(node: CompanionNode, dragging: Boolean) = setState(node, PseudoState.DRAGGING, dragging)
+    fun setDragging(node: CompanionNode, dragging: Boolean) {
+        if (dragging) noteInteraction()
+        setState(node, PseudoState.DRAGGING, dragging)
+    }
 
     /** For `:drop-over` (the widget a drag is over, if it takes drops). */
     fun setDropOver(node: CompanionNode, over: Boolean) = setState(node, PseudoState.DROP_OVER, over)
@@ -347,8 +360,12 @@ class CompanionTree(
         val input = InputState(
             placeholder = widget.placeholder,
             maxLength = widget.maxLength,
-            onChange = { text -> setUiValue(widget.state, text.take(widget.maxLength)) },
+            onChange = { text ->
+                noteInteraction()
+                setUiValue(widget.state, text.take(widget.maxLength))
+            },
             onSubmit = { text ->
+                noteInteraction()
                 val target = context
                 perform(
                     widget.onSubmit,

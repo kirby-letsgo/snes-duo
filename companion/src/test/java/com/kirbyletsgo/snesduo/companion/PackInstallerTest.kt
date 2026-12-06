@@ -1,8 +1,12 @@
 package com.kirbyletsgo.snesduo.companion
 
 import java.io.File
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -104,5 +108,67 @@ class PackInstallerTest {
         assertTrue(refused(zipText("manifest.json" to manifest())).contains("layout.json"))
         assertTrue(refused(zipText("manifest.json" to "{", "layout.json" to layout)).contains("manifest.json"))
         assertTrue(refused(File(tmp, "nope.zip").apply { writeText("not a zip") }).isNotEmpty())
+    }
+
+    @Test
+    fun aFileNameThatIsNotUtf8IsARefusalNotACrash() {
+        // Written as ISO-8859-1 without the UTF-8 flag: reading it as UTF-8 makes ZipInputStream throw.
+        val zip = File(tmp, "latin1.zip")
+        ZipOutputStream(zip.outputStream(), StandardCharsets.ISO_8859_1).use { zos ->
+            val entries = listOf("manifest.json" to manifest(), "layout.json" to layout, "\u00ff\u00fe.txt" to "x")
+            for ((name, text) in entries) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(text.toByteArray())
+                zos.closeEntry()
+            }
+        }
+        assertTrue(refused(zip).contains("file name"))
+        assertEquals(emptyList<String>(), packsDir.list()?.toList().orEmpty())
+    }
+
+    @Test
+    fun junkEntriesCountTowardTheLimits() {
+        val base = arrayOf("manifest.json" to manifest().toByteArray(), "layout.json" to layout.toByteArray())
+        val few = PackInstaller.Limits(maxEntries = 3)
+        assertTrue(
+            refused(zip(mapOf(*base, "._a" to ByteArray(1), "__MACOSX/b" to ByteArray(1))), few).contains("files")
+        )
+        val small = PackInstaller.Limits(maxEntryBytes = 1000, maxTotalBytes = 1000)
+        assertTrue(refused(zip(mapOf(*base, "__MACOSX/big" to ByteArray(1001))), small).contains("too large"))
+        val junk = mapOf("._a" to ByteArray(600), "._b" to ByteArray(600))
+        assertTrue(refused(zip(mapOf(*base) + junk), small).contains("too large"))
+    }
+
+    @Test
+    fun concurrentInstallsOfOnePackAllSucceed() {
+        val zips = (1..8).map { zipText("manifest.json" to manifest(version = "1.0.$it"), "layout.json" to layout) }
+        val pool = Executors.newFixedThreadPool(8)
+        val results = zips.map { z -> pool.submit<PackManifest> { PackInstaller.install(z, packsDir) } }
+        results.forEach { it.get(30, TimeUnit.SECONDS) }
+        pool.shutdown()
+        assertEquals(listOf("demo-pack"), packsDir.list()!!.toList())
+    }
+
+    @Test
+    fun cleansUpAfterAnInterruptedInstall() {
+        packsDir.mkdirs()
+        File(packsDir, ".tmp-dead/layout.json").apply { parentFile!!.mkdirs() }.writeText(layout)
+        // A swap killed half-way: the old pack is aside and the new one never arrived.
+        File(packsDir, ".old-1/manifest.json").apply { parentFile!!.mkdirs() }
+            .writeText(manifest(id = "kept-pack"))
+        // A swap killed after the new pack arrived: the aside copy is stale.
+        File(packsDir, ".old-2/manifest.json").apply { parentFile!!.mkdirs() }.writeText(manifest(version = "0.1.0"))
+        install(manifest(version = "1.0.0"))
+        assertEquals(setOf("demo-pack", "kept-pack"), packsDir.list()!!.toSet())
+        assertTrue(File(packsDir, "demo-pack/manifest.json").readText().contains("1.0.0"))
+    }
+
+    @Test
+    fun androidsOwnUnsafePathRefusalReadsLikeOurs() {
+        val android = PackInstaller.installFailure(ZipException("Invalid zip entry path: ../../x"))
+        assertTrue(android.message!!.startsWith("Unsafe zip entry"))
+        assertTrue(PackInstaller.installFailure(ZipException("bad CEN")).message!!.startsWith("Not a valid zip"))
+        val overflow = PackInstaller.installFailure(StackOverflowError())
+        assertTrue(overflow is PackInstaller.InstallException)
     }
 }
