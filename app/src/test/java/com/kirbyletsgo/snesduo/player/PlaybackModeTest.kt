@@ -24,7 +24,7 @@ class PlaybackModeTest {
         assertTrue(mode.muted)
     }
 
-    @Test fun `rewind held without a history does nothing`() {
+    @Test fun `rewind held with rewind disabled is ignored`() {
         assertEquals(
             PlaybackMode(rewinding = false, speed = 1),
             PlaybackMode.of(rewindHeld = true, canRewind = false, fastForwardHeld = false, ffSpeed = 2)

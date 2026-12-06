@@ -86,9 +86,13 @@ fun SettingsScreen(settings: GlobalSettings, actions: SettingsActions) {
             }
             item { SectionHeader("Rewind") }
             item { SwitchRow("Rewind", settings.rewind, actions.onRewind) }
-            item { NoteText(REWIND_BUFFER_NOTE) }
+            item { NoteText(rewindBufferNote(settings.rewindBufferMb)) }
+            item { SubLabel("History size", enabled = settings.rewind) }
+            // Off: greyed out and unfocusable, so the D-pad skips them; the chosen size is kept for later.
             items(GlobalSettings.REWIND_BUFFER_SIZES_MB) { mb ->
-                RadioRow("$mb MB", selected = settings.rewindBufferMb == mb) { actions.onRewindBuffer(mb) }
+                RadioRow("$mb MB", selected = settings.rewindBufferMb == mb, enabled = settings.rewind) {
+                    actions.onRewindBuffer(mb)
+                }
             }
             item { SectionHeader("Controller") }
             item { LinkRow("Button mapping and hotkeys", onClick = actions.onControls) }
@@ -96,6 +100,17 @@ fun SettingsScreen(settings: GlobalSettings, actions: SettingsActions) {
     }
 }
 
-/** Measured on the 8 target games: one snapshot every 4 frames takes about 3–11 KB. */
-private const val REWIND_BUFFER_NOTE = "Hold the rewind button (L2 unless remapped) to go back in time. " +
-    "Memory for the history: 64 MB keeps roughly 7 to 25 minutes, depending on the game."
+/**
+ * Explains rewind and how far back [mb] of history reaches. Measured on the 8 target games (one snapshot every 4
+ * frames takes about 3–11 KB), 64 MB keeps 7 to 25 minutes; other sizes scale in proportion, rounded.
+ */
+internal fun rewindBufferNote(mb: Int): String {
+    val low = (REWIND_MINUTES_LOW_64 * mb + REWIND_BASE_MB / 2) / REWIND_BASE_MB
+    val high = (REWIND_MINUTES_HIGH_64 * mb + REWIND_BASE_MB / 2) / REWIND_BASE_MB
+    return "Hold the rewind button (L2 unless remapped) to go back in time. " +
+        "$mb MB of history keeps roughly $low to $high minutes, depending on the game."
+}
+
+private const val REWIND_BASE_MB = 64
+private const val REWIND_MINUTES_LOW_64 = 7
+private const val REWIND_MINUTES_HIGH_64 = 25

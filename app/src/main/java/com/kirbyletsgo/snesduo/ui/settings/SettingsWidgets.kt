@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -94,6 +95,20 @@ fun SectionHeader(text: String) {
     )
 }
 
+/** A small label naming the group of rows below it, inside a section. Greyed out with [enabled] false. */
+@Composable
+fun SubLabel(text: String, enabled: Boolean = true) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else DISABLED_ALPHA),
+        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)
+    )
+}
+
+/** Material's opacity for disabled content. */
+private const val DISABLED_ALPHA = 0.38f
+
 const val NEXT_LAUNCH_NOTE = "Changes apply the next time a game starts."
 
 @Composable
@@ -106,9 +121,18 @@ fun NoteText(text: String) {
     )
 }
 
-/** Pass a [Modifier.focusRequester] as [modifier] to give a screen initial focus on this row. */
+/**
+ * Pass a [Modifier.focusRequester] as [modifier] to give a screen initial focus on this row. A disabled row is greyed
+ * out and can't take focus, so the D-pad moves straight past it.
+ */
 @Composable
-fun RadioRow(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun RadioRow(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
@@ -119,15 +143,16 @@ fun RadioRow(label: String, selected: Boolean, modifier: Modifier = Modifier, on
                 selected = selected,
                 interactionSource = interaction,
                 indication = LocalIndication.current,
+                enabled = enabled,
                 role = Role.RadioButton,
                 onClick = onClick
             )
             .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RadioButton(selected = selected, onClick = null)
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
         Spacer(Modifier.width(16.dp))
-        Text(label)
+        Text(label, color = LocalContentColor.current.copy(alpha = if (enabled) 1f else DISABLED_ALPHA))
     }
 }
 
