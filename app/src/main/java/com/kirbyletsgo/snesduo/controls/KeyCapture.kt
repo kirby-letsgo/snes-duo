@@ -29,12 +29,16 @@ class KeyCapture(
     private var hotkeyHeld = false
     private var firstDownAt = 0L
 
-    fun onKey(keyCode: Int, down: Boolean, timeMs: Long): Outcome {
-        if (keyCode == KeyEvent.KEYCODE_BACK) return if (down) Outcome.Cancelled else Outcome.Waiting
-        if (down) {
+    fun onKey(keyCode: Int, down: Boolean, timeMs: Long): Outcome = when {
+        keyCode == KeyEvent.KEYCODE_BACK -> if (down) Outcome.Cancelled else Outcome.Waiting
+        down -> {
             onDown(keyCode, timeMs)
-            return Outcome.Waiting
+            Outcome.Waiting
         }
+        else -> onUp(timeMs)
+    }
+
+    private fun onUp(timeMs: Long): Outcome {
         val start = first ?: return Outcome.Waiting
         if (timeMs - firstDownAt >= cancelAfterMs) return Outcome.Cancelled
         val other = combo

@@ -109,7 +109,7 @@ data class ControlScheme(val buttons: Map<Int, Int>, val hotkeyButton: Int?, val
         )
     }
 
-    /** An action takes a key another action of the same kind uses; that one gets this action's old binding or nothing. */
+    /** An action takes a key another action of the same kind uses; that one gets this action's old binding, if any. */
     private fun takeFromAction(action: HotkeyAction, binding: Binding): Change {
         val other = if (binding is Binding.Single) {
             singleActionFor(binding.keyCode)
