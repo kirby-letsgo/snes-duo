@@ -54,6 +54,13 @@ uint8_t *sd_wram(size_t *size);
 /* Same as sd_mem(SD_MEM_CART_RAM, size). */
 uint8_t *sd_sram(size_t *size);
 
+/* Gamepad state (ports 1 and 2) that bsnes's save states omit: ControllerPort::serialize is
+ * empty and unserialize reconnects fresh devices. host.c appends these bytes to every save state;
+ * capture them right after retro_serialize and restore them right after retro_unserialize. */
+size_t sd_pad_state_size(void);
+void sd_pad_state_save(uint8_t *out);
+void sd_pad_state_load(const uint8_t *in);
+
 #ifdef __cplusplus
 }
 #endif

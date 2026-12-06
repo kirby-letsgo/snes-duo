@@ -33,7 +33,10 @@ static uint8_t *g_sram_shadow;    /* battery RAM as last loaded from / written t
 static size_t g_sram_shadow_size;
 static double g_fps;
 static double g_out_rate = SD_CORE_RATE;
+/* Save states are bsnes's retro_serialize blob (g_core_state_size bytes) followed by the gamepad
+ * trailer (sd_pad_state_size() bytes); g_state_size, the size callers see, includes both. */
 static size_t g_state_size;
+static size_t g_core_state_size;
 
 static uint32_t *g_video;
 static size_t g_video_cap; /* pixels */
@@ -344,7 +347,8 @@ bool sd_core_load(const char *rom_path, const char *save_dir) {
   /* retro_serialize_size() runs a full serialize, so measure it once per game. Its runToSave
    * emulates a little and can emit audio, so measure before sd_bsnes_after_load() resets the
    * audio batch. */
-  g_state_size = retro_serialize_size();
+  g_core_state_size = retro_serialize_size();
+  g_state_size = g_core_state_size ? g_core_state_size + sd_pad_state_size() : 0;
   sd_bsnes_after_load();
   remember_sram(); /* bsnes has read <name>.srm into battery RAM by now */
 
@@ -367,7 +371,7 @@ void sd_core_unload(void) {
   }
   forget_sram();
   g_loaded = false;
-  g_state_size = 0;
+  g_state_size = g_core_state_size = 0;
 }
 
 bool sd_core_loaded(void) { return g_loaded; }
@@ -424,9 +428,19 @@ size_t sd_core_state_size(void) { return g_loaded ? g_state_size : 0; }
 /* bsnes's retro_serialize copies exactly `size` bytes out of its own buffer, so always pass
  * the measured size, never the caller's (possibly larger) capacity. */
 bool sd_core_state_save(void *buf, size_t size) {
-  return g_loaded && g_state_size > 0 && size >= g_state_size && retro_serialize(buf, g_state_size);
+  if (!g_loaded || g_state_size == 0 || size < g_state_size) return false;
+  if (!retro_serialize(buf, g_core_state_size)) return false;
+  /* After retro_serialize: its runToSave advances emulation to the point being saved. */
+  sd_pad_state_save((uint8_t *)buf + g_core_state_size);
+  return true;
 }
 
+/* Exactly sd_core_state_size() bytes, or a state saved before the gamepad trailer existed
+ * (exactly the bsnes part); the latter loads with the freshly reconnected pads bsnes leaves. */
 bool sd_core_state_load(const void *buf, size_t size) {
-  return g_loaded && g_state_size > 0 && size == g_state_size && retro_unserialize(buf, size);
+  if (!g_loaded || g_state_size == 0) return false;
+  if (size != g_state_size && size != g_core_state_size) return false;
+  if (!retro_unserialize(buf, g_core_state_size)) return false;
+  if (size == g_state_size) sd_pad_state_load((const uint8_t *)buf + g_core_state_size);
+  return true;
 }
