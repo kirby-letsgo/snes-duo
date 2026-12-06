@@ -1,0 +1,91 @@
+#include <jni.h>
+#include <string.h>
+
+#include "host.h"
+
+#define FN(name) Java_com_kirbyletsgo_snesduo_engine_NativeCore_##name
+
+JNIEXPORT jboolean JNICALL FN(load)(JNIEnv *env, jobject thiz, jstring rom, jstring save_dir) {
+  (void)thiz;
+  const char *rom_c = (*env)->GetStringUTFChars(env, rom, NULL);
+  const char *save_c = (*env)->GetStringUTFChars(env, save_dir, NULL);
+  bool ok = rom_c && save_c && sd_core_load(rom_c, save_c);
+  if (rom_c) (*env)->ReleaseStringUTFChars(env, rom, rom_c);
+  if (save_c) (*env)->ReleaseStringUTFChars(env, save_dir, save_c);
+  return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL FN(unload)(JNIEnv *env, jobject thiz) {
+  (void)env;
+  (void)thiz;
+  sd_core_unload();
+}
+
+JNIEXPORT void JNICALL FN(runFrame)(JNIEnv *env, jobject thiz, jint buttons) {
+  (void)env;
+  (void)thiz;
+  sd_core_run_frame((uint32_t)buttons);
+}
+
+JNIEXPORT jboolean JNICALL FN(copyVideo)(JNIEnv *env, jobject thiz, jobject dst, jintArray size) {
+  (void)thiz;
+  int w = 0, h = 0;
+  const uint32_t *px = sd_core_video(&w, &h);
+  if (!px) return JNI_FALSE;
+  void *out = (*env)->GetDirectBufferAddress(env, dst);
+  jlong cap = (*env)->GetDirectBufferCapacity(env, dst);
+  size_t bytes = (size_t)w * (size_t)h * 4;
+  if (!out || cap < (jlong)bytes) return JNI_FALSE;
+  memcpy(out, px, bytes);
+  jint wh[2] = {w, h};
+  (*env)->SetIntArrayRegion(env, size, 0, 2, wh);
+  return JNI_TRUE;
+}
+
+JNIEXPORT jdouble JNICALL FN(fps)(JNIEnv *env, jobject thiz) {
+  (void)env;
+  (void)thiz;
+  return sd_core_fps();
+}
+
+JNIEXPORT void JNICALL FN(setOutputRate)(JNIEnv *env, jobject thiz, jdouble rate) {
+  (void)env;
+  (void)thiz;
+  sd_core_set_output_rate(rate);
+}
+
+JNIEXPORT jint JNICALL FN(readAudio)(JNIEnv *env, jobject thiz, jshortArray out) {
+  (void)thiz;
+  jsize len = (*env)->GetArrayLength(env, out);
+  jshort *buf = (*env)->GetPrimitiveArrayCritical(env, out, NULL);
+  if (!buf) return 0;
+  size_t n = sd_core_audio_read(buf, (size_t)len / 2);
+  (*env)->ReleasePrimitiveArrayCritical(env, out, buf, 0);
+  return (jint)n;
+}
+
+JNIEXPORT jint JNICALL FN(stateSize)(JNIEnv *env, jobject thiz) {
+  (void)env;
+  (void)thiz;
+  return (jint)sd_core_state_size();
+}
+
+JNIEXPORT jboolean JNICALL FN(saveState)(JNIEnv *env, jobject thiz, jbyteArray out) {
+  (void)thiz;
+  jsize len = (*env)->GetArrayLength(env, out);
+  jbyte *buf = (*env)->GetPrimitiveArrayCritical(env, out, NULL);
+  if (!buf) return JNI_FALSE;
+  bool ok = sd_core_state_save(buf, (size_t)len);
+  (*env)->ReleasePrimitiveArrayCritical(env, out, buf, 0);
+  return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL FN(loadState)(JNIEnv *env, jobject thiz, jbyteArray state) {
+  (void)thiz;
+  jsize len = (*env)->GetArrayLength(env, state);
+  jbyte *buf = (*env)->GetPrimitiveArrayCritical(env, state, NULL);
+  if (!buf) return JNI_FALSE;
+  bool ok = sd_core_state_load(buf, (size_t)len);
+  (*env)->ReleasePrimitiveArrayCritical(env, state, buf, JNI_ABORT);
+  return ok ? JNI_TRUE : JNI_FALSE;
+}
