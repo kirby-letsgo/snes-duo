@@ -1,0 +1,3 @@
+[submodule "engine/bsnes"]
+	path = engine/bsnes
+	url = https://github.com/bsnes-emu/bsnes.git

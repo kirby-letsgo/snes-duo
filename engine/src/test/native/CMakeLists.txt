@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.22)
+project(snesduo_native_tests C CXX)
+
+include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/bsnes.cmake")
+set(ENGINE_SRC "${CMAKE_CURRENT_LIST_DIR}/../../main/cpp")
+
+enable_testing()
+
+add_executable(test_bridge test_bridge.c "${ENGINE_SRC}/snes_bridge.cpp")
+target_include_directories(test_bridge PRIVATE "${ENGINE_SRC}")
+target_link_libraries(test_bridge PRIVATE bsnes_core)
+set_target_properties(test_bridge PROPERTIES LINKER_LANGUAGE CXX CXX_STANDARD 17)
+add_test(NAME bridge COMMAND test_bridge)
