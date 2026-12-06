@@ -3,31 +3,87 @@ package com.kirbyletsgo.snesduo.player
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.hardware.input.InputManager
 import android.os.Bundle
+import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import com.kirbyletsgo.snesduo.controls.InputMapper
+import com.kirbyletsgo.snesduo.controls.KeyResult
 import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.launch.LaunchTarget
+import com.kirbyletsgo.snesduo.player.menu.MenuEffect
+import com.kirbyletsgo.snesduo.player.menu.MenuItem
+import com.kirbyletsgo.snesduo.player.menu.MenuLabels
+import com.kirbyletsgo.snesduo.player.menu.MenuSettings
+import com.kirbyletsgo.snesduo.player.menu.PlayerSettings
+import com.kirbyletsgo.snesduo.player.menu.QuickMenuModel
+import com.kirbyletsgo.snesduo.player.menu.QuickMenuOverlay
+import com.kirbyletsgo.snesduo.player.menu.QuickMenuState
+import com.kirbyletsgo.snesduo.player.menu.SettingChange
+import com.kirbyletsgo.snesduo.saves.StateSlots
+import com.kirbyletsgo.snesduo.settings.GlobalSettings
+import com.kirbyletsgo.snesduo.settings.VideoSettings
+import com.kirbyletsgo.snesduo.ui.ControllerNav
 import java.io.File
+import java.text.DateFormat
+import java.util.Date
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Plays one game full-screen on the display it was opened on. BACK quits (the quick menu arrives in plan 2b).
- * Stopping the activity pauses the game, which writes the battery save; quitting unloads it, which writes it again.
+ * Plays one game full-screen on the display it was opened on. BACK (key or gesture) opens the quick menu, which pauses
+ * the game; R2 (by default) holds fast-forward; hotkeys come from the control scheme. Stopping the activity pauses the
+ * game, which writes the battery save; quitting unloads it, which writes it again.
  */
 class PlayerActivity : ComponentActivity() {
-    private val input = InputState()
     private val frames = FrameExchange()
+    private val hotkeys = HotkeyActions(HotkeyHost())
+    private val dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
     private var gameView: GameView? = null
     private var emu: EmuThread? = null
+    private var mapper: InputMapper? = null
     private var sessionToken: Long? = null
-    private var lastHatX = 0f
-    private var lastHatY = 0f
+    private var crc32 = 0L
+    private var slots: StateSlots? = null
+    private var settings = PlayerSettings(GlobalSettings.DEFAULT_FF_SPEED, VideoSettings(AspectMode.FOUR_THREE, false))
+    private var menu: QuickMenuModel? = null
+    private var menuState by mutableStateOf<QuickMenuState?>(null)
+
+    /** A save/load the menu is waiting for; menu input is ignored until it answers (or times out). */
+    private var commandPending = false
+
+    private val devices = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = Unit
+
+        override fun onInputDeviceChanged(deviceId: Int) = Unit
+
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            mapper?.let {
+                it.onDeviceRemoved(deviceId)
+                // Keys aren't tracked per device: a pad unplugged mid-press would leave its buttons held.
+                it.releaseAll()
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,21 +98,57 @@ class PlayerActivity : ComponentActivity() {
         val sessions = graph.sessions
         val token = intent.getLongExtra(EXTRA_TOKEN, NO_TOKEN)
         if (!sessions.begin(token) { runOnUiThread { finish() } }) {
-            Toast.makeText(this, "Another game is already running", Toast.LENGTH_LONG).show()
+            Toast.makeText(applicationContext, "Another game is already running", Toast.LENGTH_LONG).show()
             finish()
             return
         }
         sessionToken = token
+        crc32 = intent.getLongExtra(EXTRA_CRC, 0L)
+        slots = StateSlots(File(saveDir, "states"))
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val view = GameView(this, frames).also { gameView = it }
-        setContentView(view)
+        setContentView(buildViews())
         window.insetsController?.let {
             it.hide(WindowInsets.Type.systemBars())
             it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        onBackPressedDispatcher.addCallback(this) { onBack() }
+        getSystemService(InputManager::class.java)?.registerInputDeviceListener(devices, null)
 
-        emu = EmuThread(romPath, File(saveDir), input, frames, Events(sessions, token)).also { it.start() }
+        lifecycleScope.launch {
+            val global = runCatching { graph.settings.current() }.getOrDefault(GlobalSettings())
+            val perGame = runCatching { graph.gameSettings.get(crc32) }.getOrNull()
+            ensureActive() // runCatching would swallow a cancellation: never start a game after onDestroy
+            if (!isFinishing) startGame(romPath, File(saveDir), global, VideoSettings.resolve(global, perGame), token)
+        }
     }
+
+    private fun buildViews(): FrameLayout {
+        val view = GameView(this, frames).also { gameView = it }
+        val overlay = ComposeView(this).apply {
+            setContent {
+                MaterialTheme(colorScheme = darkColorScheme()) {
+                    menuState?.let { state -> QuickMenuOverlay(state, ::menuLabel, ::onMenuTap) }
+                }
+            }
+        }
+        return FrameLayout(this).apply {
+            addView(view)
+            addView(overlay)
+        }
+    }
+
+    private fun startGame(romPath: String, saveDir: File, global: GlobalSettings, video: VideoSettings, token: Long) {
+        settings = PlayerSettings(global.ffSpeed, video)
+        applyVideo()
+        val input = InputMapper(global.controls).also { mapper = it }
+        emu = EmuThread(romPath, saveDir, input, frames, Events(graph.sessions, token)).also {
+            it.ffSpeed = global.ffSpeed
+            it.paused = !isStarted() || menu != null
+            it.start()
+        }
+    }
+
+    private fun isStarted() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     private inner class Events(private val sessions: PlayerSessions, private val token: Long) : EmuEvents {
         override fun onFrame() {
@@ -64,27 +156,37 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun onError(message: String) = runOnUiThread {
-            Toast.makeText(this@PlayerActivity, message, Toast.LENGTH_LONG).show()
+            Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
             finish()
         }
 
-        override fun onNotice(message: String) = runOnUiThread {
-            Toast.makeText(this@PlayerActivity, message, Toast.LENGTH_SHORT).show()
-        }
+        override fun onNotice(message: String) = notice(message)
 
         override fun onExit() = sessions.end(token)
+    }
+
+    private inner class HotkeyHost : HotkeyActions.Host {
+        override fun saveState(slot: Int) = saveStateTo(slot) {}
+
+        override fun loadState(slot: Int) = loadStateFrom(slot) {}
+
+        override fun hasState(slot: Int): Boolean = slots?.savedAt(slot) != null
+
+        override fun notice(text: String) = this@PlayerActivity.notice(text)
+
+        override fun exit() = finish() // no confirmation: the hotkey is the user's explicit choice
     }
 
     // onStart/onStop rather than onResume/onPause: with two screens, focus moving to the other
     // display must not pause the game.
     override fun onStart() {
         super.onStart()
-        emu?.paused = false
+        emu?.paused = menu != null
         gameView?.onResume()
     }
 
     override fun onStop() {
-        input.clear()
+        mapper?.releaseAll()
         emu?.paused = true // the emulation thread writes the battery save when it pauses
         gameView?.onPause()
         super.onStop()
@@ -92,53 +194,262 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) input.clear()
+        if (!hasFocus) mapper?.releaseAll()
     }
 
     override fun onDestroy() {
-        // From here on there's no activity to bring forward; the library waits for the thread to end instead.
-        sessionToken?.let { graph.sessions.detach(it) }
+        getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(devices)
+        sessionToken?.let { token ->
+            if (emu == null) {
+                graph.sessions.end(token) // settings never finished loading: no thread will end the session
+            } else {
+                // From here on there's no activity to bring forward; the library waits for the thread to end instead.
+                graph.sessions.detach(token)
+            }
+        }
         gameView = null // the emulation thread may outlive us for a moment; stop it requesting renders
         emu?.quit() // doesn't wait: the session's end, not this activity, tells the library the save is written
         emu = null
         super.onDestroy()
     }
 
+    // Keys
+
     // androidx marks ComponentActivity.dispatchKeyEvent @RestrictTo, but overriding it is the intended way.
+    // Gamepad buttons nothing handled are swallowed: Android's default key map would turn them into BACK, DPAD_CENTER
+    // or MENU.
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) {
-            if (input.onKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN)) return true
+        val down = event.action == KeyEvent.ACTION_DOWN
+        val handled = when {
+            !down && event.action != KeyEvent.ACTION_UP -> false
+            // BACK can't be mapped: it always opens the menu or goes back one level.
+            event.keyCode == KeyEvent.KEYCODE_BACK -> {
+                if (down && event.repeatCount == 0) onBack()
+                true
+            }
+            menu != null -> onMenuKey(event, down)
+            else -> onGameKey(event, down)
         }
-        return super.dispatchKeyEvent(event)
+        return handled || super.dispatchKeyEvent(event) || KeyEvent.isGamepadButton(event.keyCode)
+    }
+
+    /** Gamepad A/Start confirm and B goes back; the d-pad moves. Other keys (volume) stay with the system. */
+    private fun onMenuKey(event: KeyEvent, down: Boolean): Boolean {
+        val code = ControllerNav.navigationKeyFor(event.keyCode) ?: event.keyCode
+        if (code !in MENU_KEYS && !KeyEvent.isGamepadButton(event.keyCode)) return false
+        if (down && !commandPending) menu?.let { apply(it.onKey(code, event.repeatCount)) }
+        return true
+    }
+
+    private fun onGameKey(event: KeyEvent, down: Boolean): Boolean {
+        val input = mapper ?: return false
+        return when (val result = input.onKey(event.keyCode, down, event.repeatCount)) {
+            KeyResult.Ignored -> false
+            KeyResult.Consumed -> true
+            is KeyResult.Action -> {
+                hotkeys.perform(result.action)
+                true
+            }
+        }
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
-            val x = event.getAxisValue(MotionEvent.AXIS_HAT_X)
-            val y = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
-            val hadHat = lastHatX != 0f || lastHatY != 0f
-            lastHatX = x
-            lastHatY = y
-            if (x != 0f || y != 0f || hadHat) {
-                input.onHat(x, y)
-                return true
-            }
+        val input = mapper
+        // With the menu open, leave joystick motion to Android so it synthesises D-pad keys for the menu.
+        if (menu == null && input != null && isJoystickMove(event)) {
+            input.onAxes(
+                hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X),
+                hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y),
+                stickX = event.getAxisValue(MotionEvent.AXIS_X),
+                stickY = event.getAxisValue(MotionEvent.AXIS_Y),
+                deviceId = event.deviceId
+            )
+            return true
         }
         return super.dispatchGenericMotionEvent(event)
     }
 
+    private fun isJoystickMove(event: MotionEvent) =
+        event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE
+
+    // Quick menu
+
+    private fun onBack() {
+        val model = menu
+        when {
+            model == null -> openMenu()
+            !commandPending -> apply(model.onKey(KeyEvent.KEYCODE_BACK))
+        }
+    }
+
+    private fun openMenu() {
+        val thread = emu ?: return // still loading settings
+        mapper?.releaseAll()
+        thread.paused = true
+        val model = QuickMenuModel(settings.menuValues(slots?.list().orEmpty()))
+        menu = model
+        menuState = model.state
+    }
+
+    private fun closeMenu() {
+        menu = null
+        menuState = null
+        commandPending = false
+        emu?.paused = !isStarted()
+    }
+
+    private fun refreshMenu() {
+        menu?.let {
+            it.values = settings.menuValues(slots?.list().orEmpty())
+            menuState = it.state
+        }
+    }
+
+    private fun menuLabel(item: MenuItem): String = MenuLabels.label(item) { dateFormat.format(Date(it)) }
+
+    private fun onMenuTap(index: Int) {
+        if (!commandPending) menu?.let { apply(it.select(index)) }
+    }
+
+    private fun apply(effect: MenuEffect) {
+        menu?.let { menuState = it.state }
+        when (effect) {
+            MenuEffect.None -> Unit
+            MenuEffect.Close -> closeMenu()
+            // Saving stays on the slot page so the new time shows; loading resumes the game once it worked.
+            is MenuEffect.SaveState -> menuCommand { done -> saveStateTo(effect.slot, done) }
+            is MenuEffect.LoadState -> menuCommand { done ->
+                loadStateFrom(effect.slot) { ok -> if (ok) closeMenu() else done(false) }
+            }
+            MenuEffect.CycleFastForward, MenuEffect.CycleAspect, MenuEffect.ToggleIntegerScale ->
+                MenuSettings.change(settings, effect)?.let(::changeSetting)
+            MenuEffect.Reset -> {
+                emu?.post(EmuCommand.Reset)
+                closeMenu()
+            }
+            MenuEffect.Quit -> finish()
+        }
+    }
+
+    /** Runs a save/load for the menu, ignoring menu input until it answers. */
+    private fun menuCommand(start: (done: (Boolean) -> Unit) -> Unit) {
+        commandPending = true
+        start { commandPending = false }
+    }
+
+    // Actions
+
+    /** Saves to [slot]; [then] runs on the main thread with the result (false on failure or timeout). */
+    private fun saveStateTo(slot: Int, then: (Boolean) -> Unit) {
+        hotkeys.select(slot)
+        lifecycleScope.launch {
+            val ok = runCommand { EmuCommand.SaveState(slot, it) }
+            notice(
+                when (ok) {
+                    true -> "Saved to slot $slot"
+                    false -> "Couldn't save state"
+                    null -> "Saving is taking too long"
+                }
+            )
+            refreshMenu() // the slot's new time
+            then(ok == true)
+        }
+    }
+
+    /** Loads [slot]; [then] runs on the main thread with the result (false on failure or timeout). */
+    private fun loadStateFrom(slot: Int, then: (Boolean) -> Unit) {
+        hotkeys.select(slot)
+        lifecycleScope.launch {
+            val ok = runCommand { EmuCommand.LoadState(slot, it) }
+            notice(
+                when (ok) {
+                    true -> "Loaded slot $slot"
+                    false -> "Couldn't load slot $slot"
+                    null -> "Loading is taking too long"
+                }
+            )
+            then(ok == true)
+        }
+    }
+
+    /**
+     * Posts a command and waits for its answer: true/false from the command, null if the emulation thread didn't
+     * answer in time. `done` may run on the emulation thread or, after the game ended, right away on this one.
+     */
+    private suspend fun runCommand(command: ((Boolean) -> Unit) -> EmuCommand): Boolean? {
+        val thread = emu ?: return false
+        val answer = CompletableDeferred<Boolean>()
+        thread.post(command { answer.complete(it) })
+        return withTimeoutOrNull(COMMAND_TIMEOUT_MS) { answer.await() }
+    }
+
+    private fun changeSetting(change: SettingChange) {
+        settings = change.settings
+        val crc = crc32
+        val app = graph
+        when (change) {
+            is SettingChange.FastForward -> {
+                emu?.ffSpeed = change.speed
+                persist { app.settings.setFfSpeed(change.speed) }
+            }
+            is SettingChange.Aspect -> {
+                applyVideo()
+                persist { app.gameSettings.setAspect(crc, change.mode) }
+            }
+            is SettingChange.IntegerScale -> {
+                applyVideo()
+                persist { app.gameSettings.setIntegerScale(crc, change.on) }
+            }
+        }
+        refreshMenu()
+    }
+
+    /** Stores a setting even if the player closes right after; a failed write only loses the setting. */
+    private fun persist(write: suspend () -> Unit) {
+        graph.writes.launch {
+            runCatching { write() }.onFailure { Log.w(TAG, "Couldn't store a setting", it) }
+        }
+    }
+
+    private fun applyVideo() {
+        gameView?.renderer?.let {
+            it.aspect = settings.video.aspect
+            it.integerScale = settings.video.integerScale
+        }
+        gameView?.requestRender()
+    }
+
+    /** Toasts on the app context: notices can arrive while (or after) the activity finishes. */
+    private fun notice(text: String) = runOnUiThread {
+        Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()
+    }
+
     companion object {
+        private const val TAG = "Player"
         private const val EXTRA_ROM_PATH = "rom_path"
         private const val EXTRA_SAVE_DIR = "save_dir"
+        private const val EXTRA_CRC = "crc32"
         private const val EXTRA_TOKEN = "session_token"
         private const val NO_TOKEN = -1L
+        private const val COMMAND_TIMEOUT_MS = 3_000L
+
+        private val MENU_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER
+        )
 
         /** Starts [target]'s player; [token] is the session reserved for it with [PlayerSessions.reserve]. */
         fun intent(context: Context, target: LaunchTarget, token: Long): Intent =
             Intent(context, PlayerActivity::class.java)
                 .putExtra(EXTRA_ROM_PATH, target.romFile.absolutePath)
                 .putExtra(EXTRA_SAVE_DIR, target.saveDir.absolutePath)
+                .putExtra(EXTRA_CRC, target.crc32)
                 .putExtra(EXTRA_TOKEN, token)
 
         /** Brings the running player to the front without restarting it. */

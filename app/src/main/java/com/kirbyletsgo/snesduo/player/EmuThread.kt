@@ -1,8 +1,10 @@
 package com.kirbyletsgo.snesduo.player
 
 import android.util.Log
+import com.kirbyletsgo.snesduo.controls.InputMapper
 import com.kirbyletsgo.snesduo.engine.NativeCore
 import com.kirbyletsgo.snesduo.saves.StateSlots
+import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Semaphore
@@ -25,20 +27,24 @@ interface EmuEvents {
 }
 
 /**
- * Owns the core for one game: loads it, runs frames at the game's rate, feeds audio and video, runs [EmuCommand]s
- * between frames, writes the battery save when it changes and when paused, and unloads the game (writing the save
- * again) when [quit] is called. All NativeCore calls happen on this thread.
+ * Owns the core for one game: loads it, runs frames at the game's rate (faster, muted, while fast-forward is held),
+ * feeds audio and video, runs [EmuCommand]s between frames, writes the battery save when it changes and when paused,
+ * and unloads the game (writing the save again) when [quit] is called. All NativeCore and AudioOut calls happen on
+ * this thread: it reads [InputMapper.fastForward] each frame and applies the speed and mute itself.
  */
 class EmuThread(
     private val romPath: String,
     private val saveDir: File,
-    private val input: InputState,
+    private val input: InputMapper,
     private val frames: FrameExchange,
     private val events: EmuEvents
 ) : Thread("emu") {
     @Volatile private var running = true
 
     @Volatile var paused = false
+
+    /** Speed while fast-forward is held (2..4); the global setting, changed from the quick menu. */
+    @Volatile var ffSpeed = GlobalSettings.DEFAULT_FF_SPEED
 
     private val commands = ConcurrentLinkedQueue<EmuCommand>()
 
@@ -163,7 +169,15 @@ class EmuThread(
     }
 
     private fun runOneFrame(session: GameSession, audio: AudioOut, pacer: FramePacer) {
-        session.runFrame(input.buttons)
+        // Rewind (input.rewind) arrives in Plan 3; holding its button does nothing yet.
+        val speed = if (input.fastForward) ffSpeed.coerceIn(GlobalSettings.FF_SPEEDS) else 1
+        if (speed != pacer.speed) {
+            // Together: the pacer runs faster, battery-save timing stays in wall-clock time, the speaker goes quiet.
+            pacer.speed = speed
+            session.speed = speed
+            audio.setMuted(speed > 1)
+        }
+        session.runFrame(input.buttonsForFrame())
         if (frames.publish()) events.onFrame()
         audio.pump()
         val delay = pacer.delayNanos(System.nanoTime())

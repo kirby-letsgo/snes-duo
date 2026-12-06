@@ -11,6 +11,9 @@ import com.kirbyletsgo.snesduo.player.PlayerSessions
 import com.kirbyletsgo.snesduo.settings.GameSettingsStore
 import com.kirbyletsgo.snesduo.settings.SettingsRepository
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 class SnesDuoApp : Application() {
     val graph: AppGraph by lazy { AppGraph(this) }
@@ -23,6 +26,12 @@ class AppGraph(private val app: Application) {
     val scanner: LibraryScanner by lazy { LibraryScanner(database.library(), romSource) }
     val folders: RomFolders by lazy { RomFolders(app.contentResolver, database.library(), scanner, romSource) }
     val sessions = PlayerSessions()
+
+    /**
+     * For writes that must outlive the screen that started them (a setting changed just before quitting). Starts on
+     * the main thread, so writes launched in order reach their store in order.
+     */
+    val writes = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val settings: SettingsRepository by lazy { SettingsRepository.create(app) }
     val gameSettings: GameSettingsStore by lazy { GameSettingsStore(database.gameSettings()) }
     val launcher: GameLauncher by lazy {
