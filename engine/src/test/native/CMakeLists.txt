@@ -74,3 +74,19 @@ sd_script_test(script_store)
 sd_script_test(script_dos)
 sd_script_test(script_utf)
 set_tests_properties(script_dos PROPERTIES TIMEOUT 120)
+
+# The JNI layers, compiled (never linked or run) so CI's clang-tidy can check them; needs a JDK's
+# jni.h (JAVA_HOME). Skipped when none is found.
+find_path(SD_JNI_INCLUDE jni.h HINTS "$ENV{JAVA_HOME}/include" NO_CACHE)
+find_path(SD_JNI_MD_INCLUDE jni_md.h
+  HINTS "$ENV{JAVA_HOME}/include/linux" "$ENV{JAVA_HOME}/include/darwin" NO_CACHE)
+if(SD_JNI_INCLUDE AND SD_JNI_MD_INCLUDE)
+  add_library(sd_jni_check OBJECT "${ENGINE_SRC}/jni_core.c" "${ENGINE_SRC}/jni_script.c")
+  target_include_directories(sd_jni_check SYSTEM PRIVATE "${SD_JNI_INCLUDE}" "${SD_JNI_MD_INCLUDE}")
+  target_include_directories(sd_jni_check PRIVATE "${ENGINE_SRC}")
+  target_link_libraries(sd_jni_check PRIVATE sd_lua sd_lz4)
+  set_target_properties(sd_jni_check PROPERTIES C_STANDARD 11)
+  target_compile_options(sd_jni_check PRIVATE -Wall -Wextra)
+else()
+  message(STATUS "jni.h not found (set JAVA_HOME): the JNI sources aren't compiled for clang-tidy")
+endif()

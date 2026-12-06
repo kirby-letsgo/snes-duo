@@ -109,20 +109,26 @@ static char *utf8_dup(JNIEnv *env, jstring value) {
 /* Pushes a Java String/Boolean/Long/Integer/Number as a Lua value; null and anything else are
  * nil. */
 static void push_java_value(JNIEnv *env, const struct java_types *t, lua_State *L, jobject value) {
-  if (!value || pending(env)) {
-    lua_pushnil(L);
-  } else if ((*env)->IsInstanceOf(env, value, t->string_class)) {
-    push_java_string(env, L, (jstring)value);
-  } else if ((*env)->IsInstanceOf(env, value, t->boolean_class)) {
-    lua_pushboolean(L, (*env)->CallBooleanMethod(env, value, t->boolean_value));
-  } else if ((*env)->IsInstanceOf(env, value, t->long_class) ||
-             (*env)->IsInstanceOf(env, value, t->integer_class)) {
-    lua_pushinteger(L, (lua_Integer)(*env)->CallLongMethod(env, value, t->long_value));
-  } else if ((*env)->IsInstanceOf(env, value, t->number_class)) {
-    lua_pushnumber(L, (lua_Number)(*env)->CallDoubleMethod(env, value, t->double_value));
-  } else {
-    lua_pushnil(L);
+  if (value && !pending(env)) {
+    if ((*env)->IsInstanceOf(env, value, t->string_class)) {
+      push_java_string(env, L, (jstring)value);
+      return;
+    }
+    if ((*env)->IsInstanceOf(env, value, t->boolean_class)) {
+      lua_pushboolean(L, (*env)->CallBooleanMethod(env, value, t->boolean_value));
+      return;
+    }
+    if ((*env)->IsInstanceOf(env, value, t->long_class) ||
+        (*env)->IsInstanceOf(env, value, t->integer_class)) {
+      lua_pushinteger(L, (lua_Integer)(*env)->CallLongMethod(env, value, t->long_value));
+      return;
+    }
+    if ((*env)->IsInstanceOf(env, value, t->number_class)) {
+      lua_pushnumber(L, (lua_Number)(*env)->CallDoubleMethod(env, value, t->double_value));
+      return;
+    }
   }
+  lua_pushnil(L);
 }
 
 struct java_table {
