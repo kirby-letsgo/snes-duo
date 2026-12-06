@@ -51,3 +51,18 @@ add_executable(test_rewind test_rewind.c rom_builder.c rom_builder_handshake.c)
 target_link_libraries(test_rewind PRIVATE sd_host m)
 set_target_properties(test_rewind PROPERTIES LINKER_LANGUAGE CXX)
 add_test(NAME rewind COMMAND test_rewind "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+
+add_library(sd_script STATIC
+  "${ENGINE_SRC}/sd_bus.c" "${ENGINE_SRC}/pack_script.c" "${ENGINE_SRC}/pack_helpers.c")
+target_include_directories(sd_script PUBLIC "${ENGINE_SRC}")
+target_link_libraries(sd_script PUBLIC sd_lua m)
+set_target_properties(sd_script PROPERTIES C_STANDARD 11)
+
+function(sd_script_test name)
+  add_executable(test_${name} test_${name}.c script_fixture.c)
+  target_link_libraries(test_${name} PRIVATE sd_script)
+  set_target_properties(test_${name} PROPERTIES C_STANDARD 11)
+  add_test(NAME ${name} COMMAND test_${name} WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+endfunction()
+
+sd_script_test(script_sandbox)

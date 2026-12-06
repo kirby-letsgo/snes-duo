@@ -1,0 +1,1116 @@
+/* The companion pack's Lua sandbox. Adapted from gba-duo v1.0.5 app/src/main/cpp/script.c
+ * (https://github.com/khumam/gba-duo), GPL-3.0-or-later: the capped allocator, instruction/time
+ * budget, pattern hook, Lua->JSON, pack.require and the action write window come from there. The
+ * SNES memory API, store and emu table are new, as is the hardening against budget dodges (see
+ * "hardening" below). */
+#include "pack_script.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include <lauxlib.h>
+#include <lua.h>
+#include <lualib.h>
+
+#include "pack_internal.h"
+#include "snes_bridge.h"
+
+#ifdef __ANDROID__
+#include <android/log.h>
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "SnesDuoPack", __VA_ARGS__)
+#else
+#define LOGI(...)                                                                                  \
+  (fprintf(stderr, "SnesDuoPack: "), fprintf(stderr, __VA_ARGS__), fputc('\n', stderr))
+#endif
+
+#define MEMORY_LIMIT ((size_t)16 << 20)
+#define BUDGET_TICK 1000000L
+#define TIME_TICK_MS 25L
+#define BUDGET_LOAD 5000000L
+#define TIME_LOAD_MS 250L
+#define HOOK_INTERVAL 200
+#define JSON_MAX_DEPTH 32
+#define JSON_MAX_BYTES ((size_t)1 << 20)
+#define JSON_MAX_STEPS 1000000u
+#define ACTION_MAX_ARGS 16
+#define MODULE_MAX_BYTES ((size_t)1 << 20)
+#define MODULE_MAX_NAME 64u
+#define LOG_MAX_CHARS 1024
+/* Library results are charged one instruction per this many bytes (copying is cheaper than a VM
+ * instruction). */
+#define RESULT_BYTES_PER_UNIT 16u
+/* plain string.find checks the clock after about this many bytes compared. */
+#define FIND_CHECK_BYTES (1u << 20)
+#define PACK_CACHE_KEY "sd.pack.cache"
+#define STORE_KEY "sd.store"
+
+struct script {
+  lua_State *L;
+  size_t mem_used;
+  long left;
+  struct timespec deadline;
+  char pack_dir[1024];
+  char last_error[512];
+  bool write_window;
+  const char *deny_reason;
+  uint32_t action_bytes_left;
+  sd_mem_fn mem;
+  int cart_map;
+  int64_t frame;
+  bool store_dirty;
+  /* Set when the running call ran out of budget; until the next start_budget nothing may catch
+   * that. */
+  const char *abort_msg;
+};
+
+static struct script S;
+
+/* ---- allocator and budget -------------------------------------------------------------------- */
+
+static bool past_deadline(void) {
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return now.tv_sec > S.deadline.tv_sec ||
+         (now.tv_sec == S.deadline.tv_sec && now.tv_nsec > S.deadline.tv_nsec);
+}
+
+static void abort_call(lua_State *L, const char *why) {
+  S.abort_msg = why;
+  luaL_error(L, "%s", why);
+}
+
+static void check_budget(lua_State *L) {
+  if (S.left <= 0) abort_call(L, "script exceeded its instruction budget");
+  if (past_deadline()) abort_call(L, "script exceeded its time limit");
+}
+
+static void count_hook(lua_State *L, lua_Debug *ar) {
+  (void)ar;
+  S.left -= HOOK_INTERVAL;
+  check_budget(L);
+}
+
+/* lstrlib.c calls this on every pattern-match step (LUA_PATTERN_STEP_HOOK); checks the clock every
+ * 1024 steps. */
+void sd_lua_pattern_step(lua_State *L) {
+  static unsigned steps;
+  if ((++steps & 1023u) == 0 && past_deadline()) abort_call(L, "script exceeded its time limit");
+}
+
+void sd_pack_charge(lua_State *L, size_t units) {
+  S.left -= units > (size_t)BUDGET_LOAD ? BUDGET_LOAD : (long)units;
+  check_budget(L);
+}
+
+static void *script_alloc(void *ud, void *ptr, size_t osize, size_t nsize) {
+  struct script *s = ud;
+  size_t old = ptr ? osize : 0;
+  if (nsize == 0) {
+    s->mem_used -= old;
+    free(ptr);
+    return NULL;
+  }
+  /* Lua raises "not enough memory" (written so a huge nsize can't wrap around). */
+  if (nsize > MEMORY_LIMIT || s->mem_used - old > MEMORY_LIMIT - nsize) return NULL;
+  void *p = realloc(ptr, nsize);
+  if (!p) return NULL;
+  s->mem_used = s->mem_used - old + nsize;
+  /* A big allocation past the deadline: check on the very next instruction. */
+  if (nsize >= 65536 && s->L && past_deadline()) lua_sethook(s->L, count_hook, LUA_MASKCOUNT, 1);
+  return p;
+}
+
+static void start_budget(long instructions, long ms) {
+  if (S.L) lua_sethook(S.L, count_hook, LUA_MASKCOUNT, HOOK_INTERVAL);
+  S.left = instructions;
+  S.abort_msg = NULL;
+  clock_gettime(CLOCK_MONOTONIC, &S.deadline);
+  S.deadline.tv_sec += ms / 1000;
+  S.deadline.tv_nsec += (ms % 1000) * 1000000L;
+  if (S.deadline.tv_nsec >= 1000000000L) {
+    S.deadline.tv_sec++;
+    S.deadline.tv_nsec -= 1000000000L;
+  }
+}
+
+static void set_error(const char *message) {
+  snprintf(S.last_error, sizeof(S.last_error), "%s", message ? message : "unknown error");
+}
+
+/* The error a failed protected call left at the top of [L]; a budget abort wins over whatever a
+ * __close handler or message handler raised while unwinding from it. */
+static void set_error_from(lua_State *L) {
+  const char *message = lua_tostring(L, -1);
+  if (S.abort_msg && (!message || !strstr(message, S.abort_msg))) message = S.abort_msg;
+  set_error(message);
+}
+
+/* A refused write or store.set: false plus why, so the pack can show it. */
+static int refused(lua_State *L, const char *why) {
+  lua_pushboolean(L, 0);
+  lua_pushstring(L, why);
+  return 2;
+}
+
+/* ---- memory ---------------------------------------------------------------------------------- */
+
+bool sd_pack_read8(uint32_t addr, uint8_t *out) {
+  return sd_bus_read8(addr, S.cart_map, S.mem, out);
+}
+
+/* ---- emu, log -------------------------------------------------------------------------------- */
+
+static int l_emu_frame(lua_State *L) {
+  lua_pushinteger(L, (lua_Integer)S.frame);
+  return 1;
+}
+
+static int l_log(lua_State *L) {
+  size_t len = 0;
+  const char *text = luaL_tolstring(L, 1, &len);
+  sd_pack_charge(L, 100 + len / RESULT_BYTES_PER_UNIT);
+  LOGI("%.*s", LOG_MAX_CHARS, text);
+  lua_pop(L, 1);
+  return 0;
+}
+
+/* ---- pack.require ---------------------------------------------------------------------------- */
+
+static bool valid_module_name(const char *name, size_t len) {
+  if (len == 0 || len > MODULE_MAX_NAME || strlen(name) != len || strstr(name, "..")) return false;
+  for (const char *c = name; *c; c++) {
+    bool ok = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') ||
+              *c == '_' || *c == '-' || *c == '.';
+    if (!ok) return false;
+  }
+  return true;
+}
+
+static int l_pack_require(lua_State *L) {
+  size_t name_len = 0;
+  const char *name = luaL_checklstring(L, 1, &name_len);
+  if (!valid_module_name(name, name_len))
+    return luaL_error(L, "pack.require: invalid module name '%s'",
+                      name_len <= MODULE_MAX_NAME ? name : "(too long)");
+  lua_getfield(L, LUA_REGISTRYINDEX, PACK_CACHE_KEY);
+  if (lua_getfield(L, -1, name) != LUA_TNIL) return 1;
+  lua_pop(L, 1);
+  char path[1200];
+  int path_len = snprintf(path, sizeof(path), "%s/%s.lua", S.pack_dir, name);
+  if (path_len < 0 || (size_t)path_len >= sizeof(path))
+    return luaL_error(L, "pack.require: path too long for '%s'", name);
+  FILE *f = fopen(path, "rb");
+  if (!f) return luaL_error(L, "pack.require: no such module '%s'", name);
+  char *source = malloc(MODULE_MAX_BYTES);
+  size_t n = source ? fread(source, 1, MODULE_MAX_BYTES, f) : 0;
+  bool too_big = source && n == MODULE_MAX_BYTES && fgetc(f) != EOF;
+  fclose(f);
+  if (!source) return luaL_error(L, "pack.require: out of memory");
+  if (too_big) {
+    free(source);
+    return luaL_error(L, "pack.require: module '%s' is over 1 MiB", name);
+  }
+  int status = luaL_loadbufferx(L, source, n, name, "t");
+  free(source);
+  sd_pack_charge(L, n / RESULT_BYTES_PER_UNIT);
+  if (status != LUA_OK) return lua_error(L);
+  lua_call(L, 0, 1);
+  lua_pushvalue(L, -1);
+  lua_setfield(L, -3, name);
+  return 1;
+}
+
+/* ---- Lua -> JSON ----------------------------------------------------------------------------- */
+
+/* Output is capped at JSON_MAX_BYTES and the walk at JSON_MAX_STEPS visited values/entries: shared
+ * or cyclic tables (t[i] = t) would otherwise expand exponentially up to the depth limit, in C,
+ * beyond the budgets. */
+struct json_buf {
+  char *data;
+  size_t len;
+  size_t cap;
+  size_t steps;
+  bool failed;
+};
+
+/* Counts one unit of walking work; false (and failed) once over the cap. */
+static bool json_step(struct json_buf *b) {
+  if (!b->failed && ++b->steps > JSON_MAX_STEPS) b->failed = true;
+  return !b->failed;
+}
+
+static bool json_reserve(struct json_buf *b, size_t extra) {
+  if (b->failed) return false;
+  if (extra > JSON_MAX_BYTES || b->len + extra > JSON_MAX_BYTES) {
+    b->failed = true;
+    return false;
+  }
+  if (b->len + extra + 1 <= b->cap) return true;
+  size_t cap = b->cap ? b->cap : 256;
+  while (b->len + extra + 1 > cap) cap *= 2;
+  char *data = realloc(b->data, cap);
+  if (!data) {
+    b->failed = true;
+    return false;
+  }
+  b->data = data;
+  b->cap = cap;
+  return true;
+}
+
+static void json_append(struct json_buf *b, const char *s, size_t n) {
+  if (!json_reserve(b, n)) return;
+  memcpy(b->data + b->len, s, n);
+  b->len += n;
+  b->data[b->len] = '\0';
+}
+
+static void json_append_str(struct json_buf *b, const char *s) { json_append(b, s, strlen(s)); }
+
+/* Length (1-4) of the valid UTF-8 sequence at s[i], or 0; the code point goes to *cp. */
+static size_t utf8_sequence(const unsigned char *s, size_t n, size_t i, uint32_t *cp) {
+  unsigned char c = s[i];
+  size_t len;
+  uint32_t v;
+  if (c < 0x80) {
+    *cp = c;
+    return 1;
+  } else if ((c & 0xE0) == 0xC0) {
+    len = 2;
+    v = c & 0x1Fu;
+  } else if ((c & 0xF0) == 0xE0) {
+    len = 3;
+    v = c & 0x0Fu;
+  } else if ((c & 0xF8) == 0xF0) {
+    len = 4;
+    v = c & 0x07u;
+  } else {
+    return 0;
+  }
+  if (i + len > n) return 0;
+  for (size_t k = 1; k < len; k++) {
+    if ((s[i + k] & 0xC0) != 0x80) return 0;
+    v = (v << 6) | (s[i + k] & 0x3Fu);
+  }
+  static const uint32_t minimum[5] = {0, 0, 0x80, 0x800, 0x10000};
+  if (v < minimum[len] || v > 0x10FFFF || (v >= 0xD800 && v <= 0xDFFF)) return 0;
+  *cp = v;
+  return len;
+}
+
+/* A JSON string safe for JNI's NewStringUTF: invalid bytes become U+FFFD, 4-byte sequences
+ * surrogate escapes. */
+static void json_append_escaped(struct json_buf *b, const char *str, size_t n) {
+  const unsigned char *s = (const unsigned char *)str;
+  json_append(b, "\"", 1);
+  for (size_t i = 0; i < n;) {
+    unsigned char c = s[i];
+    char esc[16];
+    if (c == '"' || c == '\\') {
+      esc[0] = '\\';
+      esc[1] = (char)c;
+      json_append(b, esc, 2);
+      i++;
+    } else if (c == '\n') {
+      json_append_str(b, "\\n");
+      i++;
+    } else if (c < 0x20) {
+      snprintf(esc, sizeof(esc), "\\u%04x", c);
+      json_append_str(b, esc);
+      i++;
+    } else if (c < 0x80) {
+      json_append(b, (const char *)&s[i], 1);
+      i++;
+    } else {
+      uint32_t cp = 0;
+      size_t len = utf8_sequence(s, n, i, &cp);
+      if (len == 0) {
+        json_append_str(b, "\\ufffd");
+        i++;
+      } else if (len == 4) {
+        uint32_t v = cp - 0x10000u;
+        snprintf(esc, sizeof(esc), "\\u%04x\\u%04x", (unsigned)(0xD800u + (v >> 10)),
+                 (unsigned)(0xDC00u + (v & 0x3FFu)));
+        json_append_str(b, esc);
+        i += 4;
+      } else {
+        json_append(b, (const char *)&s[i], len);
+        i += len;
+      }
+    }
+  }
+  json_append(b, "\"", 1);
+}
+
+static bool table_is_array(lua_State *L, int idx, struct json_buf *b) {
+  lua_Integer n = (lua_Integer)lua_rawlen(L, idx);
+  if (n == 0) return false;
+  lua_Integer count = 0;
+  lua_pushnil(L);
+  while (lua_next(L, idx) != 0) {
+    lua_pop(L, 1);
+    if (!json_step(b)) {
+      lua_pop(L, 1);
+      return false;
+    }
+    count++;
+  }
+  return count == n;
+}
+
+/* Raw access only (no metamethods). Runs inside a protected call (json_body). */
+static void json_serialize(lua_State *L, int idx, struct json_buf *b, int depth) {
+  idx = lua_absindex(L, idx);
+  if (!json_step(b)) return;
+  if (depth > JSON_MAX_DEPTH || !lua_checkstack(L, 4)) {
+    json_append_str(b, "null");
+    return;
+  }
+  switch (lua_type(L, idx)) {
+  case LUA_TBOOLEAN:
+    json_append_str(b, lua_toboolean(L, idx) ? "true" : "false");
+    break;
+  case LUA_TNUMBER: {
+    char num[64];
+    if (lua_isinteger(L, idx)) {
+      snprintf(num, sizeof(num), "%lld", (long long)lua_tointeger(L, idx));
+    } else {
+      double d = lua_tonumber(L, idx);
+      if (isnan(d) || isinf(d)) {
+        snprintf(num, sizeof(num), "null");
+      } else {
+        snprintf(num, sizeof(num), "%.17g", d);
+      }
+    }
+    json_append_str(b, num);
+    break;
+  }
+  case LUA_TSTRING: {
+    size_t len;
+    const char *s = lua_tolstring(L, idx, &len);
+    json_append_escaped(b, s, len);
+    break;
+  }
+  case LUA_TTABLE:
+    if (table_is_array(L, idx, b)) {
+      json_append(b, "[", 1);
+      lua_Integer n = (lua_Integer)lua_rawlen(L, idx);
+      for (lua_Integer i = 1; i <= n && !b->failed; i++) {
+        if (i > 1) json_append(b, ",", 1);
+        lua_rawgeti(L, idx, i);
+        json_serialize(L, -1, b, depth + 1);
+        lua_pop(L, 1);
+      }
+      json_append(b, "]", 1);
+    } else {
+      json_append(b, "{", 1);
+      bool first = true;
+      lua_pushnil(L);
+      while (lua_next(L, idx) != 0) {
+        if (!json_step(b)) {
+          lua_pop(L, 2);
+          break;
+        }
+        if (lua_type(L, -2) == LUA_TSTRING) {
+          if (!first) json_append(b, ",", 1);
+          first = false;
+          size_t klen;
+          const char *key = lua_tolstring(L, -2, &klen);
+          json_append_escaped(b, key, klen);
+          json_append(b, ":", 1);
+          json_serialize(L, -1, b, depth + 1);
+        }
+        lua_pop(L, 1);
+      }
+      json_append(b, "}", 1);
+    }
+    break;
+  default:
+    json_append_str(b, "null");
+    break;
+  }
+}
+
+static int json_body(lua_State *L) {
+  struct json_buf *b = lua_touserdata(L, 1);
+  json_serialize(L, 2, b, 0);
+  return 0;
+}
+
+/* Serialises the value at the top of the stack (and pops it). malloc'd JSON, or NULL with the error
+ * set. */
+static char *pop_json(lua_State *L, const char *what) {
+  struct json_buf b = {0};
+  lua_pushcfunction(L, json_body);
+  lua_pushlightuserdata(L, &b);
+  lua_pushvalue(L, -3);
+  int status = lua_pcall(L, 2, 0, 0);
+  if (status != LUA_OK) lua_pop(L, 1);
+  lua_pop(L, 1);
+  if (status != LUA_OK || b.failed || !b.data) {
+    free(b.data);
+    char message[128];
+    snprintf(message, sizeof(message), "%s result could not be converted (too large?)", what);
+    set_error(message);
+    return NULL;
+  }
+  return b.data;
+}
+
+/* ---- store ----------------------------------------------------------------------------------- */
+
+static bool store_valid_key(const char *key, size_t len) {
+  if (len == 0 || len > SD_STORE_MAX_KEY_LEN) return false;
+  for (size_t i = 0; i < len; i++) {
+    char c = key[i];
+    bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+              c == '_' || c == '-' || c == '.';
+    if (!ok) return false;
+  }
+  return true;
+}
+
+/* NULL when the value at [idx] may be stored, else why not. */
+static const char *store_value_problem(lua_State *L, int idx) {
+  switch (lua_type(L, idx)) {
+  case LUA_TNIL:
+  case LUA_TBOOLEAN:
+    return NULL;
+  case LUA_TNUMBER:
+    return (!lua_isinteger(L, idx) && !isfinite(lua_tonumber(L, idx))) ? "numbers must be finite"
+                                                                       : NULL;
+  case LUA_TSTRING:
+    return lua_rawlen(L, idx) > SD_STORE_MAX_STRING ? "strings are at most 1024 bytes" : NULL;
+  default:
+    return "store values are strings, numbers, booleans or nil";
+  }
+}
+
+static int store_count(lua_State *L, int idx) {
+  int n = 0;
+  lua_pushnil(L);
+  while (lua_next(L, idx) != 0) {
+    n++;
+    lua_pop(L, 1);
+  }
+  return n;
+}
+
+/* Serialised size of the table at [idx], or SIZE_MAX when it can't be serialised. */
+static size_t json_size(lua_State *L, int idx) {
+  struct json_buf b = {0};
+  json_serialize(L, idx, &b, 0);
+  size_t len = b.failed ? (size_t)-1 : b.len;
+  free(b.data);
+  return len;
+}
+
+static int l_store_get(lua_State *L) {
+  const char *key = luaL_checkstring(L, 1);
+  lua_getfield(L, LUA_REGISTRYINDEX, STORE_KEY);
+  lua_getfield(L, -1, key);
+  return 1;
+}
+
+static int l_store_set(lua_State *L) {
+  size_t klen;
+  const char *key = luaL_checklstring(L, 1, &klen);
+  if (!store_valid_key(key, klen))
+    return refused(L, "store keys are 1-64 letters, digits, '_', '-' or '.'");
+  const char *problem = store_value_problem(L, 2);
+  if (problem) return refused(L, problem);
+  lua_settop(L, 2);
+  lua_getfield(L, LUA_REGISTRYINDEX, STORE_KEY); /* 3 */
+  lua_getfield(L, 3, key);                       /* 4: old value */
+  if (!lua_isnil(L, 2) && lua_isnil(L, 4) && store_count(L, 3) >= SD_STORE_MAX_KEYS)
+    return refused(L, "at most 64 store keys");
+  bool same = lua_rawequal(L, 2, 4);
+  lua_pushvalue(L, 2);
+  lua_setfield(L, 3, key);
+  size_t size = json_size(L, 3);
+  sd_pack_charge(L, size == (size_t)-1 ? SD_STORE_MAX_BYTES : size);
+  if (size > SD_STORE_MAX_BYTES) {
+    lua_pushvalue(L, 4);
+    lua_setfield(L, 3, key);
+    return refused(L, "the store is full (8 KiB)");
+  }
+  if (!same) S.store_dirty = true;
+  lua_pushboolean(L, 1);
+  return 1;
+}
+
+/* ---- hardening ------------------------------------------------------------------------------- */
+
+/* The count hook only sees VM instructions. gba-duo's sandbox left these ways around the budgets:
+ *  - pcall/xpcall caught the budget error, so `while true do pcall(spin) end` never ended;
+ *  - an error raised from the count hook runs xpcall's message handler right there, with hooks
+ *    still off (ldo.c luaD_hook), so `xpcall(f, spin)` spun forever;
+ *  - __gc finalizers run with hooks off (lgc.c GCTM), so a looping finalizer hung the thread;
+ *  - C loops nothing charged: string.rep('', huge), table.move/insert/remove over huge ranges or
+ *    __len, plain string.find (lmemfind is O(n*m)), and long C calls in a tight loop overshooting
+ *    the clock up to 200-fold (the hook checks it every HOOK_INTERVAL instructions).
+ * So every function of string/table/utf8, plus pcall, xpcall and setmetatable, is wrapped: a
+ * pre-charge for the loops above, the call in a protected call (errors re-raised with the
+ * function's name filled in), then its results charged and the budget (clock included) checked;
+ * a budget abort the callee swallowed is re-raised. setmetatable refuses __gc. */
+enum guard_kind {
+  GUARD_PLAIN,
+  GUARD_XPCALL,
+  GUARD_SETMETATABLE,
+  GUARD_REP,
+  GUARD_MOVE,
+  GUARD_SORT,
+  GUARD_INSERT,
+  GUARD_REMOVE,
+  GUARD_FIND
+};
+
+static void raise_abort(lua_State *L) {
+  lua_pushstring(L, S.abort_msg);
+  lua_error(L);
+}
+
+static size_t clamp_units(lua_Integer n) {
+  if (n <= 0) return 0;
+  return n > BUDGET_LOAD ? (size_t)BUDGET_LOAD : (size_t)n;
+}
+
+/* luaL_len (honouring __len, like the table library) of argument 1 when it's a table, else 0. */
+static lua_Integer table_len(lua_State *L) {
+  return lua_type(L, 1) == LUA_TTABLE ? luaL_len(L, 1) : 0;
+}
+
+static lua_Integer int_arg(lua_State *L, int idx, lua_Integer fallback) {
+  int ok = 0;
+  lua_Integer v = lua_tointegerx(L, idx, &ok);
+  return ok ? v : fallback;
+}
+
+/* Wraps xpcall's message handler: once the budget is gone it returns the error untouched instead of
+ * running pack code, which may be running with hooks off. */
+static int l_message_handler(lua_State *L) {
+  if (S.abort_msg) return 1;
+  lua_pushvalue(L, lua_upvalueindex(1));
+  lua_insert(L, 1);
+  lua_call(L, lua_gettop(L) - 1, 1);
+  return 1;
+}
+
+static void pre_charge(lua_State *L, int kind) {
+  switch (kind) {
+  case GUARD_XPCALL:
+    if (lua_type(L, 2) == LUA_TFUNCTION) {
+      lua_pushvalue(L, 2);
+      lua_pushcclosure(L, l_message_handler, 1);
+      lua_replace(L, 2);
+    }
+    break;
+  case GUARD_SETMETATABLE:
+    if (lua_type(L, 2) == LUA_TTABLE) {
+      lua_pushliteral(L, "__gc");
+      bool has_gc = lua_rawget(L, 2) != LUA_TNIL;
+      lua_pop(L, 1);
+      if (has_gc) luaL_error(L, "setmetatable: __gc metamethods are not allowed in packs");
+    }
+    break;
+  case GUARD_REP: {
+    /* An empty string and separator loop n times copying nothing; anything else allocates its
+     * result. */
+    size_t len = 0;
+    size_t sep = 0;
+    if (lua_type(L, 1) == LUA_TSTRING) lua_tolstring(L, 1, &len);
+    if (lua_type(L, 3) == LUA_TSTRING) lua_tolstring(L, 3, &sep);
+    if (len == 0 && sep == 0) sd_pack_charge(L, clamp_units(int_arg(L, 2, 0)));
+    break;
+  }
+  case GUARD_MOVE: {
+    lua_Integer f = int_arg(L, 2, 0);
+    lua_Integer e = int_arg(L, 3, 0);
+    lua_Unsigned span = (lua_Unsigned)e - (lua_Unsigned)f; /* e - f without signed overflow */
+    if (e >= f)
+      sd_pack_charge(L,
+                     span >= (lua_Unsigned)BUDGET_LOAD ? (size_t)BUDGET_LOAD : (size_t)span + 1u);
+    break;
+  }
+  case GUARD_SORT:
+    sd_pack_charge(L, clamp_units(table_len(L)));
+    break;
+  case GUARD_INSERT: /* insert(t, pos, v) shifts len - pos + 1 elements */
+    if (lua_gettop(L) == 3) {
+      lua_Integer n = table_len(L);
+      lua_Integer pos = int_arg(L, 2, n);
+      if (pos >= 1 && pos <= n) sd_pack_charge(L, clamp_units(n - pos + 1));
+    }
+    break;
+  case GUARD_REMOVE: /* remove(t, pos) shifts len - pos elements */
+    if (lua_gettop(L) >= 2) {
+      lua_Integer n = table_len(L);
+      lua_Integer pos = int_arg(L, 2, n);
+      if (pos >= 1 && pos <= n) sd_pack_charge(L, clamp_units(n - pos));
+    }
+    break;
+  default:
+    break;
+  }
+}
+
+static bool has_pattern_specials(const char *p, size_t len) {
+  static const char specials[] = "^$*+?.([%-";
+  for (size_t i = 0; i < len; i++) {
+    if (p[i] != '\0' && memchr(specials, p[i], sizeof(specials) - 1)) return true;
+  }
+  return false;
+}
+
+/* string.find when lstrlib would use lmemfind (plain, or no pattern specials): the same search and
+ * results, with the clock checked as the compared bytes add up. -1 when the original should handle
+ * the call (patterns, and argument errors so their messages stay Lua's). */
+static int plain_find(lua_State *L) {
+  int t1 = lua_type(L, 1);
+  int t2 = lua_type(L, 2);
+  if ((t1 != LUA_TSTRING && t1 != LUA_TNUMBER) || (t2 != LUA_TSTRING && t2 != LUA_TNUMBER))
+    return -1;
+  lua_Integer pos = 1;
+  if (!lua_isnoneornil(L, 3)) {
+    int ok = 0;
+    pos = lua_tointegerx(L, 3, &ok);
+    if (!ok) return -1;
+  }
+  size_t ls = 0;
+  size_t lp = 0;
+  const char *s = lua_tolstring(L, 1, &ls);
+  const char *p = lua_tolstring(L, 2, &lp);
+  if (!lua_toboolean(L, 4) && has_pattern_specials(p, lp)) return -1;
+  /* posrelatI from lstrlib.c */
+  size_t init;
+  if (pos > 0) {
+    init = (size_t)pos - 1u;
+  } else if (pos == 0 || pos < -(lua_Integer)ls) {
+    init = 0;
+  } else {
+    init = (size_t)((lua_Integer)ls + pos);
+  }
+  if (init > ls) {
+    lua_pushnil(L);
+    return 1;
+  }
+  const char *found = NULL;
+  if (lp == 0) {
+    found = s + init;
+  } else if (lp <= ls - init) {
+    const char *at = s + init;
+    size_t left = ls - init - (lp - 1u); /* candidate start positions */
+    size_t work = 0;
+    const char *hit;
+    while (left > 0 && (hit = memchr(at, p[0], left)) != NULL) {
+      if (memcmp(hit + 1, p + 1, lp - 1u) == 0) {
+        found = hit;
+        break;
+      }
+      work += (size_t)(hit - at) + lp;
+      if (work >= FIND_CHECK_BYTES) {
+        work = 0;
+        if (past_deadline()) abort_call(L, "script exceeded its time limit");
+      }
+      left -= (size_t)(hit - at) + 1u;
+      at = hit + 1;
+    }
+  }
+  if (!found) {
+    lua_pushnil(L);
+    return 1;
+  }
+  lua_pushinteger(L, (lua_Integer)(found - s) + 1);
+  lua_pushinteger(L, (lua_Integer)(found - s) + (lua_Integer)lp);
+  return 2;
+}
+
+/* Upvalues: 1 the original function, 2 its name ("string.rep"), 3 its guard_kind. */
+static int l_guarded(lua_State *L) {
+  int kind = (int)lua_tointeger(L, lua_upvalueindex(3));
+  pre_charge(L, kind);
+  int nres = kind == GUARD_FIND ? plain_find(L) : -1;
+  int base = 0;
+  if (nres < 0) {
+    int nargs = lua_gettop(L);
+    lua_pushvalue(L, lua_upvalueindex(1));
+    lua_insert(L, 1);
+    if (lua_pcall(L, nargs, LUA_MULTRET, 0) != LUA_OK) {
+      if (S.abort_msg) raise_abort(L);
+      /* A C function called from C can't find its own name: "bad argument #1 to '?'". */
+      const char *msg = lua_tostring(L, -1);
+      if (msg && strncmp(msg, "bad argument #", 14) == 0 && strstr(msg, "to '?'")) {
+        lua_pushfstring(L, "to '%s'", lua_tostring(L, lua_upvalueindex(2)));
+        luaL_gsub(L, msg, "to '?'", lua_tostring(L, -1));
+      }
+      return lua_error(L);
+    }
+    nres = lua_gettop(L);
+  } else {
+    base = lua_gettop(L) - nres;
+  }
+  if (S.abort_msg) raise_abort(L); /* pcall/xpcall swallowed it */
+  size_t bytes = 0;
+  for (int i = base + 1; i <= base + nres; i++) {
+    if (lua_type(L, i) == LUA_TSTRING) bytes += lua_rawlen(L, i);
+  }
+  sd_pack_charge(L, (size_t)nres + bytes / RESULT_BYTES_PER_UNIT);
+  return nres;
+}
+
+struct guard_override {
+  const char *name;
+  int kind;
+};
+
+/* Wraps every function in the table at the top of the stack ([lib] names it in errors). */
+static void guard_table(lua_State *L, const char *lib, const struct guard_override *overrides) {
+  int t = lua_gettop(L);
+  lua_pushnil(L);
+  while (lua_next(L, t) != 0) {
+    if (lua_type(L, -2) == LUA_TSTRING && lua_type(L, -1) == LUA_TFUNCTION) {
+      const char *name = lua_tostring(L, -2);
+      int kind = GUARD_PLAIN;
+      for (const struct guard_override *o = overrides; o && o->name; o++) {
+        if (strcmp(o->name, name) == 0) kind = o->kind;
+      }
+      lua_pushvalue(L, -2);                   /* key */
+      lua_pushvalue(L, -2);                   /* 1: original */
+      lua_pushfstring(L, "%s.%s", lib, name); /* 2: name */
+      lua_pushinteger(L, kind);               /* 3: kind */
+      lua_pushcclosure(L, l_guarded, 3);
+      lua_rawset(L, t); /* replacing an existing key's value during lua_next is allowed */
+    }
+    lua_pop(L, 1);
+  }
+}
+
+static void guard_globals(lua_State *L) {
+  static const char *const base[] = {"pcall", "xpcall", "setmetatable"};
+  lua_pushglobaltable(L);
+  int g = lua_gettop(L);
+  for (size_t i = 0; i < sizeof(base) / sizeof(base[0]); i++) {
+    lua_getfield(L, g, base[i]);
+    lua_pushstring(L, base[i]);
+    int kind = GUARD_PLAIN;
+    if (strcmp(base[i], "setmetatable") == 0) kind = GUARD_SETMETATABLE;
+    if (strcmp(base[i], "xpcall") == 0) kind = GUARD_XPCALL;
+    lua_pushinteger(L, kind);
+    lua_pushcclosure(L, l_guarded, 3);
+    lua_setfield(L, g, base[i]);
+  }
+  static const struct guard_override string_kinds[] = {
+      {"rep", GUARD_REP}, {"find", GUARD_FIND}, {NULL, 0}};
+  static const struct guard_override table_kinds[] = {{"move", GUARD_MOVE},
+                                                      {"sort", GUARD_SORT},
+                                                      {"insert", GUARD_INSERT},
+                                                      {"remove", GUARD_REMOVE},
+                                                      {NULL, 0}};
+  static const char *const libs[] = {"string", "table", "utf8"};
+  for (size_t i = 0; i < sizeof(libs) / sizeof(libs[0]); i++) {
+    lua_getfield(L, g, libs[i]);
+    guard_table(L, libs[i], i == 0 ? string_kinds : i == 1 ? table_kinds : NULL);
+    lua_pop(L, 1);
+  }
+  lua_pop(L, 1);
+}
+
+/* ---- setup ----------------------------------------------------------------------------------- */
+
+static void remove_global(lua_State *L, const char *name) {
+  lua_pushnil(L);
+  lua_setglobal(L, name);
+}
+
+static void register_api(lua_State *L) {
+  static const luaL_Reg pack_funcs[] = {{"require", l_pack_require}, {NULL, NULL}};
+  luaL_newlib(L, pack_funcs);
+  lua_setglobal(L, "pack");
+
+  static const luaL_Reg emu_funcs[] = {{"frame", l_emu_frame}, {NULL, NULL}};
+  luaL_newlib(L, emu_funcs);
+  lua_setglobal(L, "emu");
+
+  static const luaL_Reg store_funcs[] = {{"get", l_store_get}, {"set", l_store_set}, {NULL, NULL}};
+  luaL_newlib(L, store_funcs);
+  lua_setglobal(L, "store");
+
+  lua_pushcfunction(L, l_log);
+  lua_setglobal(L, "log");
+
+  sd_pack_register_helpers(L);
+}
+
+static int setup_body(lua_State *L) {
+  luaL_requiref(L, LUA_GNAME, luaopen_base, 1);
+  luaL_requiref(L, LUA_TABLIBNAME, luaopen_table, 1);
+  luaL_requiref(L, LUA_STRLIBNAME, luaopen_string, 1);
+  luaL_requiref(L, LUA_MATHLIBNAME, luaopen_math, 1);
+  luaL_requiref(L, LUA_UTF8LIBNAME, luaopen_utf8, 1);
+  lua_settop(L, 0);
+  remove_global(L, "dofile");
+  remove_global(L, "loadfile");
+  remove_global(L, "load");
+  remove_global(L, "collectgarbage");
+  remove_global(L, "require");
+  remove_global(L, "print");
+  remove_global(L, "warn");
+  lua_getglobal(L, "string");
+  lua_pushnil(L);
+  lua_setfield(L, -2, "dump");
+  lua_pop(L, 1);
+  guard_globals(L);
+  lua_newtable(L);
+  lua_setfield(L, LUA_REGISTRYINDEX, PACK_CACHE_KEY);
+  lua_newtable(L);
+  lua_setfield(L, LUA_REGISTRYINDEX, STORE_KEY);
+  register_api(L);
+  return 0;
+}
+
+/* ---- public API ------------------------------------------------------------------------------ */
+
+void sd_script_set_memory(sd_mem_fn mem, int cart_map) {
+  S.mem = mem;
+  S.cart_map = cart_map;
+}
+
+const char *sd_script_last_error(void) { return S.last_error; }
+
+bool sd_script_loaded(void) { return S.L != NULL; }
+
+void sd_script_unload(void) {
+  if (S.L) lua_close(S.L);
+  S.L = NULL;
+  S.mem_used = 0;
+  S.write_window = false;
+  S.deny_reason = NULL;
+  S.action_bytes_left = 0;
+  S.store_dirty = false;
+  S.abort_msg = NULL;
+}
+
+/* Pushes the global [name] with raw access. The engine's own lookups run inside protected calls and
+ * skip _G's metamethods: a strict-mode pack (__index raising on unknown globals) must not break
+ * them, and an error or out-of-memory outside a protected call would be a Lua panic (abort) on the
+ * emulation thread. */
+static int raw_global(lua_State *L, const char *name) {
+  lua_pushglobaltable(L);
+  lua_pushstring(L, name);
+  int type = lua_rawget(L, -2);
+  lua_remove(L, -2);
+  return type;
+}
+
+static int init_body(lua_State *L) {
+  if (raw_global(L, "init") != LUA_TFUNCTION) return 0;
+  start_budget(BUDGET_LOAD, TIME_LOAD_MS);
+  lua_call(L, 0, 0);
+  return 0;
+}
+
+static bool fail_load(lua_State *L) {
+  set_error_from(L);
+  sd_script_unload();
+  return false;
+}
+
+bool sd_script_load(const char *source, const char *pack_dir) {
+  sd_script_unload();
+  S.last_error[0] = '\0';
+  S.frame = 0;
+  snprintf(S.pack_dir, sizeof(S.pack_dir), "%s", pack_dir ? pack_dir : ".");
+  lua_State *L = lua_newstate(script_alloc, &S);
+  if (!L) {
+    set_error("could not create the Lua state (out of memory)");
+    return false;
+  }
+  S.L = L;
+  start_budget(BUDGET_LOAD, TIME_LOAD_MS);
+  lua_pushcfunction(L, setup_body);
+  if (lua_pcall(L, 0, 0, 0) != LUA_OK) return fail_load(L);
+  if (luaL_loadbufferx(L, source, strlen(source), "=main.lua", "t") != LUA_OK) return fail_load(L);
+  if (lua_pcall(L, 0, 0, 0) != LUA_OK) return fail_load(L);
+  lua_pushcfunction(L, init_body);
+  if (lua_pcall(L, 0, 0, 0) != LUA_OK) return fail_load(L);
+  return true;
+}
+
+static int tick_body(lua_State *L) {
+  if (raw_global(L, "update") != LUA_TFUNCTION)
+    return luaL_error(L, "pack has no update() function");
+  raw_global(L, "ui");
+  lua_call(L, 1, 1);
+  if (!lua_istable(L, -1)) return luaL_error(L, "update() must return a table");
+  return 1;
+}
+
+char *sd_script_tick(int64_t frame) {
+  S.last_error[0] = '\0';
+  if (!S.L) {
+    set_error("no script loaded");
+    return NULL;
+  }
+  lua_State *L = S.L;
+  S.frame = frame;
+  lua_settop(L, 0);
+  lua_pushcfunction(L, tick_body);
+  start_budget(BUDGET_TICK, TIME_TICK_MS);
+  if (lua_pcall(L, 0, 1, 0) != LUA_OK) {
+    set_error_from(L);
+    lua_settop(L, 0);
+    return NULL;
+  }
+  return pop_json(L, "update()");
+}
+
+struct action_call {
+  const char *name;
+  sd_push_fn push;
+  void *userdata;
+  int nargs;
+};
+
+static int action_body(lua_State *L) {
+  struct action_call *c = lua_touserdata(L, 1);
+  lua_settop(L, 0);
+  if (lua_getglobal(L, "actions") != LUA_TTABLE)
+    return luaL_error(L, "pack has no 'actions' table (for '%s')", c->name);
+  if (lua_getfield(L, 1, c->name) != LUA_TFUNCTION)
+    return luaL_error(L, "pack has no actions.%s() function", c->name);
+  lua_remove(L, 1);
+  luaL_checkstack(L, c->nargs, "too many action arguments");
+  if (c->push && c->nargs > 0) c->push(L, c->userdata);
+  if (lua_gettop(L) != 1 + c->nargs)
+    return luaL_error(L, "action '%s' got the wrong number of arguments", c->name);
+  lua_call(L, c->nargs, 1);
+  return 1;
+}
+
+char *sd_script_action(const char *name, sd_push_fn push_args, void *userdata, int nargs,
+                       const char *deny_reason) {
+  S.last_error[0] = '\0';
+  if (!S.L) {
+    set_error("no script loaded");
+    return NULL;
+  }
+  lua_State *L = S.L;
+  lua_settop(L, 0);
+  int count = nargs < 0 ? 0 : (nargs > ACTION_MAX_ARGS ? ACTION_MAX_ARGS : nargs);
+  struct action_call c = {name, push_args, userdata, push_args ? count : 0};
+  lua_pushcfunction(L, action_body);
+  lua_pushlightuserdata(L, &c);
+  start_budget(BUDGET_TICK, TIME_TICK_MS);
+  /* The window is open for exactly this protected call; lua_pcall returns on success and on every
+   * error. */
+  S.write_window = deny_reason == NULL;
+  S.deny_reason = deny_reason;
+  S.action_bytes_left = SD_SCRIPT_WRITE_MAX_PER_ACTION;
+  int status = lua_pcall(L, 1, 1, 0);
+  S.write_window = false;
+  S.deny_reason = NULL;
+  S.action_bytes_left = 0;
+  if (status != LUA_OK) {
+    set_error_from(L);
+    lua_settop(L, 0);
+    return NULL;
+  }
+  if (!lua_istable(L, -1)) {
+    lua_settop(L, 0);
+    return NULL;
+  }
+  return pop_json(L, "action");
+}
+
+struct push_call {
+  sd_push_fn push;
+  void *userdata;
+};
+
+static int ui_body(lua_State *L) {
+  struct push_call *c = lua_touserdata(L, 1);
+  lua_settop(L, 0);
+  c->push(L, c->userdata);
+  if (!lua_istable(L, 1)) return luaL_error(L, "ui must be a table");
+  lua_setglobal(L, "ui");
+  return 0;
+}
+
+static bool run_push(lua_CFunction body, sd_push_fn push, void *userdata) {
+  S.last_error[0] = '\0';
+  if (!S.L) {
+    set_error("no script loaded");
+    return false;
+  }
+  struct push_call c = {push, userdata};
+  lua_settop(S.L, 0);
+  lua_pushcfunction(S.L, body);
+  lua_pushlightuserdata(S.L, &c);
+  start_budget(BUDGET_TICK, TIME_TICK_MS);
+  if (lua_pcall(S.L, 1, 0, 0) != LUA_OK) {
+    set_error_from(S.L);
+    lua_settop(S.L, 0);
+    return false;
+  }
+  return true;
+}
+
+bool sd_script_set_ui(sd_push_fn push_table, void *userdata) {
+  return run_push(ui_body, push_table, userdata);
+}
+
+static int store_load_body(lua_State *L) {
+  struct push_call *c = lua_touserdata(L, 1);
+  lua_settop(L, 0);
+  c->push(L, c->userdata); /* 1: the loaded table */
+  if (!lua_istable(L, 1)) return luaL_error(L, "store must be a table");
+  lua_newtable(L); /* 2: the new store */
+  int count = 0;
+  lua_pushnil(L);
+  while (lua_next(L, 1) != 0) {
+    if (count < SD_STORE_MAX_KEYS && lua_type(L, -2) == LUA_TSTRING && !lua_isnil(L, -1) &&
+        store_value_problem(L, -1) == NULL) {
+      size_t klen;
+      const char *key = lua_tolstring(L, -2, &klen);
+      if (store_valid_key(key, klen)) {
+        lua_pushvalue(L, -2);
+        lua_pushvalue(L, -2);
+        lua_rawset(L, 2);
+        count++;
+      }
+    }
+    lua_pop(L, 1);
+  }
+  if (json_size(L, 2) > SD_STORE_MAX_BYTES) {
+    lua_pop(L, 1);
+    lua_newtable(L);
+  }
+  lua_setfield(L, LUA_REGISTRYINDEX, STORE_KEY);
+  return 0;
+}
+
+bool sd_script_store_load(sd_push_fn push_table, void *userdata) {
+  return run_push(store_load_body, push_table, userdata);
+}
+
+static int store_get_body(lua_State *L) {
+  lua_getfield(L, LUA_REGISTRYINDEX, STORE_KEY);
+  return 1;
+}
+
+char *sd_script_store_take(void) {
+  if (!S.L || !S.store_dirty) return NULL;
+  lua_settop(S.L, 0);
+  lua_pushcfunction(S.L, store_get_body);
+  if (lua_pcall(S.L, 0, 1, 0) != LUA_OK) {
+    set_error_from(S.L);
+    lua_settop(S.L, 0);
+    return NULL;
+  }
+  char *json = pop_json(S.L, "store");
+  if (json) S.store_dirty = false;
+  return json;
+}
