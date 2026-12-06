@@ -1,0 +1,20 @@
+/* SNES Duo demo pack: original styles, no game art. */
+:root { background: #14182a; color: #eef1ff; font-size: 16px; }
+.screen { padding: 16px; gap: 12px; }
+.title { font-size: 20px; font-weight: bold; color: #ffcf4a; }
+.tab-bar { gap: 8px; }
+.tab { padding: 10px 18px; border-radius: 8px; background: #262c45; }
+.tab:active { background: #3d5afe; }
+.panel { gap: 12px; padding-top: 12px; }
+.hero { font-size: 64px; font-weight: bold; }
+bar { height: 18px; background: #262c45; border-radius: 9px; }
+.fill { background: #4caf50; border-radius: 9px; }
+.pips { flex-direction: row; gap: 8px; }
+.pip { width: 24px; height: 24px; border-radius: 12px; border: 2px solid #ffcf4a; }
+.pip.on { background: #ffcf4a; }
+.action { padding: 12px 18px; border-radius: 8px; background: #3d5afe; align-self: flex-start; }
+.action:pressed { background: #2a3eb1; }
+.message { color: #ffcf4a; min-height: 20px; }
+.items { gap: 8px; padding-top: 12px; }
+.item { padding: 10px 14px; border-radius: 8px; background: #262c45; justify-content: space-between; }
+.qty { color: #9aa3c7; }

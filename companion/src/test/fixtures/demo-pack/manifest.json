@@ -1,0 +1,13 @@
+{
+  "id": "snesduo-demo",
+  "name": "SNES Duo demo",
+  "version": "1.0.0",
+  "author": "SNES Duo",
+  "formatVersion": 3,
+  "permissions": ["memory-write"],
+  "match": { "crc32": ["A8F458B5", "7209CCEA"] },
+  "tickHz": 10,
+  "layout": "layout.json",
+  "styles": ["style.css"],
+  "script": "main.lua"
+}
