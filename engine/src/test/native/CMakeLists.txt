@@ -20,6 +20,11 @@ target_include_directories(test_resampler PRIVATE "${ENGINE_SRC}")
 target_link_libraries(test_resampler PRIVATE m)
 add_test(NAME resampler COMMAND test_resampler)
 
+add_executable(test_rewind_ring test_rewind_ring.c "${ENGINE_SRC}/rewind.c")
+target_include_directories(test_rewind_ring PRIVATE "${ENGINE_SRC}")
+target_link_libraries(test_rewind_ring PRIVATE sd_lz4)
+add_test(NAME rewind_ring COMMAND test_rewind_ring)
+
 add_library(sd_host STATIC
   "${ENGINE_SRC}/host.c" "${ENGINE_SRC}/resampler.c" "${ENGINE_SRC}/snes_bridge.cpp")
 target_include_directories(sd_host PUBLIC "${ENGINE_SRC}")
