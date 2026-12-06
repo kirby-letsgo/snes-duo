@@ -4,3 +4,14 @@ This is Lua 5.4.7, released on 13 Jun 2024.
 For installation instructions, license details, and
 further information about Lua, see doc/readme.html.
 
+
+--- SNES Duo local patches -------------------------------------------------------------
+
+This copy runs untrusted companion-pack scripts (engine/src/main/cpp/pack_script.c). The
+embedder's budgets (count hook, wall clock, 16 MiB allocator) can't see work done inside C,
+so these patches keep such work metered or linear:
+
+1. lstrlib.c: pattern matching calls LUA_PATTERN_STEP_HOOK (sd_lua_pattern_step, a clock
+   check) on every match() step and on every iteration of the inner scanning loops of
+   max_expand, matchbalance (%b) and matchbracketclass (sets), so no single step does
+   unmetered O(n) or O(n*m) work. (Pattern length is also capped at 4 KiB by the embedder.)

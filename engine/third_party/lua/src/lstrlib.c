@@ -369,6 +369,18 @@ typedef struct MatchState {
 } MatchState;
 
 
+/* SNES Duo (from gba-duo, extended): pattern matching runs in C, out of reach of the count
+** hook; the embedder checks its time budget from here (engine/src/main/cpp/pack_script.c).
+** Called once per match() step and once per iteration of every inner scanning loop
+** (max_expand, matchbalance, matchbracketclass), so no single step does unmetered O(n) work. */
+#if defined(LUA_PATTERN_STEP_HOOK)
+void LUA_PATTERN_STEP_HOOK (lua_State *L);
+#define PATTERN_STEP(L)	LUA_PATTERN_STEP_HOOK(L)
+#else
+#define PATTERN_STEP(L)	((void)0)
+#endif
+
+
 /* recursive function */
 static const char *match (MatchState *ms, const char *s, const char *p);
 
@@ -444,13 +456,15 @@ static int match_class (int c, int cl) {
 }
 
 
-static int matchbracketclass (int c, const char *p, const char *ec) {
+static int matchbracketclass (MatchState *ms, int c, const char *p,
+                              const char *ec) {
   int sig = 1;
   if (*(p+1) == '^') {
     sig = 0;
     p++;  /* skip the '^' */
   }
   while (++p < ec) {
+    PATTERN_STEP(ms->L);
     if (*p == L_ESC) {
       p++;
       if (match_class(c, uchar(*p)))
@@ -476,7 +490,7 @@ static int singlematch (MatchState *ms, const char *s, const char *p,
     switch (*p) {
       case '.': return 1;  /* matches any char */
       case L_ESC: return match_class(c, uchar(*(p+1)));
-      case '[': return matchbracketclass(c, p, ep-1);
+      case '[': return matchbracketclass(ms, c, p, ep-1);
       default:  return (uchar(*p) == c);
     }
   }
@@ -493,6 +507,7 @@ static const char *matchbalance (MatchState *ms, const char *s,
     int e = *(p+1);
     int cont = 1;
     while (++s < ms->src_end) {
+      PATTERN_STEP(ms->L);
       if (*s == e) {
         if (--cont == 0) return s+1;
       }
@@ -506,8 +521,10 @@ static const char *matchbalance (MatchState *ms, const char *s,
 static const char *max_expand (MatchState *ms, const char *s,
                                  const char *p, const char *ep) {
   ptrdiff_t i = 0;  /* counts maximum expand for item */
-  while (singlematch(ms, s + i, p, ep))
+  while (singlematch(ms, s + i, p, ep)) {
+    PATTERN_STEP(ms->L);
     i++;
+  }
   /* keeps trying to match with the maximum repetitions */
   while (i>=0) {
     const char *res = match(ms, (s+i), ep+1);
@@ -567,18 +584,10 @@ static const char *match_capture (MatchState *ms, const char *s, int l) {
 }
 
 
-/* SNES Duo (from gba-duo): pattern matching runs in C, out of reach of the count hook;
-** the embedder checks its time budget from here (engine/src/main/cpp/pack_script.c). */
-#if defined(LUA_PATTERN_STEP_HOOK)
-void LUA_PATTERN_STEP_HOOK (lua_State *L);
-#endif
-
 static const char *match (MatchState *ms, const char *s, const char *p) {
   if (l_unlikely(ms->matchdepth-- == 0))
     luaL_error(ms->L, "pattern too complex");
-#if defined(LUA_PATTERN_STEP_HOOK)
-  LUA_PATTERN_STEP_HOOK(ms->L);
-#endif
+  PATTERN_STEP(ms->L);
   init: /* using goto to optimize tail recursion */
   if (p != ms->p_end) {  /* end of pattern? */
     switch (*p) {
@@ -615,8 +624,8 @@ static const char *match (MatchState *ms, const char *s, const char *p) {
               luaL_error(ms->L, "missing '[' after '%%f' in pattern");
             ep = classend(ms, p);  /* points to what is next */
             previous = (s == ms->src_init) ? '\0' : *(s - 1);
-            if (!matchbracketclass(uchar(previous), p, ep - 1) &&
-               matchbracketclass(uchar(*s), p, ep - 1)) {
+            if (!matchbracketclass(ms, uchar(previous), p, ep - 1) &&
+               matchbracketclass(ms, uchar(*s), p, ep - 1)) {
               p = ep; goto init;  /* return match(ms, s, ep); */
             }
             s = NULL;  /* match failed */

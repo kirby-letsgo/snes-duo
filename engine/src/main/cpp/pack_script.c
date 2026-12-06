@@ -44,6 +44,8 @@
 #define RESULT_BYTES_PER_UNIT 16u
 /* plain string.find checks the clock after about this many bytes compared. */
 #define FIND_CHECK_BYTES (1u << 20)
+/* Longest pattern for find/match/gmatch/gsub: bracket classes are scanned per subject byte. */
+#define PATTERN_MAX_BYTES 4096u
 #define PACK_CACHE_KEY "sd.pack.cache"
 #define STORE_KEY "sd.store"
 
@@ -364,18 +366,31 @@ static int l_pack_require(lua_State *L) {
 
 /* Output is capped at JSON_MAX_BYTES and the walk at JSON_MAX_STEPS visited values/entries: shared
  * or cyclic tables (t[i] = t) would otherwise expand exponentially up to the depth limit, in C,
- * beyond the budgets. */
+ * beyond the budgets. The walk is also charged to the running call's budget, one instruction per
+ * visited value/entry, with the clock checked every JSON_CHECK_STEPS. */
+#define JSON_CHECK_STEPS 4096u
+
 struct json_buf {
   char *data;
   size_t len;
   size_t cap;
   size_t steps;
   bool failed;
+  const char *over_budget; /* why the walk stopped, when it ran out of budget */
 };
 
-/* Counts one unit of walking work; false (and failed) once over the cap. */
+/* Counts one unit of walking work; false (and failed) once over the cap or the budget. */
 static bool json_step(struct json_buf *b) {
-  if (!b->failed && ++b->steps > JSON_MAX_STEPS) b->failed = true;
+  if (b->failed) return false;
+  if (++b->steps > JSON_MAX_STEPS) b->failed = true;
+  if ((b->steps % JSON_CHECK_STEPS) == 0) {
+    S.left -= (long)JSON_CHECK_STEPS;
+    if (S.left <= 0)
+      b->over_budget = "script exceeded its instruction budget";
+    else if (past_deadline())
+      b->over_budget = "script exceeded its time limit";
+    if (b->over_budget) b->failed = true;
+  }
   return !b->failed;
 }
 
@@ -589,8 +604,12 @@ static char *pop_json(lua_State *L, const char *what) {
   lua_pop(L, 1);
   if (status != LUA_OK || b.failed || !b.data) {
     free(b.data);
-    char message[128];
-    snprintf(message, sizeof(message), "%s result could not be converted (too large?)", what);
+    char message[160];
+    if (b.over_budget) {
+      snprintf(message, sizeof(message), "converting the %s result: %s", what, b.over_budget);
+    } else {
+      snprintf(message, sizeof(message), "%s result could not be converted (too large?)", what);
+    }
     set_error(message);
     return NULL;
   }
@@ -688,7 +707,9 @@ static int l_store_set(lua_State *L) {
  *  - __gc finalizers run with hooks off (lgc.c GCTM), so a looping finalizer hung the thread;
  *  - C loops nothing charged: string.rep('', huge), table.move/insert/remove over huge ranges or
  *    __len, plain string.find (lmemfind is O(n*m)), and long C calls in a tight loop overshooting
- *    the clock up to 200-fold (the hook checks it every HOOK_INTERVAL instructions).
+ *    the clock up to 200-fold (the hook checks it every HOOK_INTERVAL instructions);
+ *  - pattern matching: lstrlib.c calls sd_lua_pattern_step per step and per inner scanning loop
+ *    iteration (local patch), and patterns are capped at PATTERN_MAX_BYTES.
  * So every function of string/table/utf8, plus pcall, xpcall and setmetatable, is wrapped: a
  * pre-charge for the loops above, the call in a protected call (errors re-raised with the
  * function's name filled in), then its results charged and the budget (clock included) checked;
@@ -702,7 +723,8 @@ enum guard_kind {
   GUARD_SORT,
   GUARD_INSERT,
   GUARD_REMOVE,
-  GUARD_FIND
+  GUARD_FIND,
+  GUARD_PATTERN
 };
 
 static void raise_abort(lua_State *L) {
@@ -736,8 +758,17 @@ static int l_message_handler(lua_State *L) {
   return 1;
 }
 
+/* Pattern argument 2 of find/match/gmatch/gsub: at most PATTERN_MAX_BYTES. */
+static void check_pattern(lua_State *L) {
+  if (lua_type(L, 2) == LUA_TSTRING && lua_rawlen(L, 2) > PATTERN_MAX_BYTES)
+    luaL_error(L, "pattern too long (at most %d bytes)", (int)PATTERN_MAX_BYTES);
+}
+
 static void pre_charge(lua_State *L, int kind) {
   switch (kind) {
+  case GUARD_PATTERN:
+    check_pattern(L);
+    break;
   case GUARD_XPCALL:
     if (lua_type(L, 2) == LUA_TFUNCTION) {
       lua_pushvalue(L, 2);
@@ -870,6 +901,7 @@ static int l_guarded(lua_State *L) {
   int kind = (int)lua_tointeger(L, lua_upvalueindex(3));
   pre_charge(L, kind);
   int nres = kind == GUARD_FIND ? plain_find(L) : -1;
+  if (kind == GUARD_FIND && nres < 0) check_pattern(L); /* a pattern search, not a plain one */
   int base = 0;
   if (nres < 0) {
     int nargs = lua_gettop(L);
@@ -940,7 +972,8 @@ static void guard_globals(lua_State *L) {
     lua_setfield(L, g, base[i]);
   }
   static const struct guard_override string_kinds[] = {
-      {"rep", GUARD_REP}, {"find", GUARD_FIND}, {NULL, 0}};
+      {"rep", GUARD_REP},        {"find", GUARD_FIND},    {"match", GUARD_PATTERN},
+      {"gmatch", GUARD_PATTERN}, {"gsub", GUARD_PATTERN}, {NULL, 0}};
   static const struct guard_override table_kinds[] = {{"move", GUARD_MOVE},
                                                       {"sort", GUARD_SORT},
                                                       {"insert", GUARD_INSERT},
@@ -1255,6 +1288,7 @@ static int store_get_body(lua_State *L) {
 char *sd_script_store_take(void) {
   if (!S.L || !S.store_dirty) return NULL;
   lua_settop(S.L, 0);
+  start_budget(BUDGET_TICK, TIME_TICK_MS); /* the JSON walk is charged; the last call's is spent */
   lua_pushcfunction(S.L, store_get_body);
   if (lua_pcall(S.L, 0, 1, 0) != LUA_OK) {
     set_error_from(S.L);
