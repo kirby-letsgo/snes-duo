@@ -1,0 +1,138 @@
+/* Adapted from gba-duo v1.0.5 (https://github.com/khumam/gba-duo), GPL-3.0-or-later. */
+/*
+ * GBADuo built-in companion styles. Applied before a pack's own stylesheets, so
+ * any rule here can be overridden. They reproduce how layouts looked before
+ * packs could use CSS, so older packs render the same.
+ *
+ * Element names are the widget types (column, row, box, text, bar, image,
+ * spacer, list, tabs, pages, button) plus the parts the renderer generates:
+ *   bar > fill, bar > label      the bar's fill and its label
+ *   tabs > tab-bar > tab         the tab strip and each tab (`tab:active` = selected)
+ *   tabs > tab-content           the area showing the selected tab
+ *   list > empty                 the "empty" text of a list with no items
+ * Each part also carries a class of the same name (`.fill`, `.tab`, ...).
+ */
+
+:root {
+    width: 100%;
+    height: 100%;
+    color: #ffffff;
+    font-size: 14px;
+}
+
+column, list {
+    display: flex;
+    flex-direction: column;
+}
+
+row {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+}
+
+box {
+    display: flex;
+    flex-direction: column;
+}
+
+image {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+    image-rendering: pixelated;
+}
+
+spacer {
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+}
+
+bar {
+    display: stack;
+    height: 12px;
+    background-color: rgba(108, 74, 182, 0.3);
+    accent-color: #6c4ab6;
+}
+
+bar > fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+}
+
+bar > label {
+    align-self: center;
+    justify-self: center;
+    font-size: 10px;
+    white-space: nowrap;
+}
+
+/* `flex: 1 1 auto` lets tabs (and tab-content below) actually fill whatever space their
+ * own flex-column parent gives them instead of sizing to content only — the default
+ * flex-grow is 0, so without this a tabs/tab-content box stays exactly as tall as its
+ * content even when its parent has more room to give. `min-height: 0` is the necessary
+ * companion: a flex item's default min-height is auto (never shrink below content), which
+ * would otherwise stop this from ever bounding *below* its content's natural height — the
+ * exact case that matters for a scrollable list inside a tab: without it, a `list` with
+ * `overflow: auto` never gets an actual bounded height to clip against, so there's nothing
+ * to scroll. */
+tabs {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* Never squeezed by a tall tab-content: with tabs filling its parent and min-height
+ * auto treated as 0, a shrinking flex column would otherwise take height from the strip
+ * too, in proportion to its size. */
+tab-bar {
+    display: flex;
+    flex-direction: row;
+    flex-shrink: 0;
+}
+
+tab {
+    padding: 8px 12px;
+    color: #888888;
+}
+
+tab:active {
+    color: #ffffff;
+}
+
+tab-content {
+    display: stack;
+    place-items: stretch;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+empty {
+    color: #888888;
+}
+
+pages {
+    display: stack;
+    place-items: stretch;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+button {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+button:pressed {
+    opacity: 0.7;
+}
