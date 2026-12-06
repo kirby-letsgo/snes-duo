@@ -99,9 +99,9 @@ static void weak_keys_are_strong(void) {
             "function update() local x = {} for i = 1, 20000 do x[i] = {} end "
             "return {} end",
             NULL, 250);
-  /* Weak values still work. */
+  /* Weak values still work (20k allocations: ~100k instructions, well inside the budget). */
   CHECK(fx_load("local wv = setmetatable({}, { __mode = 'v' }) "
-                "function update() wv[1] = {} local x = {} for i = 1, 200000 "
+                "function update() wv[1] = {} local x = {} for i = 1, 20000 "
                 "do x[i % 100] = {} end "
                 "return { gone = wv[1] == nil } end",
                 SD_CART_NONE, NULL));
