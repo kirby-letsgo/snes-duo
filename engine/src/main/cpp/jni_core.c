@@ -22,6 +22,18 @@ JNIEXPORT void JNICALL FN(unload)(JNIEnv *env, jobject thiz) {
   sd_core_unload();
 }
 
+JNIEXPORT jboolean JNICALL FN(flushSram)(JNIEnv *env, jobject thiz) {
+  (void)env;
+  (void)thiz;
+  return sd_core_sram_flush() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL FN(sramChanged)(JNIEnv *env, jobject thiz) {
+  (void)env;
+  (void)thiz;
+  return sd_core_sram_changed() ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT void JNICALL FN(runFrame)(JNIEnv *env, jobject thiz, jint buttons) {
   (void)env;
   (void)thiz;

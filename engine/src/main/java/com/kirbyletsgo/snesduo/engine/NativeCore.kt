@@ -11,11 +11,23 @@ object NativeCore {
         System.loadLibrary("snesduo")
     }
 
-    /** Loads the ROM file; battery saves live at `<saveDir>/<rom name>.srm`. */
+    /** Loads the ROM file; battery saves live at `<saveDir>/<rom name>.srm` (bsnes's format). */
     external fun load(romPath: String, saveDir: String): Boolean
 
-    /** Unloads the game, writing its battery save. No-op when nothing is loaded. */
+    /** Unloads the game, writing its battery save atomically. No-op when nothing is loaded. */
     external fun unload()
+
+    /**
+     * Writes the battery save now, atomically (temp folder, fsync, rename — the same bytes bsnes writes
+     * on unload). False if a file couldn't be written; the previous save is then still intact.
+     */
+    external fun flushSram(): Boolean
+
+    /**
+     * True when battery save RAM changed since it was loaded or last written.
+     * Compares all of it: call every few frames.
+     */
+    external fun sramChanged(): Boolean
 
     /** Runs one frame with [buttons] (see [SnesButtons]) held on controller 1. */
     external fun runFrame(buttons: Int)
