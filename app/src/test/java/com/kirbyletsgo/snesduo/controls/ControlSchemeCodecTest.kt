@@ -46,7 +46,9 @@ class ControlSchemeCodecTest {
 
     @Test fun `invalid actions are dropped`() {
         val base = ControlSchemeCodec.encode(default.copy(actions = emptyMap()))
-        val text = "$base;a.QUICK_SAVE=s$KEYCODE_BUTTON_A;a.QUICK_LOAD=h$KEYCODE_BUTTON_R1;a.EXIT=s$KEYCODE_BACK;a.NEXT_SLOT=x5"
+        val actions = "a.QUICK_SAVE=s$KEYCODE_BUTTON_A;a.QUICK_LOAD=h$KEYCODE_BUTTON_R1;" +
+            "a.EXIT=s$KEYCODE_BACK;a.NEXT_SLOT=x5"
+        val text = "$base;$actions"
         val decoded = ControlSchemeCodec.decode(text)
         assertNull(decoded.actions[HotkeyAction.QUICK_SAVE]) // a game button's key
         assertNull(decoded.actions[HotkeyAction.QUICK_LOAD]) // combo without a hotkey button
