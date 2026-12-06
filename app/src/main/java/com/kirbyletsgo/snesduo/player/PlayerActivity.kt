@@ -12,7 +12,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import com.kirbyletsgo.snesduo.rom.StagedRom
+import com.kirbyletsgo.snesduo.launch.LaunchTarget
 
 /** Plays one game full-screen on the display it was opened on. BACK quits (quick menu arrives in plan 2). */
 class PlayerActivity : ComponentActivity() {
@@ -103,9 +103,13 @@ class PlayerActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_ROM_PATH = "rom_path"
         private const val EXTRA_SAVE_DIR = "save_dir"
+        private const val EXTRA_CRC = "crc32"
+        private const val EXTRA_TITLE = "title"
 
-        fun intent(context: Context, staged: StagedRom): Intent = Intent(context, PlayerActivity::class.java)
-            .putExtra(EXTRA_ROM_PATH, staged.romFile.absolutePath)
-            .putExtra(EXTRA_SAVE_DIR, staged.saveDir.absolutePath)
+        fun intent(context: Context, target: LaunchTarget): Intent = Intent(context, PlayerActivity::class.java)
+            .putExtra(EXTRA_ROM_PATH, target.romFile.absolutePath)
+            .putExtra(EXTRA_SAVE_DIR, target.saveDir.absolutePath)
+            .putExtra(EXTRA_CRC, target.crc32)
+            .putExtra(EXTRA_TITLE, target.title)
     }
 }

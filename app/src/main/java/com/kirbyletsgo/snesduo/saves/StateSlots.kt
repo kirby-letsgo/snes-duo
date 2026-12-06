@@ -2,6 +2,7 @@ package com.kirbyletsgo.snesduo.saves
 
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -37,18 +38,20 @@ object StateFile {
 
     /** The save time from the first [HEADER_BYTES] of [file], without reading the payload. */
     fun readSavedAt(file: File): Long? = try {
-        file.inputStream().use { input ->
-            val buf = ByteArray(HEADER_BYTES)
-            var read = 0
-            while (read < HEADER_BYTES) {
-                val n = input.read(buf, read, HEADER_BYTES - read)
-                if (n < 0) break
-                read += n
-            }
-            if (read < HEADER_BYTES) null else header(buf)?.first
-        }
+        file.inputStream().use { header(readUpTo(it, HEADER_BYTES))?.first }
     } catch (ignored: IOException) {
         null
+    }
+
+    private fun readUpTo(input: InputStream, count: Int): ByteArray {
+        val buf = ByteArray(count)
+        var read = 0
+        while (read < count) {
+            val n = input.read(buf, read, count - read)
+            if (n < 0) break
+            read += n
+        }
+        return buf.copyOf(read)
     }
 
     /** (savedAt, payload length) from a buffer starting with a header, or null. */

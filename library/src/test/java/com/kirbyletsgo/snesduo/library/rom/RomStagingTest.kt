@@ -1,4 +1,4 @@
-package com.kirbyletsgo.snesduo.rom
+package com.kirbyletsgo.snesduo.library.rom
 
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -8,7 +8,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -34,77 +33,44 @@ class RomStagingTest {
         return out.toByteArray()
     }
 
-    @Test fun `stages a plain sfc and names the save folder by title and crc`() {
+    @Test fun `stages a plain sfc as game sfc with its crc`() {
         val rom = romBytes()
-        val staged = RomStaging.stage(
-            ByteArrayInputStream(rom),
-            "Chrono Trigger (USA).sfc",
-            tmp.newFolder("staging"),
-            tmp.newFolder("saves")
-        )
+        val staged = RomStaging.stage(ByteArrayInputStream(rom), "Chrono Trigger (USA).sfc", tmp.newFolder("staging"))
         assertArrayEquals(rom, staged.romFile.readBytes())
         assertEquals("game.sfc", staged.romFile.name)
         assertEquals(crc(rom), staged.crc32)
-        assertEquals("Chrono Trigger (USA) [%08X]".format(crc(rom)), staged.saveDir.name)
-        assertTrue(staged.saveDir.isDirectory)
     }
 
     @Test fun `extracts the first rom from a zip`() {
         val rom = romBytes()
         val zip = zipOf("readme.txt" to "hi".toByteArray(), "__MACOSX/Game.smc" to ByteArray(4), "Game.smc" to rom)
-        val staged = RomStaging.stage(
-            ByteArrayInputStream(zip),
-            "Game.zip",
-            tmp.newFolder("staging"),
-            tmp.newFolder("saves")
-        )
+        val staged = RomStaging.stage(ByteArrayInputStream(zip), "Game.zip", tmp.newFolder("staging"))
         assertArrayEquals(rom, staged.romFile.readBytes())
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun `zip without a rom is rejected`() {
         val zip = zipOf("readme.txt" to "hi".toByteArray())
-        RomStaging.stage(
-            ByteArrayInputStream(zip),
-            "Nothing.zip",
-            tmp.newFolder("staging"),
-            tmp.newFolder("saves")
-        )
+        RomStaging.stage(ByteArrayInputStream(zip), "Nothing.zip", tmp.newFolder("staging"))
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun `non rom file is rejected`() {
-        RomStaging.stage(
-            ByteArrayInputStream(ByteArray(10)),
-            "notes.txt",
-            tmp.newFolder("staging"),
-            tmp.newFolder("saves")
-        )
+        RomStaging.stage(ByteArrayInputStream(ByteArray(10)), "notes.txt", tmp.newFolder("staging"))
     }
 
     @Test fun `crc skips a 512 byte copier header`() {
         val rom = romBytes()
-        val headered = ByteArray(512) + rom
-        val file = File(tmp.root, "h.smc").apply { writeBytes(headered) }
+        val file = File(tmp.root, "h.smc").apply { writeBytes(ByteArray(512) + rom) }
         assertEquals(crc(rom), RomStaging.crc32Headerless(file))
-    }
-
-    @Test fun `rom entry filter`() {
-        assertTrue(RomStaging.isRomEntry("Some Game.SFC"))
-        assertTrue(RomStaging.isRomEntry("dir/game.smc"))
-        assertFalse(RomStaging.isRomEntry("dir/"))
-        assertFalse(RomStaging.isRomEntry("__MACOSX/game.sfc"))
-        assertFalse(RomStaging.isRomEntry("game.gba"))
     }
 
     @Test fun `failed staging leaves the previous rom intact and no tmp file`() {
         val staging = tmp.newFolder("staging")
-        val saves = tmp.newFolder("saves")
         val rom = romBytes()
-        RomStaging.stage(ByteArrayInputStream(rom), "Good.sfc", staging, saves)
-        val zip = zipOf("readme.txt" to "hi".toByteArray())
+        RomStaging.stage(ByteArrayInputStream(rom), "Good.sfc", staging)
         try {
-            RomStaging.stage(ByteArrayInputStream(zip), "Bad.zip", staging, saves)
+            RomStaging.stage(ByteArrayInputStream(zipOf("readme.txt" to "hi".toByteArray())), "Bad.zip", staging)
             fail("expected IllegalArgumentException")
         } catch (expected: IllegalArgumentException) {
             // expected

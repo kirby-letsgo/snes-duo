@@ -24,9 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import com.kirbyletsgo.snesduo.launch.LaunchTarget
+import com.kirbyletsgo.snesduo.library.rom.RomFiles
+import com.kirbyletsgo.snesduo.library.rom.RomStaging
 import com.kirbyletsgo.snesduo.player.PlayerActivity
-import com.kirbyletsgo.snesduo.rom.RomStaging
-import com.kirbyletsgo.snesduo.rom.StagedRom
+import com.kirbyletsgo.snesduo.saves.SaveFolders
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,23 +60,26 @@ class MainActivity : ComponentActivity() {
             val result = withContext(Dispatchers.IO) { runCatching { stageFromUri(uri) } }
             loading = false
             result
-                .onSuccess { staged ->
+                .onSuccess { target ->
                     status = null
-                    play(staged)
+                    play(target)
                 }.onFailure { status = it.message ?: "Couldn't open that file" }
         }
     }
 
-    private fun play(staged: StagedRom) {
-        startActivity(PlayerActivity.intent(this, staged))
+    private fun play(target: LaunchTarget) {
+        startActivity(PlayerActivity.intent(this, target))
     }
 
-    private fun stageFromUri(uri: Uri): StagedRom {
+    private fun stageFromUri(uri: Uri): LaunchTarget {
         val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
             ?: "game.sfc"
         val input = contentResolver.openInputStream(uri) ?: error("Couldn't read that file")
-        return input.use { RomStaging.stage(it, name, File(cacheDir, "staged"), File(filesDir, "saves")) }
+        val staged = input.use { RomStaging.stage(it, name, File(cacheDir, "staged")) }
+        val title = RomFiles.titleFromFileName(name)
+        val saveDir = SaveFolders.forGame(File(filesDir, "saves"), title, staged.crc32)
+        return LaunchTarget(staged.romFile, saveDir, staged.crc32, title)
     }
 }
 
