@@ -10,6 +10,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -94,5 +95,21 @@ class RomStagingTest {
         assertFalse(RomStaging.isRomEntry("dir/"))
         assertFalse(RomStaging.isRomEntry("__MACOSX/game.sfc"))
         assertFalse(RomStaging.isRomEntry("game.gba"))
+    }
+
+    @Test fun `failed staging leaves the previous rom intact and no tmp file`() {
+        val staging = tmp.newFolder("staging")
+        val saves = tmp.newFolder("saves")
+        val rom = romBytes()
+        RomStaging.stage(ByteArrayInputStream(rom), "Good.sfc", staging, saves)
+        val zip = zipOf("readme.txt" to "hi".toByteArray())
+        try {
+            RomStaging.stage(ByteArrayInputStream(zip), "Bad.zip", staging, saves)
+            fail("expected IllegalArgumentException")
+        } catch (expected: IllegalArgumentException) {
+            // expected
+        }
+        assertArrayEquals(rom, File(staging, "game.sfc").readBytes())
+        assertEquals(listOf("game.sfc"), staging.list()!!.toList())
     }
 }

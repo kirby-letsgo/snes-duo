@@ -22,6 +22,9 @@ object ScreenFit {
     ): Viewport {
         if (aspect == AspectMode.STRETCH) return Viewport(0, 0, surfaceWidth, surfaceHeight)
         val (baseW, baseH) = baseSize(videoWidth, videoHeight)
+        if (minOf(baseW, baseH, surfaceWidth, surfaceHeight) <= 0) {
+            return Viewport(0, 0, maxOf(surfaceWidth, 0), maxOf(surfaceHeight, 0))
+        }
         val shape = aspect.ratio ?: (baseW.toFloat() / baseH)
         val (w, h) = when {
             integer -> {
@@ -32,6 +35,7 @@ object ScreenFit {
             surfaceWidth / shape <= surfaceHeight -> surfaceWidth to (surfaceWidth / shape).roundToInt()
             else -> (surfaceHeight * shape).roundToInt() to surfaceHeight
         }
+        // Negative x/y (picture larger than the surface in integer mode) is intentional: glViewport crops, centred.
         return Viewport((surfaceWidth - w) / 2, (surfaceHeight - h) / 2, w, h)
     }
 }

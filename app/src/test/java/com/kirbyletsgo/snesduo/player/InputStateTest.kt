@@ -40,4 +40,11 @@ class InputStateTest {
         input.onHat(0f, 0f)
         assertEquals(SnesButtons.R, input.buttons)
     }
+
+    @Test fun `clear releases keys and hat`() {
+        input.onKey(KeyEvent.KEYCODE_BUTTON_R1, true)
+        input.onHat(-1f, 0f)
+        input.clear()
+        assertEquals(0, input.buttons)
+    }
 }

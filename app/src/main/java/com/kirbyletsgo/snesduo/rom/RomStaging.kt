@@ -2,6 +2,8 @@ package com.kirbyletsgo.snesduo.rom
 
 import java.io.File
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.CRC32
 import java.util.zip.ZipInputStream
 
@@ -25,11 +27,17 @@ object RomStaging {
     fun stage(input: InputStream, displayName: String, stagingDir: File, savesRoot: File): StagedRom {
         stagingDir.mkdirs()
         val rom = File(stagingDir, "game.sfc")
-        if (displayName.lowercase().endsWith(".zip")) {
-            extractRom(input, rom)
-        } else {
-            require(isRomName(displayName)) { "Not a SNES ROM: $displayName" }
-            rom.outputStream().use { input.copyTo(it) }
+        val tmp = File(stagingDir, "game.sfc.tmp")
+        try {
+            if (displayName.lowercase().endsWith(".zip")) {
+                extractRom(input, tmp)
+            } else {
+                require(isRomName(displayName)) { "Not a SNES ROM: $displayName" }
+                tmp.outputStream().use { input.copyTo(it) }
+            }
+            Files.move(tmp.toPath(), rom.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            tmp.delete()
         }
         val crc = crc32Headerless(rom)
         val title = displayName.substringBeforeLast('.').replace(UNSAFE_NAME_CHARS, "_").take(80)

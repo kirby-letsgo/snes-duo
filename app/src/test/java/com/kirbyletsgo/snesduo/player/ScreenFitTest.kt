@@ -39,4 +39,8 @@ class ScreenFitTest {
         assertEquals(256 to 239, ScreenFit.baseSize(512, 478))
         assertEquals(256 to 224, ScreenFit.baseSize(256, 224))
     }
+
+    @Test fun `empty video size returns the full surface without throwing`() {
+        assertEquals(Viewport(0, 0, 1920, 1080), ScreenFit.viewport(1920, 1080, 0, 0, AspectMode.PIXEL_PERFECT, true))
+    }
 }

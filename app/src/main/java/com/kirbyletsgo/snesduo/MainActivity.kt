@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
 /** Temporary home screen until the library (plan 2): pick a ROM file and play it. */
 class MainActivity : ComponentActivity() {
     private var status by mutableStateOf<String?>(null)
+    private var loading by mutableStateOf(false)
 
     private val pickRom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) open(uri)
@@ -44,15 +45,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                HomeScreen(status = status, onOpen = { pickRom.launch(arrayOf("*/*")) })
+                HomeScreen(status = status, loading = loading, onOpen = { pickRom.launch(arrayOf("*/*")) })
             }
         }
     }
 
     private fun open(uri: Uri) {
+        if (loading) return
+        loading = true
         status = "Loading…"
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { stageFromUri(uri) } }
+            loading = false
             result
                 .onSuccess { staged ->
                     status = null
@@ -75,7 +79,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun HomeScreen(status: String?, onOpen: () -> Unit) {
+private fun HomeScreen(status: String?, loading: Boolean, onOpen: () -> Unit) {
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -84,7 +88,7 @@ private fun HomeScreen(status: String?, onOpen: () -> Unit) {
         ) {
             Text("SNES Duo", style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(24.dp))
-            Button(onClick = onOpen) { Text("Open ROM") }
+            Button(onClick = onOpen, enabled = !loading) { Text("Open ROM") }
             if (status != null) {
                 Spacer(Modifier.height(16.dp))
                 Text(status)

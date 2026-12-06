@@ -57,9 +57,15 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        input.clear()
         emu?.paused = true
         gameView.onPause()
         super.onStop()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) input.clear()
     }
 
     override fun onDestroy() {

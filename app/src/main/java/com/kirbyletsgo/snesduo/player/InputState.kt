@@ -26,6 +26,12 @@ class InputState {
             (if (y > HAT_THRESHOLD) SnesButtons.DOWN else 0)
     }
 
+    /** Releases everything, e.g. when the window loses focus and key-up events would be missed. */
+    fun clear() {
+        keys = 0
+        hat = 0
+    }
+
     private companion object {
         const val HAT_THRESHOLD = 0.5f
         val KEY_MAP = mapOf(
