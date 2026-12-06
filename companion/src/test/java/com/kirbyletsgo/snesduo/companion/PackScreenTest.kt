@@ -38,7 +38,13 @@ class PackScreenTest {
     fun `manifest screen is parsed with fallbacks`() {
         assertEquals(PackScreen.DEFAULT, PackScreen.parse(null))
         assertEquals(PackScreen(640f, 480f), PackScreen.parse(JSONObject("""{"width":640,"height":480}""")))
-        assertEquals(PackScreen(538f, 468f, PackScreen.Fit.NATIVE), PackScreen.parse(JSONObject("""{"fit":"native"}""")))
-        assertEquals(PackScreen.DEFAULT, PackScreen.parse(JSONObject("""{"width":-5,"height":"big","fit":"stretch"}""")))
+        assertEquals(
+            PackScreen(538f, 468f, PackScreen.Fit.NATIVE),
+            PackScreen.parse(JSONObject("""{"fit":"native"}"""))
+        )
+        assertEquals(
+            PackScreen.DEFAULT,
+            PackScreen.parse(JSONObject("""{"width":-5,"height":"big","fit":"stretch"}"""))
+        )
     }
 }

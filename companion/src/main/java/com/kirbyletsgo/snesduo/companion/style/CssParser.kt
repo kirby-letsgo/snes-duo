@@ -14,7 +14,12 @@ import java.io.File
  */
 object CssParser {
 
-    fun parse(css: String, baseDir: File? = null, packDir: File? = null, sourceName: String = "stylesheet"): Stylesheet {
+    fun parse(
+        css: String,
+        baseDir: File? = null,
+        packDir: File? = null,
+        sourceName: String = "stylesheet"
+    ): Stylesheet {
         val warnings = mutableListOf<CssWarning>()
         val rules = mutableListOf<Rule>()
         val fontFaces = mutableListOf<FontFace>()
@@ -31,13 +36,16 @@ object CssParser {
         sourceName: String,
         rules: MutableList<Rule>,
         fontFaces: MutableList<FontFace>,
-        warnings: MutableList<CssWarning>,
+        warnings: MutableList<CssWarning>
     ) {
         var i = 0
         while (i < text.length) {
             val open = text.indexOf('{', i)
             if (open < 0) {
-                if (text.substring(i).isNotBlank()) warnings += CssWarning("$sourceName: unexpected '${text.substring(i).trim().take(40)}'")
+                if (text.substring(i).isNotBlank()) {
+                    warnings +=
+                        CssWarning("$sourceName: unexpected '${text.substring(i).trim().take(40)}'")
+                }
                 break
             }
             val close = matchingBrace(text, open)
@@ -55,12 +63,15 @@ object CssParser {
                 prelude.startsWith("@media", ignoreCase = true) -> {
                     val query = MediaQuery.parse(prelude.substring(6))
                     if (query == null) {
-                        warnings += CssWarning("$sourceName: unsupported media query '${prelude.take(60)}', block skipped")
+                        warnings +=
+                            CssWarning("$sourceName: unsupported media query '${prelude.take(60)}', block skipped")
                     } else {
                         parseBlock(body, media + query, baseDir, packDir, sourceName, rules, fontFaces, warnings)
                     }
                 }
-                prelude.startsWith("@") -> warnings += CssWarning("$sourceName: unsupported at-rule '${prelude.take(40)}' skipped")
+                prelude.startsWith("@") ->
+                    warnings +=
+                        CssWarning("$sourceName: unsupported at-rule '${prelude.take(40)}' skipped")
                 else -> {
                     val selectors = Selector.parseList(prelude)
                     if (selectors == null) {
@@ -75,7 +86,12 @@ object CssParser {
     }
 
     /** Declarations of a rule body or a `style` object string (`a: 1; b: 2`). */
-    fun parseDeclarations(body: String, baseDir: File?, sourceName: String = "style", warnings: MutableList<CssWarning> = mutableListOf()): List<Declaration> {
+    fun parseDeclarations(
+        body: String,
+        baseDir: File?,
+        sourceName: String = "style",
+        warnings: MutableList<CssWarning> = mutableListOf()
+    ): List<Declaration> {
         val result = mutableListOf<Declaration>()
         for (raw in splitDeclarations(body)) {
             val colon = raw.indexOf(':')
@@ -91,7 +107,13 @@ object CssParser {
     }
 
     /** Validates one declaration (unless it uses `var()`, which can only be checked once resolved). */
-    fun declaration(property: String, value: String, baseDir: File?, sourceName: String, warnings: MutableList<CssWarning>): Declaration? {
+    fun declaration(
+        property: String,
+        value: String,
+        baseDir: File?,
+        sourceName: String,
+        warnings: MutableList<CssWarning>
+    ): Declaration? {
         if (value.isEmpty()) {
             warnings += CssWarning("$sourceName: empty value for '$property'")
             return null
@@ -107,7 +129,13 @@ object CssParser {
         return Declaration(property, value, baseDir)
     }
 
-    private fun parseFontFace(body: String, baseDir: File?, packDir: File?, sourceName: String, warnings: MutableList<CssWarning>): FontFace? {
+    private fun parseFontFace(
+        body: String,
+        baseDir: File?,
+        packDir: File?,
+        sourceName: String,
+        warnings: MutableList<CssWarning>
+    ): FontFace? {
         var family: String? = null
         var src: String? = null
         var weight = 400
@@ -119,7 +147,11 @@ object CssParser {
             val value = raw.substring(colon + 1).trim()
             when (property) {
                 "font-family" -> family = CssValues.unquote(value)
-                "src" -> src = CssValues.splitCommas(value).firstNotNullOfOrNull { part -> CssValues.splitSpaces(part).firstNotNullOfOrNull { CssValues.url(it) } }
+                "src" ->
+                    src =
+                        CssValues.splitCommas(value).firstNotNullOfOrNull { part ->
+                            CssValues.splitSpaces(part).firstNotNullOfOrNull { CssValues.url(it) }
+                        }
                 "font-weight" -> weight = Properties.fontWeight(value, 400)
                 "font-style" -> italic = value.trim().lowercase() != "normal"
             }

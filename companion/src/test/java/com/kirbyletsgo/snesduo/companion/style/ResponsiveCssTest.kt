@@ -65,7 +65,7 @@ class ResponsiveCssTest {
               .card { height: 30px; }
               @media (min-width: 9999px) { .card { height: 1px; } }
             }
-            """.trimIndent(),
+            """.trimIndent()
         )
         assertTrue(sheet.warnings.toString(), sheet.warnings.isEmpty())
         val resolver = StyleResolver(emptyList(), listOf(sheet), 538f, 468f)
@@ -93,7 +93,8 @@ class ResponsiveCssTest {
 
     private val ctx = LengthContext(fontSize = 10f, rootFontSize = 14f, viewportWidth = 500f, viewportHeight = 400f)
 
-    private fun len(text: String, allowPercent: Boolean = true) = CssValues.length(text, ctx, allowPercent = allowPercent)
+    private fun len(text: String, allowPercent: Boolean = true) =
+        CssValues.length(text, ctx, allowPercent = allowPercent)
 
     @Test
     fun calcResolvesUnitsRightAway() {
@@ -115,7 +116,7 @@ class ResponsiveCssTest {
 
     @Test
     fun minMaxClamp() {
-        assertEquals(Length.Px(12f), len("min(12px, 5vw)"))   // 5vw = 25px
+        assertEquals(Length.Px(12f), len("min(12px, 5vw)")) // 5vw = 25px
         assertEquals(Length.Px(25f), len("max(12px, 5vw)"))
         assertEquals(Length.Px(18f), len("clamp(12px, 5vw, 18px)"))
         assertEquals(Length.Px(12f), len("clamp(12px, 1vw, 18px)"))
@@ -126,11 +127,11 @@ class ResponsiveCssTest {
 
     @Test
     fun invalidMathIsRefused() {
-        assertNull(len("calc(100%-20px)"))       // + and - need spaces
+        assertNull(len("calc(100%-20px)")) // + and - need spaces
         assertNull(len("calc(10px * 2px)"))
         assertNull(len("calc(10px / 0)"))
-        assertNull(len("calc(10px + 2)"))        // length + number
-        assertNull(len("min(50%, 10px)"))        // can't compare % and px yet
+        assertNull(len("calc(10px + 2)")) // length + number
+        assertNull(len("min(50%, 10px)")) // can't compare % and px yet
         assertNull(len("clamp(1px, 2px)"))
         assertNull(len("calc(10px"))
         assertNull(len("calc(10foo)"))
@@ -139,13 +140,15 @@ class ResponsiveCssTest {
 
     @Test
     fun mathInDeclarationsAndSigns() {
-        val sheet = CssParser.parse(".a { width: calc(100% - 24px); padding: clamp(4px, 2vw, 12px); font-size: clamp(12px, 3vw, 20px); gap: calc(5vw - 30px) }")
+        val sheet = CssParser.parse(
+            ".a { width: calc(100% - 24px); padding: clamp(4px, 2vw, 12px); font-size: clamp(12px, 3vw, 20px); gap: calc(5vw - 30px) }"
+        )
         assertTrue(sheet.warnings.toString(), sheet.warnings.isEmpty())
         val resolver = StyleResolver(emptyList(), listOf(sheet), 500f, 400f)
         val style = resolver.resolve(StyleNode("box", staticClasses = setOf("a")), null)
         assertEquals(Length.Calc(-24f, 100f), style.length("width"))
-        assertEquals(10f, style.padding("left"), 0.001f)       // 2vw = 10px
-        assertEquals(15f, style.fontSizePx, 0.001f)            // 3vw = 15px
+        assertEquals(10f, style.padding("left"), 0.001f) // 2vw = 10px
+        assertEquals(15f, style.fontSizePx, 0.001f) // 3vw = 15px
         // 5vw - 30px = -5px: accepted, then clamped to 0 where a negative makes no sense.
         assertEquals(0f, ContainerStyle.from(style).rowGap, 0.001f)
         // The same rule on a wider screen.
@@ -159,9 +162,17 @@ class ResponsiveCssTest {
     @Test
     fun calcWidthLaysOutAgainstTheContainer() {
         val sheet = CssParser.parse(".a { width: calc(100% - 40px); margin-left: calc(10% + 4px) }")
-        val style = StyleResolver(emptyList(), listOf(sheet)).resolve(StyleNode("box", staticClasses = setOf("a")), null)
+        val style = StyleResolver(
+            emptyList(),
+            listOf(sheet)
+        ).resolve(StyleNode("box", staticClasses = setOf("a")), null)
         val child = Child(10f, 10f, BoxStyle.from(style))
-        val r = LayoutEngine.layout(ContainerStyle(), Constraint.Exactly(300f), Constraint.Exactly(100f), listOf(child)).rects[0]!!
+        val r = LayoutEngine.layout(
+            ContainerStyle(),
+            Constraint.Exactly(300f),
+            Constraint.Exactly(100f),
+            listOf(child)
+        ).rects[0]!!
         assertEquals(260f, r.width, 0.01f)
         assertEquals(34f, r.x, 0.01f)
     }
@@ -170,8 +181,16 @@ class ResponsiveCssTest {
 
     private class Child(val w: Float, val h: Float, override val style: BoxStyle = BoxStyle()) : LayoutChild {
         override fun measure(width: Constraint, height: Constraint) = Size(
-            when (width) { is Constraint.Exactly -> width.px; is Constraint.AtMost -> minOf(width.px, w); Constraint.Unbounded -> w },
-            when (height) { is Constraint.Exactly -> height.px; is Constraint.AtMost -> minOf(height.px, h); Constraint.Unbounded -> h },
+            when (width) {
+                is Constraint.Exactly -> width.px
+                is Constraint.AtMost -> minOf(width.px, w)
+                Constraint.Unbounded -> w
+            },
+            when (height) {
+                is Constraint.Exactly -> height.px
+                is Constraint.AtMost -> minOf(height.px, h)
+                Constraint.Unbounded -> h
+            }
         )
     }
 
@@ -179,20 +198,40 @@ class ResponsiveCssTest {
         display = com.kirbyletsgo.snesduo.companion.layout.Display.GRID,
         columns = GridTracks.parse(columns)!!,
         columnGap = gap,
-        rowGap = gap,
+        rowGap = gap
     )
 
-    private fun xs(columns: String, width: Float, items: Int, gap: Float = 10f): List<Float> =
-        LayoutEngine.layout(grid(columns, gap), Constraint.Exactly(width), Constraint.Unbounded, List(items) { Child(10f, 10f) })
-            .rects.map { it!!.x }
+    private fun xs(columns: String, width: Float, items: Int, gap: Float = 10f): List<Float> = LayoutEngine.layout(
+        grid(columns, gap),
+        Constraint.Exactly(width),
+        Constraint.Unbounded,
+        List(items) {
+            Child(10f, 10f)
+        }
+    )
+        .rects.map { it!!.x }
 
     @Test
     fun autoFillFitsAsManyColumnsAsTheWidthAllows() {
         // 100px columns + 10px gaps: 538px fits 4 (4*100 + 3*10 = 430), 360px fits 3.
-        val wide = LayoutEngine.layout(grid("repeat(auto-fill, minmax(100px, 1fr))"), Constraint.Exactly(538f), Constraint.Unbounded, List(5) { Child(10f, 10f) })
+        val wide = LayoutEngine.layout(
+            grid("repeat(auto-fill, minmax(100px, 1fr))"),
+            Constraint.Exactly(538f),
+            Constraint.Unbounded,
+            List(5) {
+                Child(10f, 10f)
+            }
+        )
         assertEquals(4, wide.rects.map { it!!.x }.distinct().size)
         assertEquals((538f - 30f) / 4f, wide.rects[0]!!.width, 0.01f) // 1fr shares the rest
-        val narrow = LayoutEngine.layout(grid("repeat(auto-fill, minmax(100px, 1fr))"), Constraint.Exactly(360f), Constraint.Unbounded, List(5) { Child(10f, 10f) })
+        val narrow = LayoutEngine.layout(
+            grid("repeat(auto-fill, minmax(100px, 1fr))"),
+            Constraint.Exactly(360f),
+            Constraint.Unbounded,
+            List(5) {
+                Child(10f, 10f)
+            }
+        )
         assertEquals(3, narrow.rects.map { it!!.x }.distinct().size)
         // Always at least one column, even when one doesn't fit.
         assertEquals(1, xs("repeat(auto-fill, 200px)", 120f, 3).distinct().size)
@@ -200,23 +239,58 @@ class ResponsiveCssTest {
 
     @Test
     fun autoFillKeepsEmptyTracksButAutoFitDropsThem() {
-        val fill = LayoutEngine.layout(grid("repeat(auto-fill, minmax(100px, 1fr))"), Constraint.Exactly(538f), Constraint.Unbounded, List(2) { Child(10f, 10f) })
+        val fill = LayoutEngine.layout(
+            grid("repeat(auto-fill, minmax(100px, 1fr))"),
+            Constraint.Exactly(538f),
+            Constraint.Unbounded,
+            List(2) {
+                Child(10f, 10f)
+            }
+        )
         assertEquals((538f - 30f) / 4f, fill.rects[0]!!.width, 0.01f) // 4 tracks, 2 empty
-        val fit = LayoutEngine.layout(grid("repeat(auto-fit, minmax(100px, 1fr))"), Constraint.Exactly(538f), Constraint.Unbounded, List(2) { Child(10f, 10f) })
-        assertEquals((538f - 10f) / 2f, fit.rects[0]!!.width, 0.01f)  // the 2 used tracks share the row
+        val fit = LayoutEngine.layout(
+            grid("repeat(auto-fit, minmax(100px, 1fr))"),
+            Constraint.Exactly(538f),
+            Constraint.Unbounded,
+            List(2) {
+                Child(10f, 10f)
+            }
+        )
+        assertEquals((538f - 10f) / 2f, fit.rects[0]!!.width, 0.01f) // the 2 used tracks share the row
     }
 
     @Test
     fun minmaxFloorWins() {
         // 1fr would be 45px each; the 60px floor wins and the grid overflows rather than shrinking.
-        val r = LayoutEngine.layout(grid("minmax(60px, 1fr) 1fr", gap = 0f), Constraint.Exactly(90f), Constraint.Unbounded, List(2) { Child(10f, 10f) })
+        val r = LayoutEngine.layout(
+            grid("minmax(60px, 1fr) 1fr", gap = 0f),
+            Constraint.Exactly(90f),
+            Constraint.Unbounded,
+            List(2) {
+                Child(10f, 10f)
+            }
+        )
         assertEquals(60f, r.rects[0]!!.width, 0.01f)
         assertEquals(30f, r.rects[1]!!.width, 0.01f)
         // Plenty of room: shared evenly.
-        val roomy = LayoutEngine.layout(grid("minmax(60px, 1fr) 1fr", gap = 0f), Constraint.Exactly(300f), Constraint.Unbounded, List(2) { Child(10f, 10f) })
+        val roomy = LayoutEngine.layout(
+            grid("minmax(60px, 1fr) 1fr", gap = 0f),
+            Constraint.Exactly(300f),
+            Constraint.Unbounded,
+            List(2) {
+                Child(10f, 10f)
+            }
+        )
         assertEquals(150f, roomy.rects[0]!!.width, 0.01f)
         // Fixed max.
-        val fixed = LayoutEngine.layout(grid("minmax(20px, 80px) 1fr", gap = 0f), Constraint.Exactly(300f), Constraint.Unbounded, List(2) { Child(10f, 10f) })
+        val fixed = LayoutEngine.layout(
+            grid("minmax(20px, 80px) 1fr", gap = 0f),
+            Constraint.Exactly(300f),
+            Constraint.Unbounded,
+            List(2) {
+                Child(10f, 10f)
+            }
+        )
         assertEquals(80f, fixed.rects[0]!!.width, 0.01f)
     }
 
@@ -224,13 +298,13 @@ class ResponsiveCssTest {
     fun gridTrackParsing() {
         assertEquals(
             listOf(GridTracks.Track.MinMax(GridTracks.Track.Fixed(Length.Px(100f)), GridTracks.Track.Fr(1f))),
-            GridTracks.parse("minmax(100px, 1fr)"),
+            GridTracks.parse("minmax(100px, 1fr)")
         )
         assertTrue(GridTracks.parse("repeat(auto-fill, 120px)")!!.single() is GridTracks.Track.AutoRepeat)
-        assertNull(GridTracks.parse("repeat(auto-fill, 1fr)"))                 // needs a fixed size
+        assertNull(GridTracks.parse("repeat(auto-fill, 1fr)")) // needs a fixed size
         assertNull(GridTracks.parse("repeat(auto-fill, 10px) repeat(auto-fit, 10px)")) // only one
-        assertNull(GridTracks.parse("minmax(1fr, 100px)"))                     // flexible minimum
-        assertEquals(3, GridTracks.parse("repeat(3, 1fr)")!!.size)            // unchanged
+        assertNull(GridTracks.parse("minmax(1fr, 100px)")) // flexible minimum
+        assertEquals(3, GridTracks.parse("repeat(3, 1fr)")!!.size) // unchanged
     }
 
     @Test
@@ -238,9 +312,16 @@ class ResponsiveCssTest {
         // `grid-template-rows: minmax(0, 1fr) minmax(0, 1fr)` splits a definite height, as `1fr 1fr` did.
         val style = ContainerStyle(
             display = com.kirbyletsgo.snesduo.companion.layout.Display.GRID,
-            rows = GridTracks.parse("minmax(0, 1fr) minmax(0, 1fr)")!!,
+            rows = GridTracks.parse("minmax(0, 1fr) minmax(0, 1fr)")!!
         )
-        val r = LayoutEngine.layout(style, Constraint.Exactly(100f), Constraint.Exactly(200f), List(2) { Child(10f, 10f) })
+        val r = LayoutEngine.layout(
+            style,
+            Constraint.Exactly(100f),
+            Constraint.Exactly(200f),
+            List(2) {
+                Child(10f, 10f)
+            }
+        )
         assertEquals(100f, r.rects[0]!!.height, 0.01f)
         assertEquals(100f, r.rects[1]!!.y, 0.01f)
     }

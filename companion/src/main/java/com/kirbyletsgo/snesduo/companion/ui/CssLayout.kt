@@ -72,7 +72,12 @@ internal class CssMeasurePolicy(private val container: ContainerStyle, private v
     }
 
     private fun run(children: List<IntrinsicMeasurable>, width: Constraint, height: Constraint): LayoutResult {
-        val c = container.copy(paddingLeft = insets.left, paddingTop = insets.top, paddingRight = insets.right, paddingBottom = insets.bottom)
+        val c = container.copy(
+            paddingLeft = insets.left,
+            paddingTop = insets.top,
+            paddingRight = insets.right,
+            paddingBottom = insets.bottom
+        )
         return LayoutEngine.layout(c, width, height, children.map { IntrinsicChild(it) })
     }
 
@@ -92,12 +97,18 @@ internal class CssMeasurePolicy(private val container: ContainerStyle, private v
         val result = run(measurables, widthConstraint(constraints), heightConstraint(constraints))
         val placeables = measurables.mapIndexed { i, measurable ->
             result.rects[i]?.let { r ->
-                val placeable = measurable.measure(Constraints.fixed(r.width.roundToInt().coerceAtLeast(0), r.height.roundToInt().coerceAtLeast(0)))
+                val placeable = measurable.measure(
+                    Constraints.fixed(r.width.roundToInt().coerceAtLeast(0), r.height.roundToInt().coerceAtLeast(0))
+                )
                 Triple(placeable, r, (measurable.parentData as? CssParentData)?.zIndex ?: 0)
             }
         }
-        val width = ceil(result.contentWidth + insets.horizontal).toInt().coerceIn(constraints.minWidth, constraints.maxWidth)
-        val height = ceil(result.contentHeight + insets.vertical).toInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+        val width = ceil(
+            result.contentWidth + insets.horizontal
+        ).toInt().coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = ceil(
+            result.contentHeight + insets.vertical
+        ).toInt().coerceIn(constraints.minHeight, constraints.maxHeight)
         return layout(width, height) {
             for (entry in placeables) {
                 val (placeable, r, z) = entry ?: continue
@@ -107,17 +118,33 @@ internal class CssMeasurePolicy(private val container: ContainerStyle, private v
     }
 
     private fun intrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
-        val h = if (height == Constraints.Infinity) Constraint.Unbounded else Constraint.Exactly(height.toFloat()).shrink(insets.vertical)
+        val h = if (height ==
+            Constraints.Infinity
+        ) {
+            Constraint.Unbounded
+        } else {
+            Constraint.Exactly(height.toFloat()).shrink(insets.vertical)
+        }
         return ceil(run(measurables, Constraint.Unbounded, h).contentWidth + insets.horizontal).toInt()
     }
 
     private fun intrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int {
-        val w = if (width == Constraints.Infinity) Constraint.Unbounded else Constraint.Exactly(width.toFloat()).shrink(insets.horizontal)
+        val w = if (width ==
+            Constraints.Infinity
+        ) {
+            Constraint.Unbounded
+        } else {
+            Constraint.Exactly(width.toFloat()).shrink(insets.horizontal)
+        }
         return ceil(run(measurables, w, Constraint.Unbounded).contentHeight + insets.vertical).toInt()
     }
 
-    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = intrinsicWidth(measurables, height)
-    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = intrinsicWidth(measurables, height)
-    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = intrinsicHeight(measurables, width)
-    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = intrinsicHeight(measurables, width)
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) =
+        intrinsicWidth(measurables, height)
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) =
+        intrinsicWidth(measurables, height)
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) =
+        intrinsicHeight(measurables, width)
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) =
+        intrinsicHeight(measurables, width)
 }

@@ -38,7 +38,7 @@ class CompanionTree(
     rootWidget: Widget,
     builtIn: List<Stylesheet> = emptyList(),
     pack: List<Stylesheet> = emptyList(),
-    private val loadImage: (String) -> ImageBitmap? = { null },
+    private val loadImage: (String) -> ImageBitmap? = { null }
 ) {
     private val resolver = StyleResolver(builtIn, pack)
     private val dirty = LinkedHashSet<CompanionNode>()
@@ -221,8 +221,14 @@ class CompanionTree(
     }
 
     /** A generated part (bar fill, tab, ...): named by type and by a class of the same name. */
-    private fun part(parent: CompanionNode, type: String, kind: CompanionNode.Kind, countsAsSibling: Boolean = true): CompanionNode {
-        val node = CompanionNode(StyleNode(type, staticClasses = setOf(type), countsAsSibling = countsAsSibling), kind, null)
+    private fun part(
+        parent: CompanionNode,
+        type: String,
+        kind: CompanionNode.Kind,
+        countsAsSibling: Boolean = true
+    ): CompanionNode {
+        val node =
+            CompanionNode(StyleNode(type, staticClasses = setOf(type), countsAsSibling = countsAsSibling), kind, null)
         attach(node, parent)
         return node
     }
@@ -230,7 +236,12 @@ class CompanionTree(
     private fun inflate(widget: Widget, parent: CompanionNode?): CompanionNode {
         val meta = widget.meta
         val defaults = if (widget is Widget.Box && widget.legacyChild) LEGACY_BOX_DEFAULTS else emptyList()
-        val node = CompanionNode(StyleNode(typeName(widget), meta.id, meta.classes, defaults, meta.inline), CompanionNode.Kind.WIDGET, widget)
+        val node =
+            CompanionNode(
+                StyleNode(typeName(widget), meta.id, meta.classes, defaults, meta.inline),
+                CompanionNode.Kind.WIDGET,
+                widget
+            )
         attach(node, parent)
         bindCommon(node, widget)
         if (meta.onClick.isNotEmpty()) bindClick(node, meta.onClick)
@@ -339,8 +350,16 @@ class CompanionTree(
             onChange = { text -> setUiValue(widget.state, text.take(widget.maxLength)) },
             onSubmit = { text ->
                 val target = context
-                perform(widget.onSubmit, ScopedValues(item = mapOf("text" to text), index = (target as? ScopedValues)?.index ?: 0, root = target))
-            },
+                perform(
+                    widget.onSubmit,
+                    ScopedValues(
+                        item = mapOf("text" to text),
+                        index =
+                        (target as? ScopedValues)?.index ?: 0,
+                        root = target
+                    )
+                )
+            }
         )
         input.text = uiState[widget.state]?.toString().orEmpty()
         node.input = input
@@ -426,7 +445,9 @@ class CompanionTree(
                 markDirty(node)
             }
             empty.hiddenByBinding = !(values.isEmpty() && widget.emptyText != null)
-            items.forEachIndexed { index, item -> updateNode(item, ScopedValues(item = values.getOrNull(index), index = index, root = snapshotRoot)) }
+            items.forEachIndexed { index, item ->
+                updateNode(item, ScopedValues(item = values.getOrNull(index), index = index, root = snapshotRoot))
+            }
         }
     }
 
@@ -451,7 +472,8 @@ class CompanionTree(
         val panels = widget.tabs.map { inflate(it.child, content) }
         fun select(index: Int) {
             labels.forEachIndexed { i, label ->
-                label.style.states = if (i == index) label.style.states + PseudoState.ACTIVE else label.style.states - PseudoState.ACTIVE
+                label.style.states =
+                    if (i == index) label.style.states + PseudoState.ACTIVE else label.style.states - PseudoState.ACTIVE
             }
             panels.forEachIndexed { i, panel -> panel.hiddenBySwitch = i != index }
             markDirty(node)
@@ -530,7 +552,7 @@ class CompanionTree(
         private val LEGACY_BOX_DEFAULTS = listOf(
             Declaration("display", "stack"),
             Declaration("place-items", "stretch"),
-            Declaration("align-self", "flex-start"),
+            Declaration("align-self", "flex-start")
         )
     }
 }

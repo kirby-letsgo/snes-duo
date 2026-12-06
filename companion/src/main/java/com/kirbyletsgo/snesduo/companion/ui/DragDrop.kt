@@ -29,11 +29,10 @@ internal class DropRegistry {
     }
 
     /** The innermost drop target under [point] (root coordinates), never [exclude] itself. */
-    fun hit(point: Offset, exclude: CompanionNode): CompanionNode? =
-        targets.entries
-            .filter { (node, coords) -> node !== exclude && coords.isAttached && coords.boundsInRoot().contains(point) }
-            .minByOrNull { (_, coords) -> coords.boundsInRoot().let { it.width * it.height } }
-            ?.key
+    fun hit(point: Offset, exclude: CompanionNode): CompanionNode? = targets.entries
+        .filter { (node, coords) -> node !== exclude && coords.isAttached && coords.boundsInRoot().contains(point) }
+        .minByOrNull { (_, coords) -> coords.boundsInRoot().let { it.width * it.height } }
+        ?.key
 
     /** Marks [target] as the widget the drag is over (`:drop-over`), clearing the one before. */
     fun setOver(tree: CompanionTree, target: CompanionNode?) {

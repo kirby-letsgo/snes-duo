@@ -78,4 +78,5 @@ jobs:
           name: reports
           path: |
             **/build/reports/
+            **/build/screenshots/
             **/build/test-results/

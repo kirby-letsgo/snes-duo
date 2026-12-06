@@ -15,15 +15,17 @@ class ActionTest {
 
     @Test
     fun anObjectRunsSetThenNavigationThenCall() {
-        val (actions, warnings) = parse("""{"call":"open","args":["{@index}",2],"navigate":"detail","set":{"selected":"{@index}"}}""")
+        val (actions, warnings) = parse(
+            """{"call":"open","args":["{@index}",2],"navigate":"detail","set":{"selected":"{@index}"}}"""
+        )
         assertTrue(warnings.isEmpty())
         assertEquals(
             listOf(
                 Action.Set(mapOf("selected" to "{@index}")),
                 Action.Navigate("detail", "page"),
-                Action.Call("open", listOf("{@index}", 2L)),
+                Action.Call("open", listOf("{@index}", 2L))
             ),
-            actions,
+            actions
         )
     }
 
@@ -33,7 +35,7 @@ class ActionTest {
         assertTrue(warnings.isEmpty())
         assertEquals(
             listOf(Action.Back("page"), Action.Back("menu"), Action.Navigate("x", "menu"), Action.Back("page")),
-            actions,
+            actions
         )
     }
 
@@ -46,7 +48,7 @@ class ActionTest {
     fun problemsAreSkippedWithWarnings() {
         val (actions, warnings) = parse(
             """[ "forward", 3, {"navigate":"a","back":true}, {"set":{"bad key":1,"ok":2}},
-                 {"call":"no-dashes"}, {"state":"x y","navigate":"a"}, {"go":"a"} ]""",
+                 {"call":"no-dashes"}, {"state":"x y","navigate":"a"}, {"go":"a"} ]"""
         )
         assertEquals(listOf<Action>(Action.Set(mapOf("ok" to 2L))), actions)
         assertEquals(7, warnings.size)

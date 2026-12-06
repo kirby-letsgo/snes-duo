@@ -1,12 +1,12 @@
 // Adapted from gba-duo v1.0.5 (https://github.com/khumam/gba-duo), GPL-3.0-or-later.
 package com.kirbyletsgo.snesduo.companion.style
 
+import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import java.nio.file.Files
 
 class CssParserTest {
 
@@ -17,7 +17,7 @@ class CssParserTest {
             /* header */
             .card, #main { padding: 8px; background: #123 /* inline */; }
             text { color: red }
-            """.trimIndent(),
+            """.trimIndent()
         )
         assertEquals(2, sheet.rules.size)
         assertEquals(2, sheet.rules[0].selectors.size)
@@ -33,7 +33,7 @@ class CssParserTest {
             a + b { color: red }
             @media (min-width: 100px) { .a { color: red } }
             .b { color: blue }
-            """.trimIndent(),
+            """.trimIndent()
         )
         assertEquals(listOf("width"), sheet.rules[0].declarations.map { it.property })
         assertEquals(3, sheet.rules.size) // `.a`, the @media `.a` and `.b`; the sibling rule is skipped
@@ -73,7 +73,7 @@ class CssParserTest {
             @font-face { font-family: Evil; src: url(../../outside.ttf); }
             """.trimIndent(),
             baseDir = styles,
-            packDir = pack,
+            packDir = pack
         )
         val face = sheet.fontFaces.single()
         assertEquals("Pixel", face.family)

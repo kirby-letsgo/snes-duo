@@ -43,7 +43,7 @@ data class WidgetMeta(
     /** Binding path: when set, the widget can be dragged only while it is truthy (e.g. only items that can be equipped). */
     val dragIf: String? = null,
     /** Set on a zoomable box. */
-    val zoom: ZoomSpec? = null,
+    val zoom: ZoomSpec? = null
 ) {
     companion object {
         val NONE = WidgetMeta()
@@ -54,9 +54,23 @@ sealed class Widget {
     abstract val visibleIf: String?
     abstract val meta: WidgetMeta
 
-    data class Column(val children: List<Widget>, val gap: Int, override val visibleIf: String?, override val meta: WidgetMeta = WidgetMeta.NONE) : Widget()
-    data class Row(val children: List<Widget>, val gap: Int, override val visibleIf: String?, override val meta: WidgetMeta = WidgetMeta.NONE) : Widget()
-    data class Tabs(val tabs: List<TabEntry>, override val visibleIf: String?, override val meta: WidgetMeta = WidgetMeta.NONE) : Widget()
+    data class Column(
+        val children: List<Widget>,
+        val gap: Int,
+        override val visibleIf: String?,
+        override val meta: WidgetMeta = WidgetMeta.NONE
+    ) : Widget()
+    data class Row(
+        val children: List<Widget>,
+        val gap: Int,
+        override val visibleIf: String?,
+        override val meta: WidgetMeta = WidgetMeta.NONE
+    ) : Widget()
+    data class Tabs(
+        val tabs: List<TabEntry>,
+        override val visibleIf: String?,
+        override val meta: WidgetMeta = WidgetMeta.NONE
+    ) : Widget()
 
     /**
      * Shows one of its [pages] at a time: the one named by UI key [state]
@@ -67,11 +81,15 @@ sealed class Widget {
         val state: String,
         val initial: String,
         override val visibleIf: String?,
-        override val meta: WidgetMeta = WidgetMeta.NONE,
+        override val meta: WidgetMeta = WidgetMeta.NONE
     ) : Widget()
 
     /** A tappable container (a flex row by default); `text` becomes a `text.label` child. */
-    data class Button(val children: List<Widget>, override val visibleIf: String?, override val meta: WidgetMeta = WidgetMeta.NONE) : Widget()
+    data class Button(
+        val children: List<Widget>,
+        override val visibleIf: String?,
+        override val meta: WidgetMeta = WidgetMeta.NONE
+    ) : Widget()
     data class Text(
         val text: String,
         val size: Int,
@@ -79,7 +97,7 @@ sealed class Widget {
         val bold: Boolean,
         val font: String?,
         override val visibleIf: String?,
-        override val meta: WidgetMeta = WidgetMeta.NONE,
+        override val meta: WidgetMeta = WidgetMeta.NONE
     ) : Widget()
     data class Bar(
         val valueKey: String,
@@ -89,10 +107,17 @@ sealed class Widget {
         /** Shown over the bar; supports `{binding}` placeholders. */
         val label: String?,
         override val visibleIf: String?,
-        override val meta: WidgetMeta = WidgetMeta.NONE,
+        override val meta: WidgetMeta = WidgetMeta.NONE
     ) : Widget()
-    data class Image(val src: String, val size: Int, override val visibleIf: String?, override val meta: WidgetMeta = WidgetMeta.NONE) : Widget()
-    data class Spacer(val size: Int, override val visibleIf: String?, override val meta: WidgetMeta = WidgetMeta.NONE) : Widget()
+    data class Image(
+        val src: String,
+        val size: Int,
+        override val visibleIf: String?,
+        override val meta: WidgetMeta = WidgetMeta.NONE
+    ) : Widget()
+    data class Spacer(val size: Int, override val visibleIf: String?, override val meta: WidgetMeta = WidgetMeta.NONE) :
+        Widget()
+
     /**
      * A text field. Each edit sets UI key [state] (`$ui.<state>`, `ui.<state>` in Lua) to the text, so a pack can
      * read it, and the field shows that key's value (a `set` can fill or clear it). The keyboard's Done key runs
@@ -104,7 +129,7 @@ sealed class Widget {
         val maxLength: Int,
         val onSubmit: List<Action>,
         override val visibleIf: String?,
-        override val meta: WidgetMeta = WidgetMeta.NONE,
+        override val meta: WidgetMeta = WidgetMeta.NONE
     ) : Widget()
 
     data class ItemList(
@@ -112,7 +137,7 @@ sealed class Widget {
         val template: Widget,
         val emptyText: String?,
         override val visibleIf: String?,
-        override val meta: WidgetMeta = WidgetMeta.NONE,
+        override val meta: WidgetMeta = WidgetMeta.NONE
     ) : Widget()
 
     /**
@@ -132,7 +157,7 @@ sealed class Widget {
         override val visibleIf: String?,
         /** True for the original single-`child` form. */
         val legacyChild: Boolean = false,
-        override val meta: WidgetMeta = WidgetMeta.NONE,
+        override val meta: WidgetMeta = WidgetMeta.NONE
     ) : Widget() {
         val child: Widget? get() = children.singleOrNull()
     }
@@ -175,7 +200,13 @@ object LayoutParser {
             "column", "row" -> {
                 legacyPx("gap", "gap")
                 val children = parseChildren(obj, warnings)
-                if (type == "column") Widget.Column(children, obj.optInt("gap", 0), visibleIf) else Widget.Row(children, obj.optInt("gap", 0), visibleIf)
+                if (type ==
+                    "column"
+                ) {
+                    Widget.Column(children, obj.optInt("gap", 0), visibleIf)
+                } else {
+                    Widget.Row(children, obj.optInt("gap", 0), visibleIf)
+                }
             }
             "tabs" -> {
                 val tabsArray = obj.optJSONArray("tabs") ?: throw InvalidLayoutException("tabs needs 'tabs' array")
@@ -187,14 +218,19 @@ object LayoutParser {
                 Widget.Tabs(tabs, visibleIf)
             }
             "pages" -> {
-                val pagesArray = obj.optJSONArray("pages") ?: throw InvalidLayoutException("pages needs a 'pages' array")
+                val pagesArray =
+                    obj.optJSONArray("pages") ?: throw InvalidLayoutException("pages needs a 'pages' array")
                 if (pagesArray.length() == 0) throw InvalidLayoutException("pages needs at least one page")
                 val pages = (0 until pagesArray.length()).map { i ->
                     val pageObj = pagesArray.getJSONObject(i)
                     PageEntry(pageObj.getString("name"), parseWidget(pageObj.getJSONObject("child"), warnings))
                 }
                 val names = pages.map { it.name }
-                if (names.toSet().size != names.size) throw InvalidLayoutException("pages has two pages with the same name")
+                if (names.toSet().size !=
+                    names.size
+                ) {
+                    throw InvalidLayoutException("pages has two pages with the same name")
+                }
                 val state = obj.optString("state", Actions.DEFAULT_STATE)
                 if (!Actions.isValidKey(state)) throw InvalidLayoutException("pages: invalid state name '$state'")
                 val initial = obj.optString("initial", names.first())
@@ -221,7 +257,7 @@ object LayoutParser {
                     color = obj.optString("color", "#FFFFFF"),
                     bold = obj.optBoolean("bold", false),
                     font = if (obj.has("font")) obj.getString("font") else null,
-                    visibleIf = visibleIf,
+                    visibleIf = visibleIf
                 )
             }
             "bar" -> {
@@ -232,7 +268,7 @@ object LayoutParser {
                     max = obj.optDouble("max", 1.0),
                     height = obj.optInt("height", 12),
                     label = if (obj.has("label")) obj.getString("label") else null,
-                    visibleIf = visibleIf,
+                    visibleIf = visibleIf
                 )
             }
             "image" -> {
@@ -249,7 +285,13 @@ object LayoutParser {
                 val submitWarnings = mutableListOf<String>()
                 val onSubmit = Actions.parse(JsonTree.convertValue(obj.opt("onSubmit")), submitWarnings)
                 submitWarnings.forEach { warnings += CssWarning("layout.json (input): onSubmit: $it") }
-                Widget.Input(state, obj.optString("placeholder", ""), obj.optInt("maxLength", 200).coerceAtLeast(1), onSubmit, visibleIf)
+                Widget.Input(
+                    state,
+                    obj.optString("placeholder", ""),
+                    obj.optInt("maxLength", 200).coerceAtLeast(1),
+                    onSubmit,
+                    visibleIf
+                )
             }
             "list" -> {
                 val templateObj = obj.optJSONObject("template")
@@ -258,7 +300,7 @@ object LayoutParser {
                     itemsPath = bindingKey(obj.optString("items", "")),
                     template = parseWidget(templateObj, warnings),
                     emptyText = if (obj.has("empty")) obj.getString("empty") else null,
-                    visibleIf = visibleIf,
+                    visibleIf = visibleIf
                 )
             }
             "box" -> {
@@ -271,10 +313,15 @@ object LayoutParser {
                 legacyPx("height", "height")
                 legacyPx("padding", "padding")
                 legacyPx("cornerRadius", "border-radius")
-                if (obj.has("background")) legacy += "background-color" to CssValues.androidColorToCss(obj.getString("background"))
+                if (obj.has("background")) {
+                    legacy +=
+                        "background-color" to CssValues.androidColorToCss(obj.getString("background"))
+                }
                 val borderWidth = obj.optInt("borderWidth", 0)
                 if (obj.has("borderColor") && borderWidth > 0) {
-                    legacy += "border" to "${borderWidth}px solid ${CssValues.androidColorToCss(obj.getString("borderColor"))}"
+                    legacy +=
+                        "border" to
+                        "${borderWidth}px solid ${CssValues.androidColorToCss(obj.getString("borderColor"))}"
                 }
                 Widget.Box(
                     children = children,
@@ -286,7 +333,7 @@ object LayoutParser {
                     borderWidth = borderWidth,
                     padding = obj.optInt("padding", 0),
                     visibleIf = visibleIf,
-                    legacyChild = childObj != null,
+                    legacyChild = childObj != null
                 )
             }
             else -> throw InvalidLayoutException("Unknown widget type '$type'")
@@ -294,7 +341,12 @@ object LayoutParser {
         return widget.withMeta(parseMeta(obj, type, legacy, warnings))
     }
 
-    private fun parseMeta(obj: JSONObject, type: String, legacy: List<Pair<String, String>>, warnings: MutableList<CssWarning>): WidgetMeta {
+    private fun parseMeta(
+        obj: JSONObject,
+        type: String,
+        legacy: List<Pair<String, String>>,
+        warnings: MutableList<CssWarning>
+    ): WidgetMeta {
         val source = "layout.json ($type)"
         val inline = mutableListOf<Declaration>()
         for ((property, value) in legacy) {
@@ -309,9 +361,14 @@ object LayoutParser {
         }
         val classes = obj.optString("class", "").split(Regex("\\s+")).filter { it.isNotEmpty() }.toSet()
         val classIf = stringMap(obj.optJSONObject("classIf")).mapValues { bindingKey(it.value) }
-        val bindStyle = stringMap(obj.optJSONObject("bindStyle")).mapKeys { if (it.key.startsWith("--")) it.key else it.key.lowercase() }
+        val bindStyle = stringMap(obj.optJSONObject("bindStyle")).mapKeys {
+            if (it.key.startsWith("--")) it.key else it.key.lowercase()
+        }
         for (property in bindStyle.keys) {
-            if (!com.kirbyletsgo.snesduo.companion.style.Properties.isKnown(property)) warnings += CssWarning("$source: unsupported property '$property' in bindStyle")
+            if (!com.kirbyletsgo.snesduo.companion.style.Properties.isKnown(property)) {
+                warnings +=
+                    CssWarning("$source: unsupported property '$property' in bindStyle")
+            }
         }
         val actionWarnings = mutableListOf<String>()
         val onClick = Actions.parse(JsonTree.convertValue(obj.opt("onClick")), actionWarnings)
@@ -324,7 +381,18 @@ object LayoutParser {
         val dragIf = if (draggable && obj.has("dragIf")) bindingKey(obj.getString("dragIf")) else null
         val id = if (obj.has("id")) obj.getString("id") else null
         val zoom = parseZoom(obj.opt("zoom"), source, warnings)
-        if (id == null && classes.isEmpty() && inline.isEmpty() && classIf.isEmpty() && bindStyle.isEmpty() && onClick.isEmpty() && !draggable && onDrop.isEmpty() && zoom == null) return WidgetMeta.NONE
+        if (id == null &&
+            classes.isEmpty() &&
+            inline.isEmpty() &&
+            classIf.isEmpty() &&
+            bindStyle.isEmpty() &&
+            onClick.isEmpty() &&
+            !draggable &&
+            onDrop.isEmpty() &&
+            zoom == null
+        ) {
+            return WidgetMeta.NONE
+        }
         return WidgetMeta(id, classes, inline, classIf, bindStyle, onClick, draggable, drag, onDrop, dragIf, zoom)
     }
 

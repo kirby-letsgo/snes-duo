@@ -1,0 +1,149 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues></ManuallySuppressedIssues>
+  <CurrentIssues>
+    <ID>ComplexCondition:CompanionScreen.kt$(pointers &gt; 1 || zoom.scale &gt; zoom.spec.min) &amp;&amp; (factor != 1f || pan != Offset.Zero)</ID>
+    <ID>ComplexCondition:CompanionScreen.kt$node.kind == CompanionNode.Kind.FILL &amp;&amp; backgroundColor ushr 24 == 0 &amp;&amp; image == null &amp;&amp; style.backgroundGradient == null</ID>
+    <ID>ComplexCondition:CssValues.kt$CssValues$t.startsWith("#") &amp;&amp; t.length == 9 &amp;&amp; t.substring(1).all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }</ID>
+    <ID>ComplexCondition:CssValues.kt$CssValues$v.length &gt;= 2 &amp;&amp; (v[0] == '"' || v[0] == '\'') &amp;&amp; v.last() == v[0]</ID>
+    <ID>ComplexCondition:Layout.kt$LayoutParser$id == null &amp;&amp; classes.isEmpty() &amp;&amp; inline.isEmpty() &amp;&amp; classIf.isEmpty() &amp;&amp; bindStyle.isEmpty() &amp;&amp; onClick.isEmpty() &amp;&amp; !draggable &amp;&amp; onDrop.isEmpty() &amp;&amp; zoom == null</ID>
+    <ID>ComplexCondition:LayoutEngine.kt$LayoutEngine$align == Align.STRETCH &amp;&amp; item.crossDefinite == null &amp;&amp; !item.autoCrossStart &amp;&amp; !item.autoCrossEnd</ID>
+    <ID>ComplexCondition:LayoutEngine.kt$LayoutEngine$alignOf(item) == Align.STRETCH &amp;&amp; containerCrossDef != null &amp;&amp; !item.autoCrossStart &amp;&amp; !item.autoCrossEnd &amp;&amp; !container.wrap</ID>
+    <ID>ComplexCondition:LayoutEngine.kt$LayoutEngine$current == null || (container.wrap &amp;&amp; current.isNotEmpty() &amp;&amp; lineSum + mainGap + outer &gt; breakLimit + 0.01f)</ID>
+    <ID>ComplexCondition:MathFunctions.kt$MathFunctions.Parser$pos &lt; text.length &amp;&amp; (text[pos] == '+' || text[pos] == '-') &amp;&amp; pos &gt; save</ID>
+    <ID>ComplexCondition:MathFunctions.kt$MathFunctions.Parser$pos &lt; text.length &amp;&amp; (text[pos] == 'e' || text[pos] == 'E') &amp;&amp; pos + 1 &lt; text.length &amp;&amp; ( text[pos + 1].isDigit() || ( (text[pos + 1] == '+' || text[pos + 1] == '-') &amp;&amp; pos + 2 &lt; text.length &amp;&amp; text[pos + 2].isDigit() ) )</ID>
+    <ID>ComplexCondition:MediaQuery.kt$MediaQuery.Companion$featureIndex &lt; 0 || operands.count { it == "width" || it == "height" || it == "aspect-ratio" } != 1</ID>
+    <ID>ComplexCondition:Selector.kt$Selector.Companion$i &lt; s.length &amp;&amp; !s[i].isWhitespace() &amp;&amp; s[i] != '&gt;' &amp;&amp; s[i] != '+' &amp;&amp; s[i] != '~'</ID>
+    <ID>ComplexCondition:Selector.kt$Selector.Companion$type == null &amp;&amp; id == null &amp;&amp; classes.isEmpty() &amp;&amp; pseudos.isEmpty() &amp;&amp; s.getOrNull(start) != '*'</ID>
+    <ID>CyclomaticComplexMethod:Action.kt$Actions$private fun parseObject(obj: Map&lt;*, *&gt;, warnings: MutableList&lt;String&gt;): List&lt;Action&gt;</ID>
+    <ID>CyclomaticComplexMethod:CompanionScreen.kt$@Composable private fun CssNode(node: CompanionNode, tree: CompanionTree, platform: CompanionPlatform)</ID>
+    <ID>CyclomaticComplexMethod:CompanionScreen.kt$@Composable private fun CssText(raw: String, style: ComputedStyle, transitions: List&lt;TransitionSpec&gt;, platform: CompanionPlatform)</ID>
+    <ID>CyclomaticComplexMethod:CompanionScreen.kt$private fun boxPaint(node: CompanionNode, style: ComputedStyle, density: Float, platform: CompanionPlatform): BoxPaint</ID>
+    <ID>CyclomaticComplexMethod:CompanionTree.kt$CompanionTree$fun perform(actions: List&lt;Action&gt;, context: Any? = null)</ID>
+    <ID>CyclomaticComplexMethod:CompanionTree.kt$CompanionTree$private fun inflate(widget: Widget, parent: CompanionNode?): CompanionNode</ID>
+    <ID>CyclomaticComplexMethod:CssPainter.kt$private fun DrawScope.drawBackgroundImage(paint: BoxPaint, image: ImageBitmap)</ID>
+    <ID>CyclomaticComplexMethod:CssParser.kt$CssParser$private fun parseBlock( text: String, media: List&lt;MediaQuery&gt;, baseDir: File?, packDir: File?, sourceName: String, rules: MutableList&lt;Rule&gt;, fontFaces: MutableList&lt;FontFace&gt;, warnings: MutableList&lt;CssWarning&gt; )</ID>
+    <ID>CyclomaticComplexMethod:CssValues.kt$CssValues$fun length( token: String, context: LengthContext = LengthContext(), allowPercent: Boolean = true, allowAuto: Boolean = true ): Length?</ID>
+    <ID>CyclomaticComplexMethod:CssValues.kt$CssValues$fun linearGradient(token: String): LinearGradient?</ID>
+    <ID>CyclomaticComplexMethod:CssValues.kt$CssValues$fun transform(value: String, context: LengthContext = LengthContext()): Transform?</ID>
+    <ID>CyclomaticComplexMethod:Layout.kt$LayoutParser$private fun parseMeta( obj: JSONObject, type: String, legacy: List&lt;Pair&lt;String, String&gt;&gt;, warnings: MutableList&lt;CssWarning&gt; ): WidgetMeta</ID>
+    <ID>CyclomaticComplexMethod:Layout.kt$LayoutParser$private fun parseWidget(obj: JSONObject, warnings: MutableList&lt;CssWarning&gt;): Widget</ID>
+    <ID>CyclomaticComplexMethod:LayoutEngine.kt$LayoutEngine$private fun absolute(container: ContainerStyle, contentW: Float, contentH: Float, child: LayoutChild): Rect</ID>
+    <ID>CyclomaticComplexMethod:LayoutEngine.kt$LayoutEngine$private fun flex( container: ContainerStyle, width: Constraint, height: Constraint, children: List&lt;LayoutChild&gt;, inFlow: List&lt;Int&gt;, rects: Array&lt;Rect?&gt; ): Pair&lt;Float, Float&gt;</ID>
+    <ID>CyclomaticComplexMethod:LayoutEngine.kt$LayoutEngine$private fun grid( container: ContainerStyle, width: Constraint, height: Constraint, children: List&lt;LayoutChild&gt;, inFlow: List&lt;Int&gt;, rects: Array&lt;Rect?&gt; ): Pair&lt;Float, Float&gt;</ID>
+    <ID>CyclomaticComplexMethod:LayoutEngine.kt$LayoutEngine$private fun resolveFlexibleLengths(line: List&lt;FlexItem&gt;, available: Float)</ID>
+    <ID>CyclomaticComplexMethod:LayoutEngine.kt$LayoutEngine$private fun stack( container: ContainerStyle, width: Constraint, height: Constraint, children: List&lt;LayoutChild&gt;, inFlow: List&lt;Int&gt;, rects: Array&lt;Rect?&gt; ): Pair&lt;Float, Float&gt;</ID>
+    <ID>CyclomaticComplexMethod:LayoutModel.kt$ContainerStyle.Companion$fun from( style: ComputedStyle, insetLeft: Float = 0f, insetTop: Float = 0f, insetRight: Float = 0f, insetBottom: Float = 0f ): ContainerStyle</ID>
+    <ID>CyclomaticComplexMethod:MathFunctions.kt$MathFunctions.Parser$private fun function(): Lin?</ID>
+    <ID>CyclomaticComplexMethod:MathFunctions.kt$MathFunctions.Parser$private fun term(): Lin?</ID>
+    <ID>CyclomaticComplexMethod:MediaQuery.kt$MediaQuery.Companion$private fun feature(text: String): ((Float, Float) -&gt; Boolean)?</ID>
+    <ID>CyclomaticComplexMethod:MediaQuery.kt$MediaQuery.Companion$private fun range(text: String): ((Float, Float) -&gt; Boolean)?</ID>
+    <ID>CyclomaticComplexMethod:Properties.kt$GridTracks$fun placement(value: String): Placement?</ID>
+    <ID>CyclomaticComplexMethod:Properties.kt$GridTracks$private fun parseList(v: String, allowAutoRepeat: Boolean): List&lt;Track&gt;?</ID>
+    <ID>CyclomaticComplexMethod:Properties.kt$Properties$fun backgroundPosition(value: String): Pair&lt;Float, Float&gt;?</ID>
+    <ID>CyclomaticComplexMethod:Properties.kt$Properties$fun expand(property: String, value: String): List&lt;Pair&lt;String, String&gt;&gt;?</ID>
+    <ID>CyclomaticComplexMethod:Properties.kt$Properties$private fun background(value: String): List&lt;Pair&lt;String, String&gt;&gt;?</ID>
+    <ID>CyclomaticComplexMethod:Properties.kt$Properties$private fun flex(value: String): List&lt;Pair&lt;String, String&gt;&gt;?</ID>
+    <ID>CyclomaticComplexMethod:Selector.kt$Selector.Companion$fun parse(text: String): Selector?</ID>
+    <ID>CyclomaticComplexMethod:Selector.kt$Selector.Companion$private fun parseCompound(s: String, start: Int): Pair&lt;Compound, Int&gt;?</ID>
+    <ID>CyclomaticComplexMethod:Selector.kt$Selector.Companion$private fun pseudo(name: String, arg: String?): Pseudo?</ID>
+    <ID>CyclomaticComplexMethod:StyleResolver.kt$StyleResolver$fun resolve(node: StyleNode, parent: ComputedStyle?): ComputedStyle</ID>
+    <ID>CyclomaticComplexMethod:StyleResolver.kt$StyleResolver.Companion$fun substituteVars(value: String, customs: Map&lt;String, String&gt;, depth: Int): String?</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:CssGeometry.kt$CssGeometry$val (tl, tr, br, bl) = radii.toList()</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:CssPainter.kt$val (top, right, bottom, left) = widths</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:CssValues.kt$CssValues$val (r, g, b, a) = when (hex.length) { 3 -&gt; listOf(nibble(0), nibble(1), nibble(2), 255) 4 -&gt; listOf(nibble(0), nibble(1), nibble(2), nibble(3)) 6 -&gt; listOf(byte(0), byte(2), byte(4), 255) 8 -&gt; listOf(byte(0), byte(2), byte(4), byte(6)) else -&gt; return null }</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:StyleResolverTest.kt$StyleResolverTest$val (_, b, er, plain) = resolveChain( resolver, StyleNode("column"), StyleNode("box", staticClasses = setOf("b")), StyleNode("box", staticClasses = setOf("er")), StyleNode("text") )</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:StyleResolverTest.kt$StyleResolverTest$val (root, big, child, rem) = resolveChain( resolver, StyleNode("column"), StyleNode("box", staticClasses = setOf("big")), StyleNode("text"), StyleNode("text", staticClasses = setOf("rem")) )</ID>
+    <ID>LargeClass:LayoutEngine.kt$LayoutEngine</ID>
+    <ID>LongMethod:Action.kt$Actions$private fun parseObject(obj: Map&lt;*, *&gt;, warnings: MutableList&lt;String&gt;): List&lt;Action&gt;</ID>
+    <ID>LongMethod:CompanionScreen.kt$@Composable private fun CssNode(node: CompanionNode, tree: CompanionTree, platform: CompanionPlatform)</ID>
+    <ID>LongMethod:CssPainter.kt$private fun DrawScope.drawBorders(paint: BoxPaint, outer: Path, bounds: Rect, r: FloatArray)</ID>
+    <ID>LongMethod:Layout.kt$LayoutParser$private fun parseWidget(obj: JSONObject, warnings: MutableList&lt;CssWarning&gt;): Widget</ID>
+    <ID>LongMethod:LayoutEngine.kt$LayoutEngine$fun sizeColumns(available: Float?)</ID>
+    <ID>LongMethod:LayoutEngine.kt$LayoutEngine$private fun flex( container: ContainerStyle, width: Constraint, height: Constraint, children: List&lt;LayoutChild&gt;, inFlow: List&lt;Int&gt;, rects: Array&lt;Rect?&gt; ): Pair&lt;Float, Float&gt;</ID>
+    <ID>LongMethod:LayoutEngine.kt$LayoutEngine$private fun grid( container: ContainerStyle, width: Constraint, height: Constraint, children: List&lt;LayoutChild&gt;, inFlow: List&lt;Int&gt;, rects: Array&lt;Rect?&gt; ): Pair&lt;Float, Float&gt;</ID>
+    <ID>LongMethod:LayoutEngine.kt$LayoutEngine$private fun stack( container: ContainerStyle, width: Constraint, height: Constraint, children: List&lt;LayoutChild&gt;, inFlow: List&lt;Int&gt;, rects: Array&lt;Rect?&gt; ): Pair&lt;Float, Float&gt;</ID>
+    <ID>LongMethod:LayoutModel.kt$ContainerStyle.Companion$fun from( style: ComputedStyle, insetLeft: Float = 0f, insetTop: Float = 0f, insetRight: Float = 0f, insetBottom: Float = 0f ): ContainerStyle</ID>
+    <ID>LongMethod:Properties.kt$Properties$fun expand(property: String, value: String): List&lt;Pair&lt;String, String&gt;&gt;?</ID>
+    <ID>LongMethod:StyleResolver.kt$StyleResolver$fun resolve(node: StyleNode, parent: ComputedStyle?): ComputedStyle</ID>
+    <ID>LongParameterList:ComputedStyle.kt$ComputedStyle$( private val values: Map&lt;String, String&gt;, val customProperties: Map&lt;String, String&gt;, /** Where each property's `url()` resolves from. */ private val baseDirs: Map&lt;String, File?&gt;, val fontSizePx: Float, val rootFontSizePx: Float, val fontWeight: Int, val viewportWidth: Float, val viewportHeight: Float )</ID>
+    <ID>LongParameterList:CssParser.kt$CssParser$( text: String, media: List&lt;MediaQuery&gt;, baseDir: File?, packDir: File?, sourceName: String, rules: MutableList&lt;Rule&gt;, fontFaces: MutableList&lt;FontFace&gt;, warnings: MutableList&lt;CssWarning&gt; )</ID>
+    <ID>LoopWithTooManyJumpStatements:CssParser.kt$CssParser$while</ID>
+    <ID>LoopWithTooManyJumpStatements:LayoutEngine.kt$LayoutEngine$for</ID>
+    <ID>LoopWithTooManyJumpStatements:LayoutEngine.kt$LayoutEngine$while</ID>
+    <ID>LoopWithTooManyJumpStatements:StyleResolver.kt$StyleResolver$for</ID>
+    <ID>MatchingDeclarationName:DragDrop.kt$DropRegistry</ID>
+    <ID>MaxLineLength:CompanionScreen.kt$/** The colour of the bands beside a scaled pack: the first opaque-ish background from the root down its first children. */</ID>
+    <ID>MaxLineLength:CompanionScreen.kt$// Fit to screen: on a screen of another size or shape the pack keeps its designed layout, scaled evenly and centered.</ID>
+    <ID>MaxLineLength:CompanionTreeTest.kt$CompanionTreeTest$ {</ID>
+    <ID>MaxLineLength:CompanionTreeTest.kt$CompanionTreeTest$"""{"type":"column","children":[{"type":"image","src":"asset:icon.png"},{"type":"image","src":"gfx:0000abcd"},{"type":"image","src":"${'$'}icon"}]}"""</ID>
+    <ID>MaxLineLength:CompanionTreeTest.kt$CompanionTreeTest$"""{"type":"input","state":"name","placeholder":"Name","maxLength":5,"onSubmit":[{"call":"rename","args":["{text}"]},{"set":{"submitted":"{text}"}}]}"""</ID>
+    <ID>MaxLineLength:CompanionTreeTest.kt$CompanionTreeTest$"""{"type":"list","items":"${'$'}bag","empty":"Bag is empty","template":{"type":"text","text":"{name}"}}"""</ID>
+    <ID>MaxLineLength:CompanionTreeTest.kt$CompanionTreeTest$"""{"type":"list","items":"${'$'}items","template":{"type":"box","drag":"{id}","dragIf":"${'$'}canEquip"}}"""</ID>
+    <ID>MaxLineLength:CompanionTreeTest.kt$CompanionTreeTest$"""{"type":"list","items":"${'$'}party","template":{"type":"list","items":"${'$'}moves","template":{"type":"text","text":"{@index}:{name}"}}}"""</ID>
+    <ID>MaxLineLength:CompanionTreeTest.kt$CompanionTreeTest$"""{"type":"pages","pages":[{"name":"a","child":{"type":"spacer"}},{"name":"b","child":{"type":"spacer"}}]}"""</ID>
+    <ID>MaxLineLength:CompanionTreeTest.kt$CompanionTreeTest$"""{"type":"tabs","tabs":[{"title":"A","child":{"type":"text","text":"a"}},{"title":"B","child":{"type":"text","text":"b"}}]}"""</ID>
+    <ID>MaxLineLength:CompanionTreeTest.kt$CompanionTreeTest$*</ID>
+    <ID>MaxLineLength:CompanionTreeTest.kt$CompanionTreeTest$css = ".mon { background: var(--type, #333) } .mon.fainted { opacity: .4 } .mon:nth-child(odd) .name { color: #ffd700 }"</ID>
+    <ID>MaxLineLength:CompanionTreeTest.kt$CompanionTreeTest$onClick</ID>
+    <ID>MaxLineLength:CompanionTreeTest.kt$CompanionTreeTest$onDrop</ID>
+    <ID>MaxLineLength:CssGeometry.kt$CssGeometry$/** Stop positions (0..1) with missing ones filled in like CSS: first 0, last 1, gaps spread evenly, never decreasing. */</ID>
+    <ID>MaxLineLength:CssGeometryTest.kt$CssGeometryTest$assertArrayEquals(floatArrayOf(0.5f, 0.5f), CssGeometry.stopPositions(stops(0.5f, 0.3f)), 0.001f)</ID>
+    <ID>MaxLineLength:CssGeometryTest.kt$CssGeometryTest$assertArrayEquals(floatArrayOf(0f, 25f, 200f, 25f), line("linear-gradient(90deg, red, blue)", 200f, 50f), 0.01f)</ID>
+    <ID>MaxLineLength:CssGeometryTest.kt$CssGeometryTest$assertArrayEquals(floatArrayOf(50f, 0f, 50f, 100f), line("linear-gradient(red, blue)", 100f, 100f), 0.01f)</ID>
+    <ID>MaxLineLength:CssParser.kt$CssParser$*</ID>
+    <ID>MaxLineLength:DragDrop.kt$DropRegistry$/** The widget being dragged. It and its ancestors are drawn above everything else, so it can cross the whole screen. */</ID>
+    <ID>MaxLineLength:Layout.kt$WidgetMeta$/** Binding path: when set, the widget can be dragged only while it is truthy (e.g. only items that can be equipped). */</ID>
+    <ID>MaxLineLength:LayoutEngine.kt$LayoutEngine$/** Definite sizes (incl. aspect-ratio) and min/max limits of [style] in a container of [containerWidth] x [containerHeight]. */</ID>
+    <ID>MaxLineLength:LayoutEngineTest.kt$LayoutEngineTest$".g { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 8px; justify-content: center } "</ID>
+    <ID>MaxLineLength:LayoutEngineTest.kt$LayoutEngineTest$".i { width: 50%; margin: 0 auto; flex: 2 1 10px; align-self: center; grid-column: span 2; order: -1; box-sizing: content-box; padding: 5px; border: 1px solid }"</ID>
+    <ID>MaxLineLength:LayoutModel.kt$BoxStyle$marginTop = marginTop.s()</ID>
+    <ID>MaxLineLength:LayoutTest.kt$LayoutTest$"""{"type":"box","width":340,"background":"#192134","cornerRadius":16,"borderColor":"#DC2626","borderWidth":2,"padding":12}"""</ID>
+    <ID>MaxLineLength:LayoutTest.kt$LayoutTest$"""{"type":"box","width":340,"height":160,"background":"#192134","cornerRadius":16,"borderColor":"#DC2626","borderWidth":2,"padding":12,"child":{"type":"text","text":"hi"}}"""</ID>
+    <ID>MaxLineLength:LayoutTest.kt$LayoutTest$"""{"type":"pages","pages":[{"name":"a","child":{"type":"spacer"}},{"name":"a","child":{"type":"spacer"}}]}"""</ID>
+    <ID>MaxLineLength:PackScreen.kt$PackScreen$/** How to show the pack on a [screenWidth] x [screenHeight] dp screen; null: lay it out at the screen's own size. */</ID>
+    <ID>MaxLineLength:Properties.kt$Properties$arrayOf("flex-start", "start", "flex-end", "end", "center", "space-between", "space-around", "space-evenly", "normal", "left", "right")</ID>
+    <ID>MaxLineLength:Properties.kt$Properties$keywords("stretch", "flex-start", "start", "flex-end", "end", "center", "space-between", "space-around", "space-evenly", "normal")</ID>
+    <ID>MaxLineLength:ResponsiveCssTest.kt$ResponsiveCssTest$".a { width: calc(100% - 24px); padding: clamp(4px, 2vw, 12px); font-size: clamp(12px, 3vw, 20px); gap: calc(5vw - 30px) }"</ID>
+    <ID>MaxLineLength:Selector.kt$StyleNode$/** Declarations between the built-in stylesheet and the pack's, e.g. a legacy `box` defaulting to `display: stack`. */</ID>
+    <ID>MaxLineLength:StyleResolverTest.kt$StyleResolverTest$":root { --accent: #e63946; --gap: 6px } .card { border: 2px solid var(--accent); gap: var(--gap) var(--missing, 3px) } .bad { color: var(--nope) }"</ID>
+    <ID>MaxLineLength:StyleResolverTest.kt$StyleResolverTest$":root { font-size: 10px } .big { font-size: 1.5em; letter-spacing: .1em } .rem { font-size: 2rem }"</ID>
+    <ID>NestedBlockDepth:CompanionTree.kt$CompanionTree$fun perform(actions: List&lt;Action&gt;, context: Any? = null)</ID>
+    <ID>NestedBlockDepth:LayoutEngine.kt$LayoutEngine$private fun flex( container: ContainerStyle, width: Constraint, height: Constraint, children: List&lt;LayoutChild&gt;, inFlow: List&lt;Int&gt;, rects: Array&lt;Rect?&gt; ): Pair&lt;Float, Float&gt;</ID>
+    <ID>NestedBlockDepth:LayoutEngine.kt$LayoutEngine$private fun grid( container: ContainerStyle, width: Constraint, height: Constraint, children: List&lt;LayoutChild&gt;, inFlow: List&lt;Int&gt;, rects: Array&lt;Rect?&gt; ): Pair&lt;Float, Float&gt;</ID>
+    <ID>NestedBlockDepth:MathFunctions.kt$MathFunctions.Parser$private fun product(): Lin?</ID>
+    <ID>NestedBlockDepth:Properties.kt$GridTracks$private fun parseList(v: String, allowAutoRepeat: Boolean): List&lt;Track&gt;?</ID>
+    <ID>NestedBlockDepth:Selector.kt$Selector.Companion$private fun parseCompound(s: String, start: Int): Pair&lt;Compound, Int&gt;?</ID>
+    <ID>NestedBlockDepth:StyleResolver.kt$StyleResolver.Companion$fun substituteVars(value: String, customs: Map&lt;String, String&gt;, depth: Int): String?</ID>
+    <ID>ReturnCount:CssParser.kt$CssParser$fun resolveUrl(path: String, baseDir: File?, packDir: File?): File?</ID>
+    <ID>ReturnCount:CssValues.kt$CssValues$fun easing(token: String): Easing?</ID>
+    <ID>ReturnCount:CssValues.kt$CssValues$fun linearGradient(token: String): LinearGradient?</ID>
+    <ID>ReturnCount:CssValues.kt$CssValues$fun shadow(value: String, context: LengthContext = LengthContext(), allowSpread: Boolean = true): Shadow?</ID>
+    <ID>ReturnCount:CssValues.kt$CssValues$fun transform(value: String, context: LengthContext = LengthContext()): Transform?</ID>
+    <ID>ReturnCount:CssValues.kt$CssValues$private fun hslFunction(args: String): Int?</ID>
+    <ID>ReturnCount:CssValues.kt$CssValues$private fun rgbFunction(args: String): Int?</ID>
+    <ID>ReturnCount:Layout.kt$LayoutParser$private fun parseZoom(value: Any?, source: String, warnings: MutableList&lt;CssWarning&gt;): ZoomSpec?</ID>
+    <ID>ReturnCount:MathFunctions.kt$MathFunctions.Parser$private fun function(): Lin?</ID>
+    <ID>ReturnCount:MathFunctions.kt$MathFunctions.Parser$private fun product(): Lin?</ID>
+    <ID>ReturnCount:MathFunctions.kt$MathFunctions.Parser$private fun sum(): Lin?</ID>
+    <ID>ReturnCount:MathFunctions.kt$MathFunctions.Parser$private fun term(): Lin?</ID>
+    <ID>ReturnCount:MediaQuery.kt$MediaQuery.Companion$private fun feature(text: String): ((Float, Float) -&gt; Boolean)?</ID>
+    <ID>ReturnCount:MediaQuery.kt$MediaQuery.Companion$private fun parseAlternative(raw: String): Alternative?</ID>
+    <ID>ReturnCount:MediaQuery.kt$MediaQuery.Companion$private fun range(text: String): ((Float, Float) -&gt; Boolean)?</ID>
+    <ID>ReturnCount:Properties.kt$GridTracks$private fun minmax(args: String): Track?</ID>
+    <ID>ReturnCount:Properties.kt$GridTracks$private fun parseList(v: String, allowAutoRepeat: Boolean): List&lt;Track&gt;?</ID>
+    <ID>ReturnCount:Properties.kt$Properties$fun backgroundPosition(value: String): Pair&lt;Float, Float&gt;?</ID>
+    <ID>ReturnCount:Properties.kt$Properties$fun expand(property: String, value: String): List&lt;Pair&lt;String, String&gt;&gt;?</ID>
+    <ID>ReturnCount:Properties.kt$Properties$private fun flex(value: String): List&lt;Pair&lt;String, String&gt;&gt;?</ID>
+    <ID>ReturnCount:Selector.kt$Selector.Companion$fun parse(text: String): Selector?</ID>
+    <ID>ReturnCount:Selector.kt$Selector.Companion$private fun parseCompound(s: String, start: Int): Pair&lt;Compound, Int&gt;?</ID>
+    <ID>ReturnCount:StyleResolver.kt$StyleResolver.Companion$fun substituteVars(value: String, customs: Map&lt;String, String&gt;, depth: Int): String?</ID>
+    <ID>SpreadOperator:CssPainter.kt$(*stops, start = Offset(line[0], line[1]), end = Offset(line[2], line[3]))</ID>
+    <ID>SpreadOperator:Properties.kt$Properties$("auto", *ALIGN)</ID>
+    <ID>SpreadOperator:Properties.kt$Properties$(*ALIGN)</ID>
+    <ID>SpreadOperator:Properties.kt$Properties$(*JUSTIFY)</ID>
+    <ID>SwallowedException:Layout.kt$LayoutParser$e: Exception</ID>
+    <ID>ThrowsCount:Layout.kt$LayoutParser$private fun parseWidget(obj: JSONObject, warnings: MutableList&lt;CssWarning&gt;): Widget</ID>
+    <ID>TooGenericExceptionCaught:Layout.kt$LayoutParser$e: Exception</ID>
+  </CurrentIssues>
+</SmellBaseline>

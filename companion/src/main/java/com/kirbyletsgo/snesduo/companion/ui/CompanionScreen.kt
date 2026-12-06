@@ -8,74 +8,72 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.dp
-import com.kirbyletsgo.snesduo.companion.PackScreen
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.focus.onFocusChanged
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.text.input.ImeAction
-import com.kirbyletsgo.snesduo.companion.tree.InputState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow as TextShadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kirbyletsgo.snesduo.companion.PackScreen
 import com.kirbyletsgo.snesduo.companion.layout.Align
 import com.kirbyletsgo.snesduo.companion.layout.BoxStyle
 import com.kirbyletsgo.snesduo.companion.layout.ContainerStyle
@@ -87,7 +85,9 @@ import com.kirbyletsgo.snesduo.companion.style.Properties
 import com.kirbyletsgo.snesduo.companion.style.TransitionSpec
 import com.kirbyletsgo.snesduo.companion.tree.CompanionNode
 import com.kirbyletsgo.snesduo.companion.tree.CompanionTree
-import androidx.compose.ui.graphics.Shadow as TextShadow
+import com.kirbyletsgo.snesduo.companion.tree.InputState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * The companion screen: renders a [CompanionTree] with CSS layout, painting,
@@ -100,7 +100,7 @@ fun CompanionScreen(
     platform: CompanionPlatform,
     modifier: Modifier = Modifier,
     onTextFocus: (Boolean) -> Unit = {},
-    screen: PackScreen? = null,
+    screen: PackScreen? = null
 ) {
     if (screen == null) {
         CompanionCanvas(tree, platform, modifier.fillMaxSize(), onTextFocus)
@@ -121,7 +121,12 @@ fun CompanionScreen(
                 }
         }
         // One call site for both cases, so the pack's state (scroll, text fields, zoom) survives a change of fit.
-        CompanionCanvas(tree, platform, Modifier.fillMaxSize().background(Color(band)).wrapContentSize().then(canvas), onTextFocus)
+        CompanionCanvas(
+            tree,
+            platform,
+            Modifier.fillMaxSize().background(Color(band)).wrapContentSize().then(canvas),
+            onTextFocus
+        )
     }
 }
 
@@ -138,7 +143,12 @@ private fun bandColor(tree: CompanionTree): Int {
 }
 
 @Composable
-private fun CompanionCanvas(tree: CompanionTree, platform: CompanionPlatform, modifier: Modifier, onTextFocus: (Boolean) -> Unit) {
+private fun CompanionCanvas(
+    tree: CompanionTree,
+    platform: CompanionPlatform,
+    modifier: Modifier,
+    onTextFocus: (Boolean) -> Unit
+) {
     val density = LocalDensity.current.density
     var size by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(size) {
@@ -149,7 +159,12 @@ private fun CompanionCanvas(tree: CompanionTree, platform: CompanionPlatform, mo
     val keyboard = LocalSoftwareKeyboardController.current
     CompositionLocalProvider(LocalDropRegistry provides registry, LocalTextFocus provides onTextFocus) {
         // A tap nothing else took leaves the text field being typed in, and puts the keyboard away.
-        val away = Modifier.pointerInput(Unit) { detectTapGestures { keyboard?.hide(); focus.clearFocus() } }
+        val away = Modifier.pointerInput(Unit) {
+            detectTapGestures {
+                keyboard?.hide()
+                focus.clearFocus()
+            }
+        }
         CssLayout(VIEWPORT, Insets(), modifier.onSizeChanged { size = it }.then(away)) {
             CssNode(tree.root, tree, platform)
         }
@@ -162,10 +177,12 @@ private val LocalTextFocus = compositionLocalOf<(Boolean) -> Unit> { {} }
 private val VIEWPORT = ContainerStyle(display = Display.STACK, alignItems = Align.START, justifyItems = Align.START)
 
 /** Text fills its box's width (so `text-align` works) and sits at the top. */
-private val TEXT_CONTENT = ContainerStyle(display = Display.STACK, alignItems = Align.START, justifyItems = Align.STRETCH)
+private val TEXT_CONTENT =
+    ContainerStyle(display = Display.STACK, alignItems = Align.START, justifyItems = Align.STRETCH)
 
 /** Images fill their box; `object-fit` decides how the bitmap sits inside it. */
-private val IMAGE_CONTENT = ContainerStyle(display = Display.STACK, alignItems = Align.STRETCH, justifyItems = Align.STRETCH)
+private val IMAGE_CONTENT =
+    ContainerStyle(display = Display.STACK, alignItems = Align.STRETCH, justifyItems = Align.STRETCH)
 
 private const val DEFAULT_ACCENT = 0xFF6C4AB6.toInt()
 
@@ -180,7 +197,7 @@ private fun CssNode(node: CompanionNode, tree: CompanionTree, platform: Companio
     val target = remember(style, density) { BoxStyle.from(style).scaled(density) }
     val box = target.copy(
         width = animateLength(target.width, spec(transitions, "width")),
-        height = animateLength(target.height, spec(transitions, "height")),
+        height = animateLength(target.height, spec(transitions, "height"))
     )
 
     // Paint, with a background-color transition.
@@ -188,12 +205,20 @@ private fun CssNode(node: CompanionNode, tree: CompanionTree, platform: Companio
     val paintTarget = remember(style, density, if (node.kind == CompanionNode.Kind.FILL) parentStyle else null) {
         boxPaint(node, style, density, platform)
     }
-    val background by animateColorAsState(paintTarget.backgroundColor, spec(transitions, "background-color"), label = "background-color")
+    val background by animateColorAsState(
+        paintTarget.backgroundColor,
+        spec(transitions, "background-color"),
+        label = "background-color"
+    )
     val paint = paintTarget.copy(backgroundColor = background)
 
     // Opacity and transform.
     val visible = style.keyword("visibility").let { it != "hidden" && it != "collapse" }
-    val opacity by animateFloatAsState(if (visible) style.opacity else 0f, spec(transitions, "opacity"), label = "opacity")
+    val opacity by animateFloatAsState(
+        if (visible) style.opacity else 0f,
+        spec(transitions, "opacity"),
+        label = "opacity"
+    )
     val t = remember(style) { style.transform }
     val translateX = animateLength(t.translateX, spec(transitions, "transform"))
     val translateY = animateLength(t.translateY, spec(transitions, "transform"))
@@ -227,33 +252,39 @@ private fun CssNode(node: CompanionNode, tree: CompanionTree, platform: Companio
                 if (canDrop) registry.targets[node] = c
             }
             .then(
-                if (!canDrag) Modifier else Modifier.pointerInput(node) {
-                    fun finish(drop: Boolean) {
-                        val target = registry.takeOver(tree)
-                        registry.dragging = null
-                        dragging = false
-                        dragOffset = Offset.Zero
-                        tree.setDragging(node, false)
-                        if (drop) target?.onDrop?.invoke(payload[0])
-                        payload[0] = null
-                    }
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = {
-                            payload[0] = node.dragPayload?.invoke()
+                if (!canDrag) {
+                    Modifier
+                } else {
+                    Modifier.pointerInput(node) {
+                        fun finish(drop: Boolean) {
+                            val target = registry.takeOver(tree)
+                            registry.dragging = null
+                            dragging = false
                             dragOffset = Offset.Zero
-                            dragging = true
-                            registry.dragging = node
-                            tree.setDragging(node, true)
-                        },
-                        onDrag = { change, amount ->
-                            change.consume()
-                            dragOffset += amount
-                            coords[0]?.let { registry.setOver(tree, registry.hit(it.localToRoot(change.position), node)) }
-                        },
-                        onDragEnd = { finish(drop = true) },
-                        onDragCancel = { finish(drop = false) },
-                    )
-                },
+                            tree.setDragging(node, false)
+                            if (drop) target?.onDrop?.invoke(payload[0])
+                            payload[0] = null
+                        }
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                payload[0] = node.dragPayload?.invoke()
+                                dragOffset = Offset.Zero
+                                dragging = true
+                                registry.dragging = node
+                                tree.setDragging(node, true)
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                dragOffset += amount
+                                coords[0]?.let {
+                                    registry.setOver(tree, registry.hit(it.localToRoot(change.position), node))
+                                }
+                            },
+                            onDragEnd = { finish(drop = true) },
+                            onDragCancel = { finish(drop = false) }
+                        )
+                    }
+                }
             )
     } else {
         Modifier
@@ -362,11 +393,15 @@ private fun CssText(raw: String, style: ComputedStyle, transitions: List<Transit
     val decoration = TextDecoration.combine(
         listOfNotNull(
             TextDecoration.Underline.takeIf { "underline" in decorations },
-            TextDecoration.LineThrough.takeIf { "line-through" in decorations },
-        ),
+            TextDecoration.LineThrough.takeIf { "line-through" in decorations }
+        )
     )
     val shadow = style.textShadow?.let {
-        TextShadow(Color(it.color), androidx.compose.ui.geometry.Offset(it.offsetX * density, it.offsetY * density), it.blur * density)
+        TextShadow(
+            Color(it.color),
+            androidx.compose.ui.geometry.Offset(it.offsetX * density, it.offsetY * density),
+            it.blur * density
+        )
     }
     val noWrap = style.keyword("white-space").let { it == "nowrap" || it == "pre" }
     val ellipsis = style.keyword("text-overflow") == "ellipsis"
@@ -391,7 +426,7 @@ private fun CssText(raw: String, style: ComputedStyle, transitions: List<Transit
                 else -> TextAlign.Start
             },
             textDecoration = decoration,
-            shadow = shadow,
+            shadow = shadow
         ),
         overflow = if (ellipsis || clamp != null) TextOverflow.Ellipsis else TextOverflow.Clip,
         softWrap = !noWrap,
@@ -399,7 +434,7 @@ private fun CssText(raw: String, style: ComputedStyle, transitions: List<Transit
             noWrap -> 1
             clamp != null -> clamp
             else -> Int.MAX_VALUE
-        },
+        }
     )
 }
 
@@ -417,14 +452,19 @@ private fun CssInput(input: InputState, style: ComputedStyle, platform: Companio
         color = color,
         fontSize = style.fontSizePx.sp,
         fontWeight = FontWeight(style.fontWeight.coerceIn(1, 1000)),
-        fontFamily = family,
+        fontFamily = family
     )
     BasicTextField(
         value = input.text,
         modifier = Modifier.onFocusChanged { state ->
             textFocus(state.isFocused)
             // the window takes focus a moment after it is made focusable: ask for the keyboard once it has
-            if (state.isFocused) scope.launch { delay(150); keyboard?.show() }
+            if (state.isFocused) {
+                scope.launch {
+                    delay(150)
+                    keyboard?.show()
+                }
+            }
         },
         onValueChange = { input.onChange(it) },
         singleLine = true,
@@ -441,7 +481,7 @@ private fun CssInput(input: InputState, style: ComputedStyle, platform: Companio
                 BasicText(input.placeholder, style = textStyle.copy(color = color.copy(alpha = 0.5f)))
             }
             field()
-        },
+        }
     )
 }
 
@@ -457,7 +497,14 @@ private fun CssImage(image: ImageBitmap, style: ComputedStyle) {
             "scale-down" -> ContentScale.Inside
             else -> ContentScale.Fit
         },
-        filterQuality = if (style.keyword("image-rendering").let { it == "pixelated" || it == "crisp-edges" }) FilterQuality.None else FilterQuality.Low,
+        filterQuality = if (style.keyword("image-rendering").let {
+                it == "pixelated" || it == "crisp-edges"
+            }
+        ) {
+            FilterQuality.None
+        } else {
+            FilterQuality.Low
+        }
     )
 }
 
@@ -466,16 +513,30 @@ private fun CssImage(image: ImageBitmap, style: ComputedStyle) {
 private fun boxPaint(node: CompanionNode, style: ComputedStyle, density: Float, platform: CompanionPlatform): BoxPaint {
     val image = style.backgroundUrl?.let { platform.cssImage(it, style.baseDir("background-image")) }
     var backgroundColor = style.backgroundColor
-    if (node.kind == CompanionNode.Kind.FILL && backgroundColor ushr 24 == 0 && image == null && style.backgroundGradient == null) {
+    if (node.kind == CompanionNode.Kind.FILL &&
+        backgroundColor ushr 24 == 0 &&
+        image == null &&
+        style.backgroundGradient == null
+    ) {
         // A bar's fill defaults to the bar's accent-color.
-        backgroundColor = node.parent?.computed?.takeIf { it.keyword("accent-color") != "auto" }?.color("accent-color") ?: DEFAULT_ACCENT
+        backgroundColor =
+            node.parent?.computed?.takeIf { it.keyword("accent-color") != "auto" }?.color("accent-color")
+                ?: DEFAULT_ACCENT
     }
     val sizeParts = CssValues.splitSpaces(style.keyword("background-size"))
-    fun px(token: String?): Float? = token?.let { CssValues.length(it, style.lengthContext) }?.let { (it as? Length.Px)?.px?.times(density) }
+    fun px(token: String?): Float? =
+        token?.let { CssValues.length(it, style.lengthContext) }?.let { (it as? Length.Px)?.px?.times(density) }
     val imageSize = when (sizeParts.firstOrNull()) {
         "cover" -> BoxPaint.ImageSize.Cover
         "contain" -> BoxPaint.ImageSize.Contain
-        null, "auto" -> if (sizeParts.size < 2) BoxPaint.ImageSize.Auto else BoxPaint.ImageSize.Explicit(px(sizeParts[0]), px(sizeParts[1]))
+        null, "auto" ->
+            if (sizeParts.size <
+                2
+            ) {
+                BoxPaint.ImageSize.Auto
+            } else {
+                BoxPaint.ImageSize.Explicit(px(sizeParts[0]), px(sizeParts[1]))
+            }
         else -> BoxPaint.ImageSize.Explicit(px(sizeParts.getOrNull(0)), px(sizeParts.getOrNull(1)))
     }
     val repeat = style.keyword("background-repeat")
@@ -500,7 +561,15 @@ private fun boxPaint(node: CompanionNode, style: ComputedStyle, density: Float, 
                 Length.Auto -> 0f
             }
         },
-        shadow = style.boxShadow?.let { it.copy(offsetX = it.offsetX * density, offsetY = it.offsetY * density, blur = it.blur * density, spread = it.spread * density) },
+        shadow = style.boxShadow?.let {
+            it.copy(
+                offsetX = it.offsetX * density,
+                offsetY = it.offsetY * density,
+                blur =
+                it.blur * density,
+                spread = it.spread * density
+            )
+        }
     )
 }
 
@@ -524,11 +593,13 @@ private fun resolveTranslate(length: Length, size: Float, density: Float): Float
 
 /** The CSS transition for [property] as a Compose animation spec (an immediate jump if none). */
 private fun <T> spec(transitions: List<TransitionSpec>, property: String): AnimationSpec<T> {
-    val t = transitions.lastOrNull { it.property == property || it.property == "all" }?.takeIf { it.durationMs > 0 } ?: return snap()
+    val t =
+        transitions.lastOrNull { it.property == property || it.property == "all" }?.takeIf { it.durationMs > 0 }
+            ?: return snap()
     return tween(
         durationMillis = t.durationMs.toInt(),
         delayMillis = t.delayMs.toInt(),
-        easing = CubicBezierEasing(t.easing.x1, t.easing.y1, t.easing.x2, t.easing.y2),
+        easing = CubicBezierEasing(t.easing.x1, t.easing.y1, t.easing.x2, t.easing.y2)
     )
 }
 
@@ -539,7 +610,7 @@ private fun animateLength(target: Length, spec: AnimationSpec<Float>): Length = 
     is Length.Percent -> Length.Percent(animateFloatAsState(target.percent, spec, label = "percent").value)
     is Length.Calc -> Length.Calc(
         animateFloatAsState(target.px, spec, label = "calc-px").value,
-        animateFloatAsState(target.percent, spec, label = "calc-percent").value,
+        animateFloatAsState(target.percent, spec, label = "calc-percent").value
     )
     Length.Auto -> Length.Auto
 }

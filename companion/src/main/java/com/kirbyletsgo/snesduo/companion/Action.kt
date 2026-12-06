@@ -41,7 +41,9 @@ object Actions {
     fun parse(value: Any?, warnings: MutableList<String>): List<Action> = when (value) {
         null -> emptyList()
         is List<*> -> value.flatMap { parse(it, warnings) }
-        is String -> if (value == "back") listOf(Action.Back(DEFAULT_STATE)) else {
+        is String -> if (value == "back") {
+            listOf(Action.Back(DEFAULT_STATE))
+        } else {
             warnings += "unknown action '$value' (use an object like { \"navigate\": \"$value\" })"
             emptyList()
         }
@@ -61,7 +63,12 @@ object Actions {
             null -> Unit
             "in", "out", "reset" -> {
                 val zoomState = obj["state"]?.toString() ?: ZoomSpec.DEFAULT_STATE
-                if (isValidKey(zoomState)) actions += Action.Zoom(zoom as String, zoomState) else warnings += "invalid state name '$zoomState'"
+                if (isValidKey(zoomState)) {
+                    actions += Action.Zoom(zoom as String, zoomState)
+                } else {
+                    warnings +=
+                        "invalid state name '$zoomState'"
+                }
                 return actions
             }
             else -> warnings += "'zoom' must be \"in\", \"out\" or \"reset\""
@@ -92,7 +99,12 @@ object Actions {
             navigate is String -> actions += Action.Navigate(navigate, state)
             navigate != null -> warnings += "'navigate' must be a page name"
             back == true -> actions += Action.Back(state)
-            back is String -> if (isValidKey(back)) actions += Action.Back(back) else warnings += "invalid state name '$back'"
+            back is String -> if (isValidKey(back)) {
+                actions += Action.Back(back)
+            } else {
+                warnings +=
+                    "invalid state name '$back'"
+            }
             back != null && back != false -> warnings += "'back' must be true or a state name"
         }
 
@@ -118,7 +130,12 @@ object Actions {
      */
     fun parseScriptResult(value: Any?, warnings: MutableList<String>): List<Action> =
         parse(value, warnings).filter { action ->
-            (action !is Action.Call).also { if (!it) warnings += "a script can't return 'call'; call the Lua function directly" }
+            (action !is Action.Call).also {
+                if (!it) {
+                    warnings +=
+                        "a script can't return 'call'; call the Lua function directly"
+                }
+            }
         }
 
     private val KNOWN = setOf("set", "navigate", "back", "state", "call", "args", "zoom")

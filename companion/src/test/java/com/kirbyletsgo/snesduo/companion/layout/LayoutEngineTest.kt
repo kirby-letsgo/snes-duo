@@ -6,10 +6,10 @@ import com.kirbyletsgo.snesduo.companion.style.GridTracks
 import com.kirbyletsgo.snesduo.companion.style.Length
 import com.kirbyletsgo.snesduo.companion.style.StyleNode
 import com.kirbyletsgo.snesduo.companion.style.StyleResolver
+import kotlin.math.ceil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import kotlin.math.ceil
 
 class LayoutEngineTest {
 
@@ -36,7 +36,13 @@ class LayoutEngineTest {
         }
     }
 
-    private fun row(vararg mods: (ContainerStyle) -> ContainerStyle) = mods.fold(ContainerStyle(direction = Direction.ROW)) { acc, m -> m(acc) }
+    private fun row(vararg mods: (ContainerStyle) -> ContainerStyle) =
+        mods.fold(ContainerStyle(direction = Direction.ROW)) {
+                acc,
+                m
+            ->
+            m(acc)
+        }
     private fun column() = ContainerStyle(direction = Direction.COLUMN)
     private fun ex(px: Float) = Constraint.Exactly(px)
     private fun px(v: Float) = Length.Px(v)
@@ -53,7 +59,14 @@ class LayoutEngineTest {
 
     @Test
     fun rowPlacesChildrenWithGapAndStretchesCross() {
-        val result = LayoutEngine.layout(row({ it.copy(columnGap = 10f) }), ex(300f), ex(50f), listOf(Fixed(50f, 20f), Fixed(30f, 40f)))
+        val result = LayoutEngine.layout(
+            row({
+                it.copy(columnGap = 10f)
+            }),
+            ex(300f),
+            ex(50f),
+            listOf(Fixed(50f, 20f), Fixed(30f, 40f))
+        )
         assertRect(Rect(0f, 0f, 50f, 50f), result.rects[0])
         assertRect(Rect(60f, 0f, 30f, 50f), result.rects[1])
         assertEquals(300f, result.contentWidth)
@@ -62,13 +75,25 @@ class LayoutEngineTest {
     @Test
     fun justifyContentModes() {
         val kids = listOf(Fixed(50f, 10f), Fixed(50f, 10f))
-        fun xs(mode: Distribute) = LayoutEngine.layout(row({ it.copy(justifyContent = mode) }), ex(200f), ex(10f), kids).rects.map { it!!.x }
+        fun xs(mode: Distribute) =
+            LayoutEngine.layout(row({ it.copy(justifyContent = mode) }), ex(200f), ex(10f), kids).rects.map { it!!.x }
         assertEquals(listOf(0f, 50f), xs(Distribute.START))
         assertEquals(listOf(100f, 150f), xs(Distribute.END))
         assertEquals(listOf(50f, 100f), xs(Distribute.CENTER))
         assertEquals(listOf(0f, 150f), xs(Distribute.SPACE_BETWEEN))
         assertEquals(listOf(25f, 125f), xs(Distribute.SPACE_AROUND))
-        assertEquals(listOf(100f / 3, 200f / 3 + 50f).map { (it * 100).toInt() / 100f }, xs(Distribute.SPACE_EVENLY).map { (it * 100).toInt() / 100f })
+        assertEquals(
+            listOf(100f / 3, 200f / 3 + 50f).map {
+                (it * 100).toInt() / 100f
+            },
+            xs(Distribute.SPACE_EVENLY).map {
+                (
+                    it *
+                        100
+                    ).toInt() /
+                    100f
+            }
+        )
     }
 
     @Test
@@ -76,7 +101,7 @@ class LayoutEngineTest {
         val kids = listOf(
             Fixed(0f, 10f, BoxStyle(flexGrow = 1f, flexBasis = px(0f))),
             Fixed(0f, 10f, BoxStyle(flexGrow = 2f, flexBasis = px(0f))),
-            Fixed(60f, 10f),
+            Fixed(60f, 10f)
         )
         val r = LayoutEngine.layout(row(), ex(300f), ex(10f), kids).rects
         assertEquals(80f, r[0]!!.width, 0.01f)
@@ -89,7 +114,7 @@ class LayoutEngineTest {
     fun flexShrinkIsWeightedByBaseSizeAndRespectsMin() {
         val kids = listOf(
             Fixed(200f, 10f, BoxStyle(width = px(200f))),
-            Fixed(100f, 10f, BoxStyle(width = px(100f))),
+            Fixed(100f, 10f, BoxStyle(width = px(100f)))
         )
         val r = LayoutEngine.layout(row(), ex(150f), ex(10f), kids).rects
         assertEquals(100f, r[0]!!.width, 0.01f) // overflow 150, shared 2:1
@@ -97,7 +122,7 @@ class LayoutEngineTest {
 
         val clamped = listOf(
             Fixed(200f, 10f, BoxStyle(width = px(200f), minWidth = px(180f))),
-            Fixed(100f, 10f, BoxStyle(width = px(100f))),
+            Fixed(100f, 10f, BoxStyle(width = px(100f)))
         )
         val c = LayoutEngine.layout(row(), ex(150f), ex(10f), clamped).rects
         assertEquals(180f, c[0]!!.width, 0.01f)
@@ -108,7 +133,7 @@ class LayoutEngineTest {
     fun maxWidthFreezesAndRedistributes() {
         val kids = listOf(
             Fixed(0f, 10f, BoxStyle(flexGrow = 1f, flexBasis = px(0f), maxWidth = px(50f))),
-            Fixed(0f, 10f, BoxStyle(flexGrow = 1f, flexBasis = px(0f))),
+            Fixed(0f, 10f, BoxStyle(flexGrow = 1f, flexBasis = px(0f)))
         )
         val r = LayoutEngine.layout(row(), ex(300f), ex(10f), kids).rects
         assertEquals(50f, r[0]!!.width, 0.01f)
@@ -118,24 +143,56 @@ class LayoutEngineTest {
     @Test
     fun autoMarginsAbsorbFreeSpace() {
         val kids = listOf(Fixed(50f, 10f), Fixed(50f, 10f, BoxStyle(marginLeft = Length.Auto)))
-        val r = LayoutEngine.layout(row({ it.copy(justifyContent = Distribute.CENTER) }), ex(300f), ex(100f), kids).rects
+        val r = LayoutEngine.layout(
+            row({
+                it.copy(justifyContent = Distribute.CENTER)
+            }),
+            ex(300f),
+            ex(100f),
+            kids
+        ).rects
         assertEquals(0f, r[0]!!.x, 0.01f)
         assertEquals(250f, r[1]!!.x, 0.01f)
 
-        val centered = LayoutEngine.layout(row(), ex(300f), ex(100f), listOf(Fixed(50f, 10f, BoxStyle(marginLeft = Length.Auto, marginRight = Length.Auto, marginTop = Length.Auto, marginBottom = Length.Auto)))).rects[0]!!
+        val centered = LayoutEngine.layout(
+            row(),
+            ex(300f),
+            ex(100f),
+            listOf(
+                Fixed(
+                    50f,
+                    10f,
+                    BoxStyle(
+                        marginLeft = Length.Auto,
+                        marginRight = Length.Auto,
+                        marginTop = Length.Auto,
+                        marginBottom = Length.Auto
+                    )
+                )
+            )
+        ).rects[0]!!
         assertRect(Rect(125f, 45f, 50f, 10f), centered)
     }
 
     @Test
     fun reverseDirectionsMirror() {
-        val r = LayoutEngine.layout(ContainerStyle(direction = Direction.ROW_REVERSE), ex(200f), ex(10f), listOf(Fixed(50f, 10f), Fixed(30f, 10f))).rects
+        val r = LayoutEngine.layout(
+            ContainerStyle(direction = Direction.ROW_REVERSE),
+            ex(200f),
+            ex(10f),
+            listOf(Fixed(50f, 10f), Fixed(30f, 10f))
+        ).rects
         assertEquals(150f, r[0]!!.x, 0.01f)
         assertEquals(120f, r[1]!!.x, 0.01f)
     }
 
     @Test
     fun percentWidthsAndBasisResolveAgainstContainer() {
-        val kids = listOf(Fixed(0f, 10f, BoxStyle(width = Length.Percent(25f))), Fixed(0f, 10f, BoxStyle(flexBasis = Length.Percent(50f))))
+        val kids =
+            listOf(
+                Fixed(0f, 10f, BoxStyle(width = Length.Percent(25f))),
+                Fixed(0f, 10f, BoxStyle(flexBasis = Length.Percent(50f)))
+            )
         val r = LayoutEngine.layout(row(), ex(400f), ex(10f), kids).rects
         assertEquals(100f, r[0]!!.width, 0.01f)
         assertEquals(200f, r[1]!!.width, 0.01f)
@@ -143,7 +200,8 @@ class LayoutEngineTest {
 
     @Test
     fun orderAndDisplayNone() {
-        val kids = listOf(Fixed(10f, 10f, BoxStyle(order = 2)), Fixed(20f, 10f, BoxStyle(displayNone = true)), Fixed(30f, 10f))
+        val kids =
+            listOf(Fixed(10f, 10f, BoxStyle(order = 2)), Fixed(20f, 10f, BoxStyle(displayNone = true)), Fixed(30f, 10f))
         val r = LayoutEngine.layout(row(), ex(100f), ex(10f), kids).rects
         assertEquals(30f, r[0]!!.x, 0.01f)
         assertNull(r[1])
@@ -154,7 +212,14 @@ class LayoutEngineTest {
 
     @Test
     fun contentSizedContainerUsesItsChildren() {
-        val result = LayoutEngine.layout(row({ it.copy(columnGap = 5f) }), Constraint.AtMost(500f), Constraint.Unbounded, listOf(Fixed(40f, 20f), Fixed(60f, 30f)))
+        val result = LayoutEngine.layout(
+            row({
+                it.copy(columnGap = 5f)
+            }),
+            Constraint.AtMost(500f),
+            Constraint.Unbounded,
+            listOf(Fixed(40f, 20f), Fixed(60f, 30f))
+        )
         assertEquals(105f, result.contentWidth, 0.01f)
         assertEquals(30f, result.contentHeight, 0.01f)
         assertEquals(30f, result.rects[0]!!.height, 0.01f) // stretched to the line
@@ -167,7 +232,12 @@ class LayoutEngineTest {
         assertRect(Rect(0f, 20f, 200f, 10f), stretched.rects[1])
         assertEquals(30f, stretched.contentHeight, 0.01f)
 
-        val centered = LayoutEngine.layout(column().copy(alignItems = Align.CENTER), ex(200f), Constraint.Unbounded, listOf(Fixed(40f, 10f)))
+        val centered = LayoutEngine.layout(
+            column().copy(alignItems = Align.CENTER),
+            ex(200f),
+            Constraint.Unbounded,
+            listOf(Fixed(40f, 10f))
+        )
         assertRect(Rect(80f, 0f, 40f, 10f), centered.rects[0])
     }
 
@@ -184,32 +254,70 @@ class LayoutEngineTest {
     @Test
     fun wrapBreaksLinesAndAlignContent() {
         val kids = List(5) { Fixed(40f, 10f) }
-        val r = LayoutEngine.layout(row({ it.copy(wrap = true, columnGap = 10f, rowGap = 5f) }), ex(140f), Constraint.Unbounded, kids)
+        val r = LayoutEngine.layout(
+            row({
+                it.copy(wrap = true, columnGap = 10f, rowGap = 5f)
+            }),
+            ex(140f),
+            Constraint.Unbounded,
+            kids
+        )
         assertEquals(listOf(0f, 50f, 100f, 0f, 50f), r.rects.map { it!!.x })
         assertEquals(listOf(0f, 0f, 0f, 15f, 15f), r.rects.map { it!!.y })
         assertEquals(25f, r.contentHeight, 0.01f)
 
-        val stretched = LayoutEngine.layout(row({ it.copy(wrap = true) }), ex(80f), ex(100f), List(4) { Fixed(40f, 10f) })
+        val stretched = LayoutEngine.layout(
+            row({
+                it.copy(wrap = true)
+            }),
+            ex(80f),
+            ex(100f),
+            List(4) { Fixed(40f, 10f) }
+        )
         assertEquals(listOf(0f, 0f, 50f, 50f), stretched.rects.map { it!!.y })
         assertEquals(50f, stretched.rects[0]!!.height, 0.01f)
     }
 
     @Test
     fun aspectRatioDerivesTheOtherSide() {
-        val r = LayoutEngine.layout(row().copy(alignItems = Align.START), ex(300f), ex(300f), listOf(Fixed(0f, 0f, BoxStyle(width = px(160f), aspectRatio = 16f / 9f)))).rects[0]!!
+        val r = LayoutEngine.layout(
+            row().copy(alignItems = Align.START),
+            ex(300f),
+            ex(300f),
+            listOf(
+                Fixed(
+                    0f,
+                    0f,
+                    BoxStyle(
+                        width = px(160f),
+                        aspectRatio =
+                        16f / 9f
+                    )
+                )
+            )
+        ).rects[0]!!
         assertEquals(90f, r.height, 0.01f)
     }
 
     // ---- grid ------------------------------------------------------------------
 
-    private fun grid(columns: String, colGap: Float = 0f, rowGap: Float = 0f) =
-        ContainerStyle(display = Display.GRID, columns = GridTracks.parse(columns)!!, columnGap = colGap, rowGap = rowGap)
+    private fun grid(columns: String, colGap: Float = 0f, rowGap: Float = 0f) = ContainerStyle(
+        display = Display.GRID,
+        columns = GridTracks.parse(columns)!!,
+        columnGap = colGap,
+        rowGap = rowGap
+    )
 
     @Test
     fun gridFractionColumnsWithGapsAndAutoRows() {
         val kids = listOf(Fixed(10f, 30f), Fixed(10f, 50f), Fixed(10f, 20f), Fixed(10f, 10f))
-        val r = LayoutEngine.layout(grid("repeat(3, 1fr)", colGap = 10f, rowGap = 5f), ex(320f), Constraint.Unbounded, kids)
-        assertRect(Rect(0f, 0f, 100f, 50f), r.rects[0])   // stretched to the row's height
+        val r = LayoutEngine.layout(
+            grid("repeat(3, 1fr)", colGap = 10f, rowGap = 5f),
+            ex(320f),
+            Constraint.Unbounded,
+            kids
+        )
+        assertRect(Rect(0f, 0f, 100f, 50f), r.rects[0]) // stretched to the row's height
         assertRect(Rect(110f, 0f, 100f, 50f), r.rects[1])
         assertRect(Rect(220f, 0f, 100f, 50f), r.rects[2])
         assertRect(Rect(0f, 55f, 100f, 10f), r.rects[3])
@@ -221,7 +329,7 @@ class LayoutEngineTest {
         val kids = listOf(
             Fixed(70f, 10f, BoxStyle(gridColumn = GridTracks.Placement(null, 2))),
             Fixed(10f, 10f),
-            Fixed(10f, 10f, BoxStyle(gridColumn = GridTracks.Placement(3, 1))),
+            Fixed(10f, 10f, BoxStyle(gridColumn = GridTracks.Placement(3, 1)))
         )
         // 50px | 1fr | auto (content 10px)
         val r = LayoutEngine.layout(grid("50px 1fr auto"), ex(200f), Constraint.Unbounded, kids).rects
@@ -240,7 +348,12 @@ class LayoutEngineTest {
 
     @Test
     fun gridWithoutTemplateIsOneStretchedColumn() {
-        val r = LayoutEngine.layout(ContainerStyle(display = Display.GRID, rowGap = 4f), ex(120f), Constraint.Unbounded, listOf(Fixed(10f, 10f), Fixed(10f, 10f))).rects
+        val r = LayoutEngine.layout(
+            ContainerStyle(display = Display.GRID, rowGap = 4f),
+            ex(120f),
+            Constraint.Unbounded,
+            listOf(Fixed(10f, 10f), Fixed(10f, 10f))
+        ).rects
         assertRect(Rect(0f, 0f, 120f, 10f), r[0])
         assertRect(Rect(0f, 14f, 120f, 10f), r[1])
     }
@@ -249,7 +362,12 @@ class LayoutEngineTest {
 
     @Test
     fun stackLayersAtTopLeftAndSizesToContent() {
-        val result = LayoutEngine.layout(ContainerStyle(display = Display.STACK, alignItems = Align.START, justifyItems = Align.START), Constraint.AtMost(300f), Constraint.Unbounded, listOf(Fixed(80f, 20f), Fixed(40f, 50f)))
+        val result = LayoutEngine.layout(
+            ContainerStyle(display = Display.STACK, alignItems = Align.START, justifyItems = Align.START),
+            Constraint.AtMost(300f),
+            Constraint.Unbounded,
+            listOf(Fixed(80f, 20f), Fixed(40f, 50f))
+        )
         assertRect(Rect(0f, 0f, 80f, 20f), result.rects[0])
         assertRect(Rect(0f, 0f, 40f, 50f), result.rects[1])
         assertEquals(80f, result.contentWidth, 0.01f)
@@ -265,14 +383,25 @@ class LayoutEngineTest {
 
     @Test
     fun absoluteChildrenUseThePaddingBox() {
-        val c = ContainerStyle(display = Display.FLEX, paddingLeft = 10f, paddingTop = 10f, paddingRight = 10f, paddingBottom = 10f)
+        val c =
+            ContainerStyle(
+                display = Display.FLEX,
+                paddingLeft = 10f,
+                paddingTop = 10f,
+                paddingRight = 10f,
+                paddingBottom = 10f
+            )
         val kids = listOf(
-            Fixed(0f, 0f, BoxStyle(position = Position.ABSOLUTE, left = px(0f), right = px(0f), top = px(0f), bottom = px(0f))),
+            Fixed(
+                0f,
+                0f,
+                BoxStyle(position = Position.ABSOLUTE, left = px(0f), right = px(0f), top = px(0f), bottom = px(0f))
+            ),
             Fixed(20f, 20f, BoxStyle(position = Position.ABSOLUTE, right = px(5f), bottom = px(5f))),
-            Fixed(20f, 20f, BoxStyle(position = Position.ABSOLUTE, left = Length.Percent(50f), top = px(0f))),
+            Fixed(20f, 20f, BoxStyle(position = Position.ABSOLUTE, left = Length.Percent(50f), top = px(0f)))
         )
         val r = LayoutEngine.layout(c, ex(100f), ex(50f), kids).rects
-        assertRect(Rect(-10f, -10f, 120f, 70f), r[0])  // covers the whole padding box
+        assertRect(Rect(-10f, -10f, 120f, 70f), r[0]) // covers the whole padding box
         assertRect(Rect(85f, 35f, 20f, 20f), r[1])
         assertRect(Rect(50f, -10f, 20f, 20f), r[2])
     }
@@ -288,10 +417,15 @@ class LayoutEngineTest {
 
     @Test
     fun containerAndBoxStyleFromComputedStyle() {
-        val resolver = StyleResolver(emptyList(), listOf(CssParser.parse(
-            ".g { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 8px; justify-content: center } " +
-                ".i { width: 50%; margin: 0 auto; flex: 2 1 10px; align-self: center; grid-column: span 2; order: -1; box-sizing: content-box; padding: 5px; border: 1px solid }",
-        )))
+        val resolver = StyleResolver(
+            emptyList(),
+            listOf(
+                CssParser.parse(
+                    ".g { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 8px; justify-content: center } " +
+                        ".i { width: 50%; margin: 0 auto; flex: 2 1 10px; align-self: center; grid-column: span 2; order: -1; box-sizing: content-box; padding: 5px; border: 1px solid }"
+                )
+            )
+        )
         val g = ContainerStyle.from(resolver.resolve(StyleNode("box", staticClasses = setOf("g")), null))
         assertEquals(Display.GRID, g.display)
         assertEquals(2, g.columns.size)

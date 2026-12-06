@@ -48,3 +48,12 @@ dependencies {
     testImplementation("org.json:json:20231013")
     testImplementation("org.robolectric:robolectric:4.14.1")
 }
+
+// Ported gba-duo code keeps its own formatting/complexity; the baselines list only those files' findings, so new
+// code is held to the full rules. Regenerate only when porting more files.
+extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
+    baseline.set(file("config/ktlint-baseline.xml"))
+}
+extensions.configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
+    baseline = file("config/detekt-baseline.xml")
+}

@@ -16,11 +16,7 @@ import com.kirbyletsgo.snesduo.companion.style.StyleNode
  * for one (a bar's fill, a tab, ...). Everything the UI reads is Compose state,
  * so a change only recomposes the nodes that read it.
  */
-class CompanionNode internal constructor(
-    val style: StyleNode,
-    val kind: Kind,
-    val widget: Widget?,
-) {
+class CompanionNode internal constructor(val style: StyleNode, val kind: Kind, val widget: Widget?) {
     enum class Kind { WIDGET, FILL, LABEL, TAB_BAR, TAB, TAB_CONTENT, EMPTY }
 
     var parent: CompanionNode? = null
@@ -83,7 +79,7 @@ class InputState(
     val placeholder: String,
     val maxLength: Int,
     val onChange: (String) -> Unit,
-    val onSubmit: (String) -> Unit,
+    val onSubmit: (String) -> Unit
 ) {
     var text: String by mutableStateOf("")
         internal set

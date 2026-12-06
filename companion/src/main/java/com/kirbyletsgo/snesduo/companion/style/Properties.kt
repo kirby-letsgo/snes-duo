@@ -13,10 +13,14 @@ object Properties {
     private fun keywords(vararg words: String): (String) -> Boolean = { it.trim().lowercase() in words }
     private val anyLength: (String) -> Boolean = { CssValues.length(it) != null }
     private val lengthNoAuto: (String) -> Boolean = { CssValues.length(it, allowAuto = false) != null }
+
     // A calc()/min()/max()/clamp() result can only be checked for sign once the screen size is
     // known (`calc(5vw - 4px)` is negative on an unmeasured screen), so it's accepted here and
     // clamped to 0 where used, as CSS does.
-    private val pxOnly: (String) -> Boolean = { v -> CssValues.px(v)?.let { it >= 0 || MathFunctions.isMath(v) } ?: false }
+    private val pxOnly: (String) -> Boolean = { v ->
+        CssValues.px(v)?.let { it >= 0 || MathFunctions.isMath(v) }
+            ?: false
+    }
     private val color: (String) -> Boolean = { CssValues.color(it) != null }
     private val nonNegativeNumber: (String) -> Boolean = { (CssValues.number(it) ?: -1f) >= 0f }
     private val integer: (String) -> Boolean = { it.trim().toIntOrNull() != null }
@@ -31,10 +35,12 @@ object Properties {
     val CORNERS = listOf("top-left", "top-right", "bottom-right", "bottom-left")
 
     private val ALIGN = arrayOf("stretch", "flex-start", "start", "flex-end", "end", "center", "baseline", "normal")
-    private val JUSTIFY = arrayOf("flex-start", "start", "flex-end", "end", "center", "space-between", "space-around", "space-evenly", "normal", "left", "right")
+    private val JUSTIFY =
+        arrayOf("flex-start", "start", "flex-end", "end", "center", "space-between", "space-around", "space-evenly", "normal", "left", "right")
 
     val defs: Map<String, Def> = buildMap {
-        fun def(name: String, inherited: Boolean, initial: String, valid: (String) -> Boolean) = put(name, Def(inherited, initial, valid))
+        fun def(name: String, inherited: Boolean, initial: String, valid: (String) -> Boolean) =
+            put(name, Def(inherited, initial, valid))
 
         // Layout
         def("display", false, "flex", keywords("flex", "grid", "stack", "none", "block"))
@@ -43,9 +49,24 @@ object Properties {
         def("justify-content", false, "normal", keywords(*JUSTIFY))
         def("align-items", false, "normal", keywords(*ALIGN))
         def("align-self", false, "auto", keywords("auto", *ALIGN))
-        def("align-content", false, "normal", keywords("stretch", "flex-start", "start", "flex-end", "end", "center", "space-between", "space-around", "space-evenly", "normal"))
-        def("justify-items", false, "normal", keywords("stretch", "start", "end", "center", "normal", "left", "right", "flex-start", "flex-end"))
-        def("justify-self", false, "auto", keywords("auto", "stretch", "start", "end", "center", "normal", "left", "right", "flex-start", "flex-end"))
+        def(
+            "align-content",
+            false,
+            "normal",
+            keywords("stretch", "flex-start", "start", "flex-end", "end", "center", "space-between", "space-around", "space-evenly", "normal")
+        )
+        def(
+            "justify-items",
+            false,
+            "normal",
+            keywords("stretch", "start", "end", "center", "normal", "left", "right", "flex-start", "flex-end")
+        )
+        def(
+            "justify-self",
+            false,
+            "auto",
+            keywords("auto", "stretch", "start", "end", "center", "normal", "left", "right", "flex-start", "flex-end")
+        )
         def("flex-grow", false, "0", nonNegativeNumber)
         def("flex-shrink", false, "1", nonNegativeNumber)
         def("flex-basis", false, "auto", { it.trim().lowercase() == "content" || anyLength(it) })
@@ -67,7 +88,10 @@ object Properties {
             def("margin-$side", false, "0", anyLength)
             def("padding-$side", false, "0", pxOnly)
             def(side, false, "auto", offset)
-            def("border-$side-width", false, "0", { pxOnly(it) || it.trim().lowercase() in setOf("thin", "medium", "thick") })
+            def("border-$side-width", false, "0", {
+                pxOnly(it) ||
+                    it.trim().lowercase() in setOf("thin", "medium", "thick")
+            })
             def("border-$side-style", false, "none", keywords("none", "solid", "dashed", "dotted", "hidden"))
             def("border-$side-color", false, "currentcolor", { it.trim().lowercase() == "currentcolor" || color(it) })
         }
@@ -78,12 +102,19 @@ object Properties {
 
         // Paint
         def("background-color", false, "transparent", color)
-        def("background-image", false, "none", { it.trim().lowercase() == "none" || CssValues.url(it) != null || CssValues.linearGradient(it) != null })
+        def("background-image", false, "none", {
+            it.trim().lowercase() == "none" ||
+                CssValues.url(it) != null ||
+                CssValues.linearGradient(it) != null
+        })
         def("background-size", false, "auto", { backgroundSize(it) })
         def("background-position", false, "0% 0%", { backgroundPosition(it) != null })
         def("background-repeat", false, "repeat", keywords("repeat", "no-repeat", "repeat-x", "repeat-y"))
         def("box-shadow", false, "none", { it.trim().lowercase() == "none" || CssValues.shadow(it) != null })
-        def("opacity", false, "1", { v -> CssValues.numberWithUnit(v)?.let { (n, unit) -> unit == "" || unit == "%" } == true })
+        def("opacity", false, "1", { v ->
+            CssValues.numberWithUnit(v)?.let { (n, unit) -> unit == "" || unit == "%" } ==
+                true
+        })
         def("visibility", true, "visible", keywords("visible", "hidden", "collapse"))
         def("pointer-events", true, "auto", keywords("auto", "none"))
         def("transform", false, "none", { CssValues.transform(it) != null })
@@ -99,12 +130,27 @@ object Properties {
         def("font-size", true, "14px", { fontSizeValid(it) })
         def("font-weight", true, "normal", { fontWeightValid(it) })
         def("font-style", true, "normal", keywords("normal", "italic", "oblique"))
-        def("letter-spacing", true, "normal", { it.trim().lowercase() == "normal" || CssValues.length(it, allowPercent = false, allowAuto = false) != null })
-        def("line-height", true, "normal", { it.trim().lowercase() == "normal" || CssValues.number(it) != null || lengthNoAuto(it) })
+        def("letter-spacing", true, "normal", {
+            it.trim().lowercase() == "normal" ||
+                CssValues.length(it, allowPercent = false, allowAuto = false) != null
+        })
+        def("line-height", true, "normal", {
+            it.trim().lowercase() == "normal" ||
+                CssValues.number(it) != null ||
+                lengthNoAuto(it)
+        })
         def("text-align", true, "start", keywords("left", "right", "center", "start", "end", "justify"))
         def("text-transform", true, "none", keywords("none", "uppercase", "lowercase", "capitalize"))
-        def("text-shadow", true, "none", { it.trim().lowercase() == "none" || CssValues.shadow(it, allowSpread = false) != null })
-        def("text-decoration-line", false, "none", { v -> CssValues.splitSpaces(v.lowercase()).all { it in setOf("none", "underline", "line-through") } })
+        def("text-shadow", true, "none", {
+            it.trim().lowercase() == "none" ||
+                CssValues.shadow(it, allowSpread = false) != null
+        })
+        def("text-decoration-line", false, "none", { v ->
+            CssValues.splitSpaces(v.lowercase()).all {
+                it in
+                    setOf("none", "underline", "line-through")
+            }
+        })
         def("white-space", true, "normal", keywords("normal", "nowrap", "pre", "pre-wrap", "pre-line"))
         def("text-overflow", false, "clip", keywords("clip", "ellipsis"))
         def("line-clamp", false, "none", { it.trim().lowercase() == "none" || (it.trim().toIntOrNull() ?: 0) > 0 })
@@ -119,7 +165,7 @@ object Properties {
     private val SHORTHANDS = setOf(
         "margin", "padding", "inset", "border", "border-top", "border-right", "border-bottom", "border-left",
         "border-width", "border-style", "border-color", "border-radius", "background", "flex", "flex-flow",
-        "gap", "grid-gap", "place-items", "place-self", "text-decoration", "-webkit-line-clamp",
+        "gap", "grid-gap", "place-items", "place-self", "text-decoration", "-webkit-line-clamp"
     )
 
     // ---- value helpers ------------------------------------------------------
@@ -169,19 +215,33 @@ object Properties {
             }
         }
         for (v in loose) {
-            if (x == null) x = v else if (y == null) y = v else return null
+            if (x == null) {
+                x = v
+            } else if (y == null) {
+                y = v
+            } else {
+                return null
+            }
         }
         return (x ?: 0.5f) to (y ?: 0.5f)
     }
 
     private val FONT_SIZE_KEYWORDS = mapOf(
-        "xx-small" to 9f, "x-small" to 10f, "small" to 12f, "medium" to 14f,
-        "large" to 18f, "x-large" to 24f, "xx-large" to 32f,
+        "xx-small" to 9f,
+        "x-small" to 10f,
+        "small" to 12f,
+        "medium" to 14f,
+        "large" to 18f,
+        "x-large" to 24f,
+        "xx-large" to 32f
     )
 
     private fun fontSizeValid(value: String): Boolean {
         val t = value.trim().lowercase()
-        return t in FONT_SIZE_KEYWORDS || t == "smaller" || t == "larger" || CssValues.length(t, allowAuto = false) != null
+        return t in FONT_SIZE_KEYWORDS ||
+            t == "smaller" ||
+            t == "larger" ||
+            CssValues.length(t, allowAuto = false) != null
     }
 
     /** Computed font size in px, relative to the parent's ([parentPx]) for em/%/smaller/larger. */
@@ -190,7 +250,13 @@ object Properties {
         FONT_SIZE_KEYWORDS[t]?.let { return it }
         if (t == "smaller") return parentPx / 1.2f
         if (t == "larger") return parentPx * 1.2f
-        return when (val len = CssValues.length(t, LengthContext(parentPx, rootPx, viewportWidth, viewportHeight), allowAuto = false)) {
+        return when (
+            val len = CssValues.length(
+                t,
+                LengthContext(parentPx, rootPx, viewportWidth, viewportHeight),
+                allowAuto = false
+            )
+        ) {
             is Length.Px -> if (MathFunctions.isMath(t)) len.px.coerceAtLeast(0f) else len.px.takeIf { it >= 0 }
             is Length.Percent -> parentPx * len.percent / 100f
             is Length.Calc -> (len.px + parentPx * len.percent / 100f).coerceAtLeast(0f)
@@ -243,10 +309,24 @@ object Properties {
             "border-width" -> boxSides("border-", v, "-width")
             "border-style" -> boxSides("border-", v, "-style")
             "border-color" -> boxSides("border-", v, "-color")
-            "border" -> border(v)?.let { (w, s, c) -> SIDES.flatMap { side -> listOf("border-$side-width" to w, "border-$side-style" to s, "border-$side-color" to c) } }
+            "border" -> border(v)?.let { (w, s, c) ->
+                SIDES.flatMap { side ->
+                    listOf(
+                        "border-$side-width" to w,
+                        "border-$side-style" to s,
+                        "border-$side-color" to c
+                    )
+                }
+            }
             "border-top", "border-right", "border-bottom", "border-left" -> {
                 val side = property.removePrefix("border-")
-                border(v)?.let { (w, s, c) -> listOf("border-$side-width" to w, "border-$side-style" to s, "border-$side-color" to c) }
+                border(v)?.let { (w, s, c) ->
+                    listOf(
+                        "border-$side-width" to w,
+                        "border-$side-style" to s,
+                        "border-$side-color" to c
+                    )
+                }
             }
             "border-radius" -> {
                 val parts = CssValues.splitSpaces(v.substringBefore('/'))
@@ -305,7 +385,13 @@ object Properties {
             listOf("border-$side-width", "border-$side-style", "border-$side-color")
         }
         property == "border-radius" -> CORNERS.map { "border-$it-radius" }
-        property == "background" -> listOf("background-color", "background-image", "background-size", "background-position", "background-repeat")
+        property == "background" -> listOf(
+            "background-color",
+            "background-image",
+            "background-size",
+            "background-position",
+            "background-repeat"
+        )
         property == "flex" -> listOf("flex-grow", "flex-shrink", "flex-basis")
         property == "gap" -> listOf("row-gap", "column-gap")
         else -> null
@@ -352,7 +438,10 @@ object Properties {
         val slash = topLevelSlash(v)
         if (slash >= 0) {
             val after = CssValues.splitSpaces(v.substring(slash + 1))
-            val sizeTokens = after.takeWhile { t -> t.lowercase() in setOf("cover", "contain", "auto") || CssValues.length(t) != null }.take(2)
+            val sizeTokens = after.takeWhile { t ->
+                t.lowercase() in setOf("cover", "contain", "auto") ||
+                    CssValues.length(t) != null
+            }.take(2)
             if (sizeTokens.isEmpty()) return null
             size = sizeTokens.joinToString(" ")
             main = (v.substring(0, slash) + " " + after.drop(sizeTokens.size).joinToString(" ")).trim()
@@ -367,12 +456,18 @@ object Properties {
             when {
                 CssValues.url(t) != null || CssValues.linearGradient(t) != null -> image = t
                 lower in setOf("repeat", "no-repeat", "repeat-x", "repeat-y") -> repeat = lower
-                lower in setOf("left", "right", "top", "bottom", "center") || lower.endsWith("%") -> positionParts += lower
+                lower in setOf("left", "right", "top", "bottom", "center") || lower.endsWith("%") ->
+                    positionParts +=
+                        lower
                 CssValues.color(t) != null -> color = t
                 else -> return null
             }
         }
-        val result = mutableListOf("background-color" to color, "background-image" to image, "background-repeat" to repeat)
+        val result = mutableListOf(
+            "background-color" to color,
+            "background-image" to image,
+            "background-repeat" to repeat
+        )
         result += "background-position" to (if (positionParts.isEmpty()) "0% 0%" else positionParts.joinToString(" "))
         result += "background-size" to (size ?: "auto")
         return result.validated()
@@ -410,7 +505,7 @@ object Properties {
         return listOf(
             "flex-grow" to (numbers.getOrNull(0) ?: "1"),
             "flex-shrink" to (numbers.getOrNull(1) ?: "1"),
-            "flex-basis" to (basis ?: "0%"),
+            "flex-basis" to (basis ?: "0%")
         ).validated()
     }
 }
@@ -507,9 +602,17 @@ object GridTracks {
         val t = value.trim().lowercase()
         if (t == "auto") return Placement(null, 1)
         val parts = t.split('/').map { it.trim() }
-        fun span(p: String): Int? = if (p.startsWith("span")) p.removePrefix("span").trim().toIntOrNull()?.takeIf { it >= 1 } else null
+        fun span(p: String): Int? = if (p.startsWith("span")) {
+            p.removePrefix("span").trim().toIntOrNull()?.takeIf {
+                it >=
+                    1
+            }
+        } else {
+            null
+        }
         return when (parts.size) {
-            1 -> span(parts[0])?.let { Placement(null, it) } ?: parts[0].toIntOrNull()?.takeIf { it >= 1 }?.let { Placement(it, 1) }
+            1 -> span(parts[0])?.let { Placement(null, it) }
+                ?: parts[0].toIntOrNull()?.takeIf { it >= 1 }?.let { Placement(it, 1) }
             2 -> {
                 val start = if (parts[0] == "auto") null else parts[0].toIntOrNull()?.takeIf { it >= 1 } ?: return null
                 val spanValue = span(parts[1])

@@ -70,7 +70,7 @@ data class BoxStyle(
     /** With `box-sizing: content-box`, padding + border to add to a specified width / height. */
     val extraWidth: Float = 0f,
     val extraHeight: Float = 0f,
-    val displayNone: Boolean = false,
+    val displayNone: Boolean = false
 ) {
     /** Converts every px length to device pixels (CSS px are Android dp). Percentages are unchanged. */
     fun scaled(factor: Float): BoxStyle {
@@ -84,7 +84,7 @@ data class BoxStyle(
             maxWidth = maxWidth?.s(), maxHeight = maxHeight?.s(),
             marginTop = marginTop.s(), marginRight = marginRight.s(), marginBottom = marginBottom.s(), marginLeft = marginLeft.s(),
             flexBasis = flexBasis.s(), top = top.s(), right = right.s(), bottom = bottom.s(), left = left.s(),
-            extraWidth = extraWidth * factor, extraHeight = extraHeight * factor,
+            extraWidth = extraWidth * factor, extraHeight = extraHeight * factor
         )
     }
 
@@ -93,8 +93,10 @@ data class BoxStyle(
 
         fun from(style: ComputedStyle): BoxStyle {
             val contentBox = style.keyword("box-sizing") == "content-box"
-            val horizontalExtra = style.padding("left") + style.padding("right") + style.borderWidth("left") + style.borderWidth("right")
-            val verticalExtra = style.padding("top") + style.padding("bottom") + style.borderWidth("top") + style.borderWidth("bottom")
+            val horizontalExtra =
+                style.padding("left") + style.padding("right") + style.borderWidth("left") + style.borderWidth("right")
+            val verticalExtra =
+                style.padding("top") + style.padding("bottom") + style.borderWidth("top") + style.borderWidth("bottom")
             return BoxStyle(
                 width = style.length("width"),
                 height = style.length("height"),
@@ -126,7 +128,7 @@ data class BoxStyle(
                 aspectRatio = style.aspectRatio,
                 extraWidth = if (contentBox) horizontalExtra else 0f,
                 extraHeight = if (contentBox) verticalExtra else 0f,
-                displayNone = style.keyword("display") == "none",
+                displayNone = style.keyword("display") == "none"
             )
         }
 
@@ -160,7 +162,7 @@ data class ContainerStyle(
     val paddingLeft: Float = 0f,
     val paddingTop: Float = 0f,
     val paddingRight: Float = 0f,
-    val paddingBottom: Float = 0f,
+    val paddingBottom: Float = 0f
 ) {
     /** Converts gaps, insets and fixed track sizes to device pixels. */
     fun scaled(factor: Float): ContainerStyle {
@@ -176,26 +178,42 @@ data class ContainerStyle(
             else -> this
         }
         return copy(
-            rowGap = rowGap * factor, columnGap = columnGap * factor,
-            columns = columns.map { it.s() }, rows = rows.map { it.s() },
-            paddingLeft = paddingLeft * factor, paddingTop = paddingTop * factor,
-            paddingRight = paddingRight * factor, paddingBottom = paddingBottom * factor,
+            rowGap = rowGap * factor,
+            columnGap = columnGap * factor,
+            columns = columns.map { it.s() },
+            rows = rows.map { it.s() },
+            paddingLeft = paddingLeft * factor,
+            paddingTop = paddingTop * factor,
+            paddingRight = paddingRight * factor,
+            paddingBottom = paddingBottom * factor
         )
     }
 
     companion object {
-        fun from(style: ComputedStyle, insetLeft: Float = 0f, insetTop: Float = 0f, insetRight: Float = 0f, insetBottom: Float = 0f): ContainerStyle {
+        fun from(
+            style: ComputedStyle,
+            insetLeft: Float = 0f,
+            insetTop: Float = 0f,
+            insetRight: Float = 0f,
+            insetBottom: Float = 0f
+        ): ContainerStyle {
             val display = when (style.keyword("display")) {
                 "grid" -> Display.GRID
                 "stack" -> Display.STACK
                 else -> Display.FLEX
             }
             // `display: block` is a column that stretches its children, like normal flow.
-            val direction = if (style.keyword("display") == "block") Direction.COLUMN else when (style.keyword("flex-direction")) {
-                "row-reverse" -> Direction.ROW_REVERSE
-                "column" -> Direction.COLUMN
-                "column-reverse" -> Direction.COLUMN_REVERSE
-                else -> Direction.ROW
+            val direction = if (style.keyword("display") ==
+                "block"
+            ) {
+                Direction.COLUMN
+            } else {
+                when (style.keyword("flex-direction")) {
+                    "row-reverse" -> Direction.ROW_REVERSE
+                    "column" -> Direction.COLUMN
+                    "column-reverse" -> Direction.COLUMN_REVERSE
+                    else -> Direction.ROW
+                }
             }
             return ContainerStyle(
                 display = display,
@@ -204,9 +222,32 @@ data class ContainerStyle(
                 wrapReverse = style.keyword("flex-wrap") == "wrap-reverse",
                 justifyContent = distribute(style.keyword("justify-content"), Distribute.START),
                 // Stacks default to the top-left corner (like a FrameLayout) rather than stretching.
-                alignItems = if (display == Display.STACK && style.keyword("align-items") == "normal") Align.START else BoxStyle.align(style.keyword("align-items")) ?: Align.STRETCH,
-                alignContent = distribute(style.keyword("align-content"), if (display == Display.GRID) Distribute.START else Distribute.STRETCH),
-                justifyItems = if (display == Display.STACK && style.keyword("justify-items") == "normal") Align.START else BoxStyle.align(style.keyword("justify-items")) ?: Align.STRETCH,
+                alignItems = if (display == Display.STACK &&
+                    style.keyword("align-items") == "normal"
+                ) {
+                    Align.START
+                } else {
+                    BoxStyle.align(style.keyword("align-items"))
+                        ?: Align.STRETCH
+                },
+                alignContent = distribute(
+                    style.keyword("align-content"),
+                    if (display ==
+                        Display.GRID
+                    ) {
+                        Distribute.START
+                    } else {
+                        Distribute.STRETCH
+                    }
+                ),
+                justifyItems = if (display == Display.STACK &&
+                    style.keyword("justify-items") == "normal"
+                ) {
+                    Align.START
+                } else {
+                    BoxStyle.align(style.keyword("justify-items"))
+                        ?: Align.STRETCH
+                },
                 rowGap = style.px("row-gap").coerceAtLeast(0f),
                 columnGap = style.px("column-gap").coerceAtLeast(0f),
                 columns = GridTracks.parse(style.raw("grid-template-columns")) ?: emptyList(),
@@ -214,7 +255,7 @@ data class ContainerStyle(
                 paddingLeft = insetLeft,
                 paddingTop = insetTop,
                 paddingRight = insetRight,
-                paddingBottom = insetBottom,
+                paddingBottom = insetBottom
             )
         }
 

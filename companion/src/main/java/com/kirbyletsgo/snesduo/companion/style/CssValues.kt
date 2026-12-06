@@ -11,6 +11,7 @@ import kotlin.math.roundToInt
 sealed class Length {
     data class Px(val px: Float) : Length()
     data class Percent(val percent: Float) : Length()
+
     /** `calc()` mixing both: [px] plus [percent]% of the containing box. */
     data class Calc(val px: Float, val percent: Float) : Length()
     object Auto : Length() {
@@ -31,7 +32,7 @@ data class LengthContext(
     val fontSize: Float = 14f,
     val rootFontSize: Float = 14f,
     val viewportWidth: Float = 0f,
-    val viewportHeight: Float = 0f,
+    val viewportHeight: Float = 0f
 )
 
 data class GradientStop(val color: Int, val position: Float?)
@@ -46,7 +47,7 @@ data class Transform(
     val translateY: Length = Length.Px(0f),
     val scaleX: Float = 1f,
     val scaleY: Float = 1f,
-    val rotateDeg: Float = 0f,
+    val rotateDeg: Float = 0f
 ) {
     companion object {
         val NONE = Transform()
@@ -122,7 +123,14 @@ object CssValues {
 
     fun unquote(value: String): String {
         val v = value.trim()
-        return if (v.length >= 2 && (v[0] == '"' || v[0] == '\'') && v.last() == v[0]) v.substring(1, v.length - 1) else v
+        return if (v.length >= 2 &&
+            (v[0] == '"' || v[0] == '\'') &&
+            v.last() == v[0]
+        ) {
+            v.substring(1, v.length - 1)
+        } else {
+            v
+        }
     }
 
     // ---- numbers, lengths, time, angles -------------------------------------
@@ -139,7 +147,12 @@ object CssValues {
     fun number(token: String): Float? = numberWithUnit(token)?.takeIf { it.second.isEmpty() }?.first
 
     /** A length; `allowPercent=false` rejects %, `allowAuto=false` rejects `auto`. Unitless numbers are px. */
-    fun length(token: String, context: LengthContext = LengthContext(), allowPercent: Boolean = true, allowAuto: Boolean = true): Length? {
+    fun length(
+        token: String,
+        context: LengthContext = LengthContext(),
+        allowPercent: Boolean = true,
+        allowAuto: Boolean = true
+    ): Length? {
         val t = token.trim().lowercase()
         if (t == "auto") return if (allowAuto) Length.Auto else null
         if (MathFunctions.isMath(t)) return MathFunctions.length(t, context, allowPercent)
@@ -205,7 +218,7 @@ object CssValues {
         "ivory" to 0xFFFFFFF0.toInt(), "lavender" to 0xFFE6E6FA.toInt(), "plum" to 0xFFDDA0DD.toInt(),
         "orchid" to 0xFFDA70D6.toInt(), "chocolate" to 0xFFD2691E.toInt(), "firebrick" to 0xFFB22222.toInt(),
         "slategray" to 0xFF708090.toInt(), "slategrey" to 0xFF708090.toInt(), "midnightblue" to 0xFF191970.toInt(),
-        "transparent" to 0x00000000,
+        "transparent" to 0x00000000
     )
 
     /** ARGB int. Hex follows CSS order: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`. */
@@ -279,7 +292,18 @@ object CssValues {
 
     private fun hslFunction(args: String): Int? {
         val (parts, alphaToken) = colorArgs(args) ?: return null
-        val h = (numberWithUnit(parts[0])?.let { (n, unit) -> if (unit == "" || unit == "deg") n else angleDeg(parts[0]) } ?: return null)
+        val h = (
+            numberWithUnit(parts[0])?.let { (n, unit) ->
+                if (unit == "" ||
+                    unit == "deg"
+                ) {
+                    n
+                } else {
+                    angleDeg(parts[0])
+                }
+            }
+                ?: return null
+            )
         val s = numberWithUnit(parts[1])?.takeIf { it.second == "%" }?.first?.div(100f) ?: return null
         val l = numberWithUnit(parts[2])?.takeIf { it.second == "%" }?.first?.div(100f) ?: return null
         val a = alpha(alphaToken) ?: return null
@@ -316,7 +340,12 @@ object CssValues {
     fun mixColor(from: Int, to: Int, fraction: Float): Int {
         fun ch(c: Int, shift: Int) = (c ushr shift) and 0xFF
         fun lerp(a: Int, b: Int) = (a + (b - a) * fraction).roundToInt().coerceIn(0, 255)
-        return argb(lerp(ch(from, 24), ch(to, 24)), lerp(ch(from, 16), ch(to, 16)), lerp(ch(from, 8), ch(to, 8)), lerp(ch(from, 0), ch(to, 0)))
+        return argb(
+            lerp(ch(from, 24), ch(to, 24)),
+            lerp(ch(from, 16), ch(to, 16)),
+            lerp(ch(from, 8), ch(to, 8)),
+            lerp(ch(from, 0), ch(to, 0))
+        )
     }
 
     /**
@@ -326,7 +355,10 @@ object CssValues {
      */
     fun androidColorToCss(value: String): String {
         val t = value.trim()
-        if (t.startsWith("#") && t.length == 9 && t.substring(1).all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) {
+        if (t.startsWith("#") &&
+            t.length == 9 &&
+            t.substring(1).all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
+        ) {
             val v = t.substring(1).toLong(16)
             val a = (v shr 24) and 0xFF
             val r = (v shr 16) and 0xFF
@@ -415,7 +447,15 @@ object CssValues {
             }
         }
         if (lengths.size < 2 || lengths.size > (if (allowSpread) 4 else 3)) return null
-        return Shadow(lengths[0], lengths[1], lengths.getOrElse(2) { 0f }.coerceAtLeast(0f), lengths.getOrElse(3) { 0f }, color ?: 0x80000000.toInt())
+        return Shadow(
+            lengths[0],
+            lengths[1],
+            lengths.getOrElse(2) {
+                0f
+            }.coerceAtLeast(0f),
+            lengths.getOrElse(3) { 0f },
+            color ?: 0x80000000.toInt()
+        )
     }
 
     fun transform(value: String, context: LengthContext = LengthContext()): Transform? {
@@ -429,7 +469,16 @@ object CssValues {
             result = when (name) {
                 "translate" -> {
                     if (parts.isEmpty() || parts.size > 2) return null
-                    result.copy(translateX = len(0) ?: return null, translateY = if (parts.size == 2) len(1) ?: return null else Length.Px(0f))
+                    result.copy(
+                        translateX = len(0) ?: return null,
+                        translateY = if (parts.size ==
+                            2
+                        ) {
+                            len(1) ?: return null
+                        } else {
+                            Length.Px(0f)
+                        }
+                    )
                 }
                 "translatex" -> result.copy(translateX = (if (parts.size == 1) len(0) else null) ?: return null)
                 "translatey" -> result.copy(translateY = (if (parts.size == 1) len(0) else null) ?: return null)

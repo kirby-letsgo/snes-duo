@@ -47,7 +47,7 @@ internal data class BoxPaint(
     val borderStyles: List<String> = listOf("none", "none", "none", "none"),
     /** CSS radii (tl, tr, br, bl): px, or a negative number = that percent of min(width, height). */
     val radii: List<Float> = listOf(0f, 0f, 0f, 0f),
-    val shadow: Shadow? = null,
+    val shadow: Shadow? = null
 ) {
     sealed class ImageSize {
         object Auto : ImageSize()
@@ -57,10 +57,24 @@ internal data class BoxPaint(
     }
 
     val isEmpty: Boolean
-        get() = backgroundColor.alpha == 0f && gradient == null && image == null && borderWidths.all { it <= 0f } && shadow == null
+        get() = backgroundColor.alpha == 0f &&
+            gradient == null &&
+            image == null &&
+            borderWidths.all { it <= 0f } &&
+            shadow == null
 
     fun radiiFor(size: Size): FloatArray {
-        val declared = FloatArray(4) { i -> radii[i].let { r -> if (r < 0f) minOf(size.width, size.height) * -r / 100f else r } }
+        val declared = FloatArray(4) { i ->
+            radii[i].let { r ->
+                if (r <
+                    0f
+                ) {
+                    minOf(size.width, size.height) * -r / 100f
+                } else {
+                    r
+                }
+            }
+        }
         return CssGeometry.fitRadii(declared, size.width, size.height)
     }
 }
@@ -72,8 +86,8 @@ private fun roundRectPath(rect: Rect, r: FloatArray): Path = Path().apply {
             topLeft = CornerRadius(r[0]),
             topRight = CornerRadius(r[1]),
             bottomRight = CornerRadius(r[2]),
-            bottomLeft = CornerRadius(r[3]),
-        ),
+            bottomLeft = CornerRadius(r[3])
+        )
     )
 }
 
@@ -82,7 +96,13 @@ internal class CssShape(private val paint: BoxPaint) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val r = paint.radiiFor(size)
         return Outline.Rounded(
-            RoundRect(Rect(Offset.Zero, size), CornerRadius(r[0]), CornerRadius(r[1]), CornerRadius(r[2]), CornerRadius(r[3])),
+            RoundRect(
+                Rect(Offset.Zero, size),
+                CornerRadius(r[0]),
+                CornerRadius(r[1]),
+                CornerRadius(r[2]),
+                CornerRadius(r[3])
+            )
         )
     }
 }
@@ -106,9 +126,20 @@ internal fun DrawScope.drawCssBox(paint: BoxPaint, platform: CompanionPlatform) 
     drawBorders(paint, path, bounds, r)
 }
 
-private fun DrawScope.drawShadow(shadow: Shadow, boxPath: Path, bounds: Rect, r: FloatArray, platform: CompanionPlatform) {
+private fun DrawScope.drawShadow(
+    shadow: Shadow,
+    boxPath: Path,
+    bounds: Rect,
+    r: FloatArray,
+    platform: CompanionPlatform
+) {
     val s = shadow.spread
-    val shadowRect = Rect(bounds.left - s, bounds.top - s, bounds.right + s, bounds.bottom + s).translate(shadow.offsetX, shadow.offsetY)
+    val shadowRect = Rect(
+        bounds.left - s,
+        bounds.top - s,
+        bounds.right + s,
+        bounds.bottom + s
+    ).translate(shadow.offsetX, shadow.offsetY)
     val shadowPath = roundRectPath(shadowRect, FloatArray(4) { maxOf(0f, r[it] + s) })
     drawIntoCanvas { canvas ->
         canvas.save()
@@ -139,19 +170,35 @@ private fun DrawScope.drawBackgroundImage(paint: BoxPaint, image: ImageBitmap) {
     val y0 = (size.height - dh) * paint.imagePosition.second
     val quality = if (paint.imageSmooth) FilterQuality.Low else FilterQuality.None
     // Tile from the positioned image outwards on the repeating axes (bounded, so a 1px tile can't hang).
-    val xs = if (paint.imageRepeatX) generateSequence(x0 - dw * kotlin.math.ceil(x0 / dw)) { it + dw }.takeWhile { it < size.width }.take(MAX_TILES).toList() else listOf(x0)
-    val ys = if (paint.imageRepeatY) generateSequence(y0 - dh * kotlin.math.ceil(y0 / dh)) { it + dh }.takeWhile { it < size.height }.take(MAX_TILES).toList() else listOf(y0)
-    for (y in ys) for (x in xs) {
-        val (left, width) = tileSpan(x, dw)
-        val (top, height) = tileSpan(y, dh)
-        drawImage(
-            image,
-            srcOffset = IntOffset.Zero,
-            srcSize = IntSize(image.width, image.height),
-            dstOffset = IntOffset(left, top),
-            dstSize = IntSize(width, height),
-            filterQuality = quality,
-        )
+    val xs = if (paint.imageRepeatX) {
+        generateSequence(x0 - dw * kotlin.math.ceil(x0 / dw)) { it + dw }.takeWhile {
+            it <
+                size.width
+        }.take(MAX_TILES).toList()
+    } else {
+        listOf(x0)
+    }
+    val ys = if (paint.imageRepeatY) {
+        generateSequence(y0 - dh * kotlin.math.ceil(y0 / dh)) { it + dh }.takeWhile {
+            it <
+                size.height
+        }.take(MAX_TILES).toList()
+    } else {
+        listOf(y0)
+    }
+    for (y in ys) {
+        for (x in xs) {
+            val (left, width) = tileSpan(x, dw)
+            val (top, height) = tileSpan(y, dh)
+            drawImage(
+                image,
+                srcOffset = IntOffset.Zero,
+                srcSize = IntSize(image.width, image.height),
+                dstOffset = IntOffset(left, top),
+                dstSize = IntSize(width, height),
+                filterQuality = quality
+            )
+        }
     }
 }
 
@@ -170,7 +217,8 @@ private const val MAX_TILES = 256
 private fun DrawScope.drawBorders(paint: BoxPaint, outer: Path, bounds: Rect, r: FloatArray) {
     val widths = paint.borderWidths
     if (widths.all { it <= 0f }) return
-    val uniform = widths.all { it == widths[0] } && paint.borderColors.all { it == paint.borderColors[0] } &&
+    val uniform = widths.all { it == widths[0] } &&
+        paint.borderColors.all { it == paint.borderColors[0] } &&
         paint.borderStyles.all { it == paint.borderStyles[0] }
     if (uniform) {
         val bw = widths[0]
@@ -187,18 +235,24 @@ private fun DrawScope.drawBorders(paint: BoxPaint, outer: Path, bounds: Rect, r:
                     "dashed" -> PathEffect.dashPathEffect(floatArrayOf(bw * 3f, bw * 2f))
                     "dotted" -> PathEffect.dashPathEffect(floatArrayOf(0.01f, bw * 2f))
                     else -> null
-                },
-            ),
+                }
+            )
         )
         return
     }
     // Per-side borders: fill the ring between the outer and inner edges, one side at a time.
     val (top, right, bottom, left) = widths
     val innerRadii = floatArrayOf(
-        maxOf(0f, r[0] - maxOf(left, top)), maxOf(0f, r[1] - maxOf(right, top)),
-        maxOf(0f, r[2] - maxOf(right, bottom)), maxOf(0f, r[3] - maxOf(left, bottom)),
+        maxOf(0f, r[0] - maxOf(left, top)),
+        maxOf(0f, r[1] - maxOf(right, top)),
+        maxOf(0f, r[2] - maxOf(right, bottom)),
+        maxOf(0f, r[3] - maxOf(left, bottom))
     )
-    val inner = roundRectPath(Rect(bounds.left + left, bounds.top + top, bounds.right - right, bounds.bottom - bottom), innerRadii)
+    val inner =
+        roundRectPath(
+            Rect(bounds.left + left, bounds.top + top, bounds.right - right, bounds.bottom - bottom),
+            innerRadii
+        )
     val ring = Path().apply { op(outer, inner, PathOperation.Difference) }
     val l = bounds.left
     val t = bounds.top
@@ -208,13 +262,17 @@ private fun DrawScope.drawBorders(paint: BoxPaint, outer: Path, bounds: Rect, r:
         floatArrayOf(l, t, rr, t, rr - right, t + top, l + left, t + top),
         floatArrayOf(rr, t, rr, bb, rr - right, bb - bottom, rr - right, t + top),
         floatArrayOf(rr, bb, l, bb, l + left, bb - bottom, rr - right, bb - bottom),
-        floatArrayOf(l, bb, l, t, l + left, t + top, l + left, bb - bottom),
+        floatArrayOf(l, bb, l, t, l + left, t + top, l + left, bb - bottom)
     )
     for (i in 0 until 4) {
         if (widths[i] <= 0f) continue
         val p = sides[i]
         val trapezoid = Path().apply {
-            moveTo(p[0], p[1]); lineTo(p[2], p[3]); lineTo(p[4], p[5]); lineTo(p[6], p[7]); close()
+            moveTo(p[0], p[1])
+            lineTo(p[2], p[3])
+            lineTo(p[4], p[5])
+            lineTo(p[6], p[7])
+            close()
         }
         clipPath(trapezoid) { drawPath(ring, paint.borderColors[i]) }
     }

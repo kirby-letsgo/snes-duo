@@ -27,26 +27,30 @@ class StyleResolverTest {
     fun cascadeOrderBuiltInDefaultsPackInlineBound() {
         val resolver = StyleResolver(
             builtIn = listOf(css("box { width: 1px; height: 1px; opacity: .1 }")),
-            pack = listOf(css("box { height: 3px } .x { opacity: .3 }")),
+            pack = listOf(css("box { height: 3px } .x { opacity: .3 }"))
         )
         val node = StyleNode(
             "box",
             staticClasses = setOf("x"),
             defaults = decls("width: 2px; height: 2px; padding-top: 2px"),
-            inline = decls("padding-top: 4px; margin-top: 4px"),
+            inline = decls("padding-top: 4px; margin-top: 4px")
         )
         node.bound = decls("margin-top: 5px")
         val style = resolver.resolve(node, null)
-        assertEquals("2px", style.raw("width"))      // defaults beat built-in rules
-        assertEquals("3px", style.raw("height"))     // pack rules beat defaults
+        assertEquals("2px", style.raw("width")) // defaults beat built-in rules
+        assertEquals("3px", style.raw("height")) // pack rules beat defaults
         assertEquals(".3", style.raw("opacity"))
         assertEquals("4px", style.raw("padding-top")) // inline beats rules/defaults
-        assertEquals("5px", style.raw("margin-top"))  // bound beats inline
+        assertEquals("5px", style.raw("margin-top")) // bound beats inline
     }
 
     @Test
     fun specificityThenSourceOrder() {
-        val resolver = StyleResolver(emptyList(), listOf(css("#a { color: red } .b { color: blue } box { color: green } .b { color: white }")))
+        val resolver =
+            StyleResolver(
+                emptyList(),
+                listOf(css("#a { color: red } .b { color: blue } box { color: green } .b { color: white }"))
+            )
         val style = resolver.resolve(StyleNode("box", id = "a", staticClasses = setOf("b")), null)
         assertEquals("red", style.raw("color"))
         val style2 = resolver.resolve(StyleNode("box", staticClasses = setOf("b")), null)
@@ -55,7 +59,8 @@ class StyleResolverTest {
 
     @Test
     fun inheritanceOfTextPropertiesOnly() {
-        val resolver = StyleResolver(emptyList(), listOf(css(".card { color: #abc; padding: 8px; font-family: Pixel }")))
+        val resolver =
+            StyleResolver(emptyList(), listOf(css(".card { color: #abc; padding: 8px; font-family: Pixel }")))
         val (_, text) = resolveChain(resolver, StyleNode("box", staticClasses = setOf("card")), StyleNode("text"))
         assertEquals("#abc", text.raw("color"))
         assertEquals("Pixel", text.raw("font-family"))
@@ -65,8 +70,14 @@ class StyleResolverTest {
 
     @Test
     fun pointerEventsInheritsAndAChildCanTurnItBackOn() {
-        val resolver = StyleResolver(emptyList(), listOf(css(".off { pointer-events: none } .on { pointer-events: auto }")))
-        val (off, inherited, on) = resolveChain(resolver, StyleNode("box", staticClasses = setOf("off")), StyleNode("box"), StyleNode("box", staticClasses = setOf("on")))
+        val resolver =
+            StyleResolver(emptyList(), listOf(css(".off { pointer-events: none } .on { pointer-events: auto }")))
+        val (off, inherited, on) = resolveChain(
+            resolver,
+            StyleNode("box", staticClasses = setOf("off")),
+            StyleNode("box"),
+            StyleNode("box", staticClasses = setOf("on"))
+        )
         assertEquals("none", off.keyword("pointer-events"))
         assertEquals("none", inherited.keyword("pointer-events"))
         assertEquals("auto", on.keyword("pointer-events"))
@@ -77,7 +88,11 @@ class StyleResolverTest {
     fun customPropertiesInheritAndSubstitute() {
         val resolver = StyleResolver(
             emptyList(),
-            listOf(css(":root { --accent: #e63946; --gap: 6px } .card { border: 2px solid var(--accent); gap: var(--gap) var(--missing, 3px) } .bad { color: var(--nope) }")),
+            listOf(
+                css(
+                    ":root { --accent: #e63946; --gap: 6px } .card { border: 2px solid var(--accent); gap: var(--gap) var(--missing, 3px) } .bad { color: var(--nope) }"
+                )
+            )
         )
         val root = StyleNode("column")
         val card = StyleNode("box", staticClasses = setOf("card", "bad"))
@@ -92,15 +107,33 @@ class StyleResolverTest {
 
     @Test
     fun customPropertyCanReferenceAnother() {
-        val resolver = StyleResolver(emptyList(), listOf(css(":root { --base: 10px; --double: calc(0); --pad: var(--base) } box { padding: var(--pad) }")))
+        val resolver =
+            StyleResolver(
+                emptyList(),
+                listOf(css(":root { --base: 10px; --double: calc(0); --pad: var(--base) } box { padding: var(--pad) }"))
+            )
         val (_, box) = resolveChain(resolver, StyleNode("column"), StyleNode("box"))
         assertEquals(10f, box.padding("left"))
     }
 
     @Test
     fun fontSizeEmAndInheritanceDoNotCompound() {
-        val resolver = StyleResolver(emptyList(), listOf(css(":root { font-size: 10px } .big { font-size: 1.5em; letter-spacing: .1em } .rem { font-size: 2rem }")))
-        val (root, big, child, rem) = resolveChain(resolver, StyleNode("column"), StyleNode("box", staticClasses = setOf("big")), StyleNode("text"), StyleNode("text", staticClasses = setOf("rem")))
+        val resolver =
+            StyleResolver(
+                emptyList(),
+                listOf(
+                    css(
+                        ":root { font-size: 10px } .big { font-size: 1.5em; letter-spacing: .1em } .rem { font-size: 2rem }"
+                    )
+                )
+            )
+        val (root, big, child, rem) = resolveChain(
+            resolver,
+            StyleNode("column"),
+            StyleNode("box", staticClasses = setOf("big")),
+            StyleNode("text"),
+            StyleNode("text", staticClasses = setOf("rem"))
+        )
         assertEquals(10f, root.fontSizePx)
         assertEquals(15f, big.fontSizePx)
         assertEquals(15f, child.fontSizePx) // inherits 15px, not 1.5em of 15
@@ -111,7 +144,13 @@ class StyleResolverTest {
     @Test
     fun fontWeightKeywords() {
         val resolver = StyleResolver(emptyList(), listOf(css(".b { font-weight: bold } .er { font-weight: bolder }")))
-        val (_, b, er, plain) = resolveChain(resolver, StyleNode("column"), StyleNode("box", staticClasses = setOf("b")), StyleNode("box", staticClasses = setOf("er")), StyleNode("text"))
+        val (_, b, er, plain) = resolveChain(
+            resolver,
+            StyleNode("column"),
+            StyleNode("box", staticClasses = setOf("b")),
+            StyleNode("box", staticClasses = setOf("er")),
+            StyleNode("text")
+        )
         assertEquals(700, b.fontWeight)
         assertEquals(900, er.fontWeight)
         assertEquals(900, plain.fontWeight)
@@ -119,8 +158,19 @@ class StyleResolverTest {
 
     @Test
     fun inheritInitialUnsetKeywords() {
-        val resolver = StyleResolver(emptyList(), listOf(css(".p { padding: 5px; color: red } .i { padding: inherit; color: initial } .u { color: unset }")))
-        val (_, i, u) = resolveChain(resolver, StyleNode("box", staticClasses = setOf("p")), StyleNode("box", staticClasses = setOf("i")), StyleNode("box", staticClasses = setOf("u")))
+        val resolver =
+            StyleResolver(
+                emptyList(),
+                listOf(
+                    css(".p { padding: 5px; color: red } .i { padding: inherit; color: initial } .u { color: unset }")
+                )
+            )
+        val (_, i, u) = resolveChain(
+            resolver,
+            StyleNode("box", staticClasses = setOf("p")),
+            StyleNode("box", staticClasses = setOf("i")),
+            StyleNode("box", staticClasses = setOf("u"))
+        )
         assertEquals(5f, i.padding("top"))
         assertEquals(0xFFFFFFFF.toInt(), i.color)
         assertEquals(0xFFFFFFFF.toInt(), u.color) // unset on an inherited property inherits (from .i)
@@ -128,7 +178,11 @@ class StyleResolverTest {
 
     @Test
     fun statesAndDynamicClassesChangeTheResult() {
-        val resolver = StyleResolver(emptyList(), listOf(css(".tab { color: #888 } .tab:active { color: #fff } .low { opacity: .5 }")))
+        val resolver =
+            StyleResolver(
+                emptyList(),
+                listOf(css(".tab { color: #888 } .tab:active { color: #fff } .low { opacity: .5 }"))
+            )
         val tab = StyleNode("text", staticClasses = setOf("tab"))
         assertEquals("#888", resolver.resolve(tab, null).raw("color"))
         tab.states = setOf(PseudoState.ACTIVE)
@@ -139,7 +193,11 @@ class StyleResolverTest {
 
     @Test
     fun currentColorAndBorderWidths() {
-        val resolver = StyleResolver(emptyList(), listOf(css("box { color: lime; border: 2px solid } .n { border: 4px none red }")))
+        val resolver =
+            StyleResolver(
+                emptyList(),
+                listOf(css("box { color: lime; border: 2px solid } .n { border: 4px none red }"))
+            )
         val style = resolver.resolve(StyleNode("box"), null)
         assertEquals(0xFF00FF00.toInt(), style.color("border-top-color"))
         assertEquals(2f, style.borderWidth("top"))

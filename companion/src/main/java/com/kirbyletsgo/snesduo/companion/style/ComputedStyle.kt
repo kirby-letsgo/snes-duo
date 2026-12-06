@@ -17,7 +17,7 @@ class ComputedStyle(
     val rootFontSizePx: Float,
     val fontWeight: Int,
     val viewportWidth: Float,
-    val viewportHeight: Float,
+    val viewportHeight: Float
 ) {
     val lengthContext: LengthContext get() = LengthContext(fontSizePx, rootFontSizePx, viewportWidth, viewportHeight)
 
@@ -65,11 +65,21 @@ class ComputedStyle(
     fun padding(side: String): Float = px("padding-$side").coerceAtLeast(0f)
 
     val opacity: Float
-        get() = CssValues.numberWithUnit(raw("opacity"))?.let { (n, unit) -> if (unit == "%") n / 100f else n }?.coerceIn(0f, 1f) ?: 1f
+        get() = CssValues.numberWithUnit(raw("opacity"))?.let { (n, unit) ->
+            if (unit ==
+                "%"
+            ) {
+                n / 100f
+            } else {
+                n
+            }
+        }?.coerceIn(0f, 1f)
+            ?: 1f
 
     val transform: Transform get() = CssValues.transform(raw("transform"), lengthContext) ?: Transform.NONE
 
-    val transformOrigin: Pair<Float, Float> get() = Properties.backgroundPosition(raw("transform-origin")) ?: (0.5f to 0.5f)
+    val transformOrigin: Pair<Float, Float> get() = Properties.backgroundPosition(raw("transform-origin"))
+        ?: (0.5f to 0.5f)
 
     val transitions: List<TransitionSpec> get() = CssValues.transitions(raw("transition")) ?: emptyList()
 
@@ -77,15 +87,28 @@ class ComputedStyle(
 
     val textShadow: Shadow? get() = CssValues.shadow(raw("text-shadow"), lengthContext, allowSpread = false)
 
-    val backgroundColor: Int get() = if (keyword("background-color") == "currentcolor") color else CssValues.color(raw("background-color")) ?: 0
+    val backgroundColor: Int get() = if (keyword("background-color") ==
+        "currentcolor"
+    ) {
+        color
+    } else {
+        CssValues.color(raw("background-color")) ?: 0
+    }
 
     val backgroundGradient: LinearGradient? get() = CssValues.linearGradient(raw("background-image"))
 
     val backgroundUrl: String? get() = CssValues.url(raw("background-image"))
 
-    val backgroundPosition: Pair<Float, Float> get() = Properties.backgroundPosition(raw("background-position")) ?: (0f to 0f)
+    val backgroundPosition: Pair<Float, Float> get() = Properties.backgroundPosition(raw("background-position"))
+        ?: (0f to 0f)
 
-    val aspectRatio: Float? get() = if (keyword("aspect-ratio") == "auto") null else Properties.aspectRatio(raw("aspect-ratio"))
+    val aspectRatio: Float? get() = if (keyword("aspect-ratio") ==
+        "auto"
+    ) {
+        null
+    } else {
+        Properties.aspectRatio(raw("aspect-ratio"))
+    }
 
     val zIndex: Int? get() = raw("z-index").trim().toIntOrNull()
 
@@ -121,7 +144,9 @@ class ComputedStyle(
 
     // ---- comparison, for change detection --------------------------------------
 
-    private val identity by lazy { listOf(values, customProperties, fontSizePx, rootFontSizePx, fontWeight, viewportWidth, viewportHeight) }
+    private val identity by lazy {
+        listOf(values, customProperties, fontSizePx, rootFontSizePx, fontWeight, viewportWidth, viewportHeight)
+    }
 
     override fun equals(other: Any?): Boolean = other is ComputedStyle && other.identity == identity
 

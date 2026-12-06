@@ -6,6 +6,7 @@ import com.kirbyletsgo.snesduo.companion.Action
 import com.kirbyletsgo.snesduo.companion.LayoutParser
 import com.kirbyletsgo.snesduo.companion.style.CssParser
 import com.kirbyletsgo.snesduo.companion.style.PseudoState
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -14,7 +15,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * The companion screen's model: bindings, CSS resolution per node, lists, tabs,
@@ -43,7 +43,7 @@ class CompanionTreeTest {
                  {"type":"image","src":"asset:x.png"},
                  {"type":"box","padding":6,"background":"#80FF0000","cornerRadius":4,"child":{"type":"spacer","size":10}},
                  {"type":"text","text":"hi","size":18,"bold":true}
-               ]}""",
+               ]}"""
         )
         val root = t.root.computed!!
         assertEquals("100%", root.raw("width"))
@@ -69,9 +69,11 @@ class CompanionTreeTest {
             """{"type":"list","class":"party","items":"${'$'}party","template":
                  {"type":"box","class":"mon","classIf":{"fainted":"${'$'}fainted"},"bindStyle":{"--type":"{color}"},"children":[
                    {"type":"text","class":"name","text":"{name}"}]}}""",
-            css = ".mon { background: var(--type, #333) } .mon.fainted { opacity: .4 } .mon:nth-child(odd) .name { color: #ffd700 }",
+            css = ".mon { background: var(--type, #333) } .mon.fainted { opacity: .4 } .mon:nth-child(odd) .name { color: #ffd700 }"
         )
-        fun party(vararg fainted: Boolean) = mapOf("party" to fainted.mapIndexed { i, f -> mapOf("name" to "m$i", "fainted" to f, "color" to "#f8d030") })
+        fun party(vararg fainted: Boolean) = mapOf(
+            "party" to fainted.mapIndexed { i, f -> mapOf("name" to "m$i", "fainted" to f, "color" to "#f8d030") }
+        )
         t.update(party(false, true, false))
         val items = t.root.children.filter { it.kind == CompanionNode.Kind.WIDGET }
         assertEquals(3, items.size)
@@ -103,8 +105,21 @@ class CompanionTreeTest {
 
     @Test
     fun nestedListsIterateTheItemsOwnList() {
-        val t = tree("""{"type":"list","items":"${'$'}party","template":{"type":"list","items":"${'$'}moves","template":{"type":"text","text":"{@index}:{name}"}}}""")
-        t.update(mapOf("party" to listOf(mapOf("moves" to listOf(mapOf("name" to "tackle"), mapOf("name" to "growl"))), mapOf("moves" to emptyList<Any>()))))
+        val t =
+            tree(
+                """{"type":"list","items":"${'$'}party","template":{"type":"list","items":"${'$'}moves","template":{"type":"text","text":"{@index}:{name}"}}}"""
+            )
+        t.update(
+            mapOf(
+                "party" to
+                    listOf(
+                        mapOf("moves" to listOf(mapOf("name" to "tackle"), mapOf("name" to "growl"))),
+                        mapOf(
+                            "moves" to emptyList<Any>()
+                        )
+                    )
+            )
+        )
         val firstMoves = t.root.child(1)
         assertEquals(listOf("0:tackle", "1:growl"), firstMoves.children.drop(1).map { it.text })
         assertEquals(1, t.root.child(2).children.size) // only its empty label
@@ -112,7 +127,10 @@ class CompanionTreeTest {
 
     @Test
     fun emptyLabelShowsOnlyWithoutItems() {
-        val t = tree("""{"type":"list","items":"${'$'}bag","empty":"Bag is empty","template":{"type":"text","text":"{name}"}}""")
+        val t =
+            tree(
+                """{"type":"list","items":"${'$'}bag","empty":"Bag is empty","template":{"type":"text","text":"{name}"}}"""
+            )
         val empty = t.root.child(0)
         t.update(mapOf("bag" to emptyList<Any>()))
         assertFalse(empty.hidden)
@@ -125,7 +143,7 @@ class CompanionTreeTest {
     fun tabsSwitchActiveStateAndPanels() {
         val t = tree(
             """{"type":"tabs","tabs":[{"title":"A","child":{"type":"text","text":"a"}},{"title":"B","child":{"type":"text","text":"b"}}]}""",
-            css = "tab:active { color: #ff0000 }",
+            css = "tab:active { color: #ff0000 }"
         )
         val bar = t.root.child(0)
         val content = t.root.child(1)
@@ -142,7 +160,11 @@ class CompanionTreeTest {
 
     @Test
     fun pressedStateRestyles() {
-        val t = tree("""{"type":"tabs","tabs":[{"title":"A","child":{"type":"spacer"}}]}""", css = "tab:pressed { opacity: .5 }")
+        val t =
+            tree(
+                """{"type":"tabs","tabs":[{"title":"A","child":{"type":"spacer"}}]}""",
+                css = "tab:pressed { opacity: .5 }"
+            )
         val tab = t.root.child(0, 0)
         t.setPressed(tab, true)
         assertEquals(0.5f, tab.computed!!.opacity)
@@ -169,7 +191,7 @@ class CompanionTreeTest {
             images = { key ->
                 requested += key
                 if (key.startsWith("gfx:") && !spriteReady) null else fake
-            },
+            }
         )
         assertEquals(fake, t.root.child(0).image)
         t.update(mapOf("icon" to "asset:a.png"))
@@ -188,9 +210,17 @@ class CompanionTreeTest {
     fun viewportUnitsFollowTheScreenSize() {
         val t = tree("""{"type":"box"}""", css = "box { width: 50vw }")
         t.setViewport(400f, 300f)
-        assertEquals(200f, (t.root.computed!!.length("width") as com.kirbyletsgo.snesduo.companion.style.Length.Px).px, 0.01f)
+        assertEquals(
+            200f,
+            (t.root.computed!!.length("width") as com.kirbyletsgo.snesduo.companion.style.Length.Px).px,
+            0.01f
+        )
         t.setViewport(800f, 300f)
-        assertEquals(400f, (t.root.computed!!.length("width") as com.kirbyletsgo.snesduo.companion.style.Length.Px).px, 0.01f)
+        assertEquals(
+            400f,
+            (t.root.computed!!.length("width") as com.kirbyletsgo.snesduo.companion.style.Length.Px).px,
+            0.01f
+        )
     }
 
     @Test
@@ -220,7 +250,12 @@ class CompanionTreeTest {
         val t = tree(partyWithDetail)
         val uiChanges = mutableListOf<Map<String, Any?>>()
         t.onUiChange = { uiChanges += it }
-        t.update(mapOf("party" to listOf(mapOf("name" to "Bulba"), mapOf("name" to "Pika")), "detail" to mapOf("name" to "?")))
+        t.update(
+            mapOf(
+                "party" to listOf(mapOf("name" to "Bulba"), mapOf("name" to "Pika")),
+                "detail" to mapOf("name" to "?")
+            )
+        )
         val partyPage = t.root.child(0)
         val detailPage = t.root.child(1)
         assertEquals(mapOf<String, Any?>("page" to "party"), t.ui)
@@ -247,7 +282,7 @@ class CompanionTreeTest {
     fun aCallRunsAfterTheUiChangeFromTheSameTap() {
         val t = tree(
             """{"type":"list","items":"${'$'}party","template":{"type":"box",
-                 "onClick":[{"call":"open","args":["{@index}","{name}","Lv {level}",true]},{"set":{"selected":"{@index}"}}]}}""",
+                 "onClick":[{"call":"open","args":["{@index}","{name}","Lv {level}",true]},{"set":{"selected":"{@index}"}}]}}"""
         )
         val events = mutableListOf<String>()
         t.onUiChange = { events += "ui ${it["selected"]}" }
@@ -261,7 +296,7 @@ class CompanionTreeTest {
     fun backWithoutHistoryReturnsToTheInitialPageAndHistoryNests() {
         val t = tree(
             """{"type":"pages","initial":"a","pages":[
-                 {"name":"a","child":{"type":"spacer"}},{"name":"b","child":{"type":"spacer"}},{"name":"c","child":{"type":"spacer"}}]}""",
+                 {"name":"a","child":{"type":"spacer"}},{"name":"b","child":{"type":"spacer"}},{"name":"c","child":{"type":"spacer"}}]}"""
         )
         t.update(emptyMap<String, Any?>())
         t.perform(listOf(Action.Navigate("b", "page"), Action.Navigate("c", "page")))
@@ -277,7 +312,10 @@ class CompanionTreeTest {
 
     @Test
     fun anUnknownPageShowsTheInitialOneAndNoChangeReportsNothing() {
-        val t = tree("""{"type":"pages","pages":[{"name":"a","child":{"type":"spacer"}},{"name":"b","child":{"type":"spacer"}}]}""")
+        val t =
+            tree(
+                """{"type":"pages","pages":[{"name":"a","child":{"type":"spacer"}},{"name":"b","child":{"type":"spacer"}}]}"""
+            )
         var changes = 0
         t.onUiChange = { changes++ }
         t.update(emptyMap<String, Any?>())
@@ -348,7 +386,10 @@ class CompanionTreeTest {
         var calls = 0
         t.onCall = { _, _ -> calls++ }
         val warnings = mutableListOf<String>()
-        t.updateFromScript(mapOf("ui" to listOf(mapOf("set" to mapOf("turn" to 3L)), mapOf("call" to "heal"))), warnings)
+        t.updateFromScript(
+            mapOf("ui" to listOf(mapOf("set" to mapOf("turn" to 3L)), mapOf("call" to "heal"))),
+            warnings
+        )
         assertEquals(3L, t.ui["turn"])
         assertEquals(0, calls)
         assertEquals(1, warnings.size)
@@ -359,7 +400,7 @@ class CompanionTreeTest {
         val t = tree(
             """{"type":"column","children":[
                  {"type":"list","items":"${'$'}party","template":{"type":"box","drag":{"from":"{@index}","name":"{name}"},
-                   "onDrop":[{"set":{"to":"{@index}","moved":"{drag.name}"}},{"call":"swap","args":["{drag.from}","{@index}"]}]}}]}""",
+                   "onDrop":[{"set":{"to":"{@index}","moved":"{drag.name}"}},{"call":"swap","args":["{drag.from}","{@index}"]}]}}]}"""
         )
         val calls = mutableListOf<String>()
         t.onCall = { name, args -> calls += "$name $args" }
@@ -376,7 +417,11 @@ class CompanionTreeTest {
 
     @Test
     fun draggingAndDropOverAreStyleStates() {
-        val t = tree("""{"type":"box","id":"a","drag":"x","onDrop":{"set":{"k":1}}}""", "#a:dragging { opacity: .5; } #a:drop-over { opacity: .8; }")
+        val t =
+            tree(
+                """{"type":"box","id":"a","drag":"x","onDrop":{"set":{"k":1}}}""",
+                "#a:dragging { opacity: .5; } #a:drop-over { opacity: .8; }"
+            )
         assertEquals(1f, t.root.computed!!.opacity)
         t.setDragging(t.root, true)
         assertEquals(.5f, t.root.computed!!.opacity)
@@ -387,7 +432,10 @@ class CompanionTreeTest {
 
     @Test
     fun anInputKeepsItsTextInUiStateAndSubmitsIt() {
-        val t = tree("""{"type":"input","state":"name","placeholder":"Name","maxLength":5,"onSubmit":[{"call":"rename","args":["{text}"]},{"set":{"submitted":"{text}"}}]}""")
+        val t =
+            tree(
+                """{"type":"input","state":"name","placeholder":"Name","maxLength":5,"onSubmit":[{"call":"rename","args":["{text}"]},{"set":{"submitted":"{text}"}}]}"""
+            )
         val events = mutableListOf<String>()
         t.onCall = { name, args -> events += "$name $args" }
         t.update(emptyMap<String, Any?>())
@@ -406,9 +454,13 @@ class CompanionTreeTest {
     @Test
     fun dragIfLimitsDraggingToItemsWhereTheBindingIsTruthy() {
         val t = tree(
-            """{"type":"list","items":"${'$'}items","template":{"type":"box","drag":"{id}","dragIf":"${'$'}canEquip"}}""",
+            """{"type":"list","items":"${'$'}items","template":{"type":"box","drag":"{id}","dragIf":"${'$'}canEquip"}}"""
         )
-        t.update(mapOf("items" to listOf(mapOf("id" to "7", "canEquip" to true), mapOf("id" to "9", "canEquip" to false))))
+        t.update(
+            mapOf(
+                "items" to listOf(mapOf("id" to "7", "canEquip" to true), mapOf("id" to "9", "canEquip" to false))
+            )
+        )
         val list = t.root
         val first = list.children[1]
         val second = list.children[2]
@@ -416,7 +468,11 @@ class CompanionTreeTest {
         assertFalse(second.draggable)
         assertEquals("7", first.dragPayload!!.invoke())
         // the data changes: the first slot is no longer assignable
-        t.update(mapOf("items" to listOf(mapOf("id" to "7", "canEquip" to false), mapOf("id" to "9", "canEquip" to true))))
+        t.update(
+            mapOf(
+                "items" to listOf(mapOf("id" to "7", "canEquip" to false), mapOf("id" to "9", "canEquip" to true))
+            )
+        )
         assertFalse(first.draggable)
         assertTrue(second.draggable)
     }

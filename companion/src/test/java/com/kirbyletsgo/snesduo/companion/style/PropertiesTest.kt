@@ -11,7 +11,15 @@ class PropertiesTest {
 
     @Test
     fun boxShorthands() {
-        assertEquals(mapOf("margin-top" to "1px", "margin-right" to "2px", "margin-bottom" to "1px", "margin-left" to "2px"), expand("margin", "1px 2px"))
+        assertEquals(
+            mapOf(
+                "margin-top" to "1px",
+                "margin-right" to "2px",
+                "margin-bottom" to "1px",
+                "margin-left" to "2px"
+            ),
+            expand("margin", "1px 2px")
+        )
         assertEquals("auto", expand("margin", "0 auto")!!["margin-left"])
         assertEquals("3px", expand("padding", "1px 2px 3px")!!["padding-bottom"])
         assertNull(expand("padding", "1px 2px 3px 4px 5px"))
@@ -38,14 +46,20 @@ class PropertiesTest {
         assertEquals("no-repeat", bg["background-repeat"])
         assertEquals("#000", bg["background-color"])
         assertEquals("center", bg["background-position"])
-        assertEquals("linear-gradient(90deg, red, blue)", expand("background", "linear-gradient(90deg, red, blue)")!!["background-image"])
+        assertEquals(
+            "linear-gradient(90deg, red, blue)",
+            expand("background", "linear-gradient(90deg, red, blue)")!!["background-image"]
+        )
         assertEquals("#123", expand("background", "#123")!!["background-color"])
     }
 
     @Test
     fun flexShorthand() {
         assertEquals(mapOf("flex-grow" to "1", "flex-shrink" to "1", "flex-basis" to "0%"), expand("flex", "1"))
-        assertEquals(mapOf("flex-grow" to "2", "flex-shrink" to "0", "flex-basis" to "100px"), expand("flex", "2 0 100px"))
+        assertEquals(
+            mapOf("flex-grow" to "2", "flex-shrink" to "0", "flex-basis" to "100px"),
+            expand("flex", "2 0 100px")
+        )
         assertEquals(mapOf("flex-grow" to "0", "flex-shrink" to "0", "flex-basis" to "auto"), expand("flex", "none"))
         assertEquals("auto", expand("flex", "1 1 auto")!!["flex-basis"])
         assertEquals(mapOf("flex-direction" to "column", "flex-wrap" to "wrap"), expand("flex-flow", "column wrap"))
@@ -67,10 +81,19 @@ class PropertiesTest {
     @Test
     fun gridTracksAndPlacement() {
         assertEquals(3, GridTracks.parse("repeat(3, 1fr)")!!.size)
-        assertEquals(listOf(GridTracks.Track.Fixed(Length.Px(100f)), GridTracks.Track.Fr(2f), GridTracks.Track.Auto), GridTracks.parse("100px 2fr auto"))
-        assertEquals(GridTracks.Track.MinMax(GridTracks.Track.Fixed(Length.Px(0f)), GridTracks.Track.Fr(1f)), GridTracks.parse("minmax(0, 1fr)")!!.single())
+        assertEquals(
+            listOf(GridTracks.Track.Fixed(Length.Px(100f)), GridTracks.Track.Fr(2f), GridTracks.Track.Auto),
+            GridTracks.parse("100px 2fr auto")
+        )
+        assertEquals(
+            GridTracks.Track.MinMax(GridTracks.Track.Fixed(Length.Px(0f)), GridTracks.Track.Fr(1f)),
+            GridTracks.parse("minmax(0, 1fr)")!!.single()
+        )
         assertEquals(emptyList<GridTracks.Track>(), GridTracks.parse("none"))
-        assertEquals(GridTracks.Track.AutoRepeat(listOf(GridTracks.Track.Fixed(Length.Px(100f))), fit = false), GridTracks.parse("repeat(auto-fill, 100px)")!!.single())
+        assertEquals(
+            GridTracks.Track.AutoRepeat(listOf(GridTracks.Track.Fixed(Length.Px(100f))), fit = false),
+            GridTracks.parse("repeat(auto-fill, 100px)")!!.single()
+        )
         assertEquals(GridTracks.Placement(null, 2), GridTracks.placement("span 2"))
         assertEquals(GridTracks.Placement(2, 1), GridTracks.placement("2"))
         assertEquals(GridTracks.Placement(1, 3), GridTracks.placement("1 / 4"))

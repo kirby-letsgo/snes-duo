@@ -22,8 +22,8 @@ class BindingTest {
         val root = mapOf(
             "party" to listOf(
                 mapOf("name" to "Bulbasaur", "hp" to 20L),
-                mapOf("name" to "Pidgey", "hp" to 12L),
-            ),
+                mapOf("name" to "Pidgey", "hp" to 12L)
+            )
         )
         assertEquals("Bulbasaur", Binding.resolve("party[0].name", root))
         assertEquals(12L, Binding.resolve("party[1].hp", root))

@@ -18,9 +18,15 @@ class StyleResolver(
     builtIn: List<Stylesheet>,
     pack: List<Stylesheet>,
     var viewportWidth: Float = 0f,
-    var viewportHeight: Float = 0f,
+    var viewportHeight: Float = 0f
 ) {
-    private class IndexedRule(val origin: Int, val order: Int, val selector: Selector, val declarations: List<Declaration>, val media: List<MediaQuery>)
+    private class IndexedRule(
+        val origin: Int,
+        val order: Int,
+        val selector: Selector,
+        val declarations: List<Declaration>,
+        val media: List<MediaQuery>
+    )
 
     private val rules: List<IndexedRule> = buildList {
         var order = 0
@@ -28,7 +34,11 @@ class StyleResolver(
             for (sheet in sheets) {
                 for (rule in sheet.rules) {
                     val ruleOrder = order++
-                    for (selector in rule.selectors) add(IndexedRule(origin, ruleOrder, selector, rule.declarations, rule.media))
+                    for (selector in rule.selectors) {
+                        add(
+                            IndexedRule(origin, ruleOrder, selector, rule.declarations, rule.media)
+                        )
+                    }
                 }
             }
         }
@@ -68,7 +78,15 @@ class StyleResolver(
         }
 
         // Declared on this node (not inherited): only these are resolved relative to the parent.
-        val declaredFontSize = values["font-size"]?.let { if (it.trim().lowercase() == "initial") Properties.defs.getValue("font-size").initial else it }
+        val declaredFontSize = values["font-size"]?.let {
+            if (it.trim().lowercase() ==
+                "initial"
+            ) {
+                Properties.defs.getValue("font-size").initial
+            } else {
+                it
+            }
+        }
         val declaredFontWeight = values["font-weight"]?.let { if (it.trim().lowercase() == "initial") "normal" else it }
 
         // Keywords and inheritance.
@@ -77,7 +95,12 @@ class StyleResolver(
             when (values.getValue(property).trim().lowercase()) {
                 "initial" -> values[property] = def.initial
                 "inherit" -> inherit(property, parent, values, baseDirs, def)
-                "unset" -> if (def.inherited) inherit(property, parent, values, baseDirs, def) else values[property] = def.initial
+                "unset" -> if (def.inherited) {
+                    inherit(property, parent, values, baseDirs, def)
+                } else {
+                    values[property] =
+                        def.initial
+                }
             }
         }
         if (parent != null) {
@@ -92,7 +115,9 @@ class StyleResolver(
         val parentFontSize = parent?.fontSizePx ?: ROOT_FONT_SIZE
         val rootFontSize = parent?.rootFontSizePx
         val fontSize = declaredFontSize?.takeUnless { it.trim().lowercase() in INHERIT_KEYWORDS }
-            ?.let { Properties.fontSizePx(it, parentFontSize, rootFontSize ?: parentFontSize, viewportWidth, viewportHeight) }
+            ?.let {
+                Properties.fontSizePx(it, parentFontSize, rootFontSize ?: parentFontSize, viewportWidth, viewportHeight)
+            }
             ?: parentFontSize
         values["font-size"] = "${fontSize}px"
         val parentWeight = parent?.fontWeight ?: 400
@@ -118,11 +143,17 @@ class StyleResolver(
             rootFontSizePx = rootFontSize ?: fontSize,
             fontWeight = fontWeight,
             viewportWidth = viewportWidth,
-            viewportHeight = viewportHeight,
+            viewportHeight = viewportHeight
         )
     }
 
-    private fun inherit(property: String, parent: ComputedStyle?, values: MutableMap<String, String>, baseDirs: MutableMap<String, File?>, def: Properties.Def) {
+    private fun inherit(
+        property: String,
+        parent: ComputedStyle?,
+        values: MutableMap<String, String>,
+        baseDirs: MutableMap<String, File?>,
+        def: Properties.Def
+    ) {
         if (parent != null) {
             values[property] = parent.raw(property)
             baseDirs[property] = parent.baseDir(property)

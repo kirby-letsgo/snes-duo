@@ -13,7 +13,11 @@ package com.kirbyletsgo.snesduo.companion.style
  */
 class MediaQuery private constructor(private val alternatives: List<Alternative>) {
 
-    private class Alternative(val negated: Boolean, val typeMatches: Boolean, val features: List<(Float, Float) -> Boolean>) {
+    private class Alternative(
+        val negated: Boolean,
+        val typeMatches: Boolean,
+        val features: List<(Float, Float) -> Boolean>
+    ) {
         fun matches(width: Float, height: Float): Boolean {
             val all = typeMatches && features.all { it(width, height) }
             return if (negated) !all else all
@@ -136,7 +140,11 @@ class MediaQuery private constructor(private val alternatives: List<Alternative>
             if (ops.size !in 1..2) return null
             // Exactly one operand is the feature name; the rest are lengths (or ratios).
             val featureIndex = operands.indexOfFirst { it == "width" || it == "height" || it == "aspect-ratio" }
-            if (featureIndex < 0 || operands.count { it == "width" || it == "height" || it == "aspect-ratio" } != 1) return null
+            if (featureIndex < 0 ||
+                operands.count { it == "width" || it == "height" || it == "aspect-ratio" } != 1
+            ) {
+                return null
+            }
             val featureName = operands[featureIndex]
             val read: (Float, Float) -> Float = when (featureName) {
                 "width" -> { w, _ -> w }
@@ -144,9 +152,13 @@ class MediaQuery private constructor(private val alternatives: List<Alternative>
                 else -> { w, h -> if (h > 0f) w / h else 0f }
             }
             val values = operands.mapIndexed { i, s ->
-                if (i == featureIndex) null
-                else if (featureName == "aspect-ratio") Properties.aspectRatio(s) ?: return null
-                else px(s) ?: return null
+                if (i == featureIndex) {
+                    null
+                } else if (featureName == "aspect-ratio") {
+                    Properties.aspectRatio(s) ?: return null
+                } else {
+                    px(s) ?: return null
+                }
             }
             val checks = ops.mapIndexed { i, op ->
                 val leftValue = values[i]

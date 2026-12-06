@@ -17,6 +17,7 @@ class JsonTreeTest {
     @Test
     fun parsesNestedObjectsAndArrays() {
         val tree = JsonTree.parseObject("""{"party":[{"name":"Bulbasaur","hp":20},{"name":"Pidgey","hp":12}]}""")
+
         @Suppress("UNCHECKED_CAST")
         val party = tree["party"] as List<Map<String, Any?>>
         assertEquals(2, party.size)

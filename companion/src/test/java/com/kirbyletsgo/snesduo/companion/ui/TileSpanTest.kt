@@ -7,7 +7,8 @@ import org.junit.Test
 class TileSpanTest {
 
     // Tiles are laid out the way the painter does it: each one starts at the previous plus the size.
-    private fun tiles(start: Float, size: Float, count: Int) = generateSequence(start) { it + size }.take(count).map { tileSpan(it, size) }.toList()
+    private fun tiles(start: Float, size: Float, count: Int) =
+        generateSequence(start) { it + size }.take(count).map { tileSpan(it, size) }.toList()
 
     @Test
     fun fractionalTilesShareEdges() {

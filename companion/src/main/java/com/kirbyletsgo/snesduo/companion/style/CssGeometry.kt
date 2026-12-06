@@ -43,7 +43,10 @@ object CssGeometry {
                 val start = i - 1
                 var end = i
                 while (pos[end].isNaN()) end++
-                for (k in start + 1 until end) pos[k] = pos[start] + (pos[end] - pos[start]) * (k - start) / (end - start)
+                for (k in start + 1 until end) {
+                    pos[k] =
+                        pos[start] + (pos[end] - pos[start]) * (k - start) / (end - start)
+                }
                 i = end
             }
             i++

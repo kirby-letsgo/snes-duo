@@ -16,10 +16,16 @@ import com.kirbyletsgo.snesduo.companion.style.Length
 object LayoutEngine {
 
     private const val INF = Float.POSITIVE_INFINITY
+
     /** Most repetitions an auto-fill/auto-fit track list expands to (like `repeat(n)`'s cap). */
     private const val MAX_AUTO_REPEAT = 64
 
-    fun layout(container: ContainerStyle, width: Constraint, height: Constraint, children: List<LayoutChild>): LayoutResult {
+    fun layout(
+        container: ContainerStyle,
+        width: Constraint,
+        height: Constraint,
+        children: List<LayoutChild>
+    ): LayoutResult {
         val rects = arrayOfNulls<Rect>(children.size)
         val inFlow = children.indices
             .filter { !children[it].style.displayNone && children[it].style.position != Position.ABSOLUTE }
@@ -52,9 +58,12 @@ object LayoutEngine {
     }
 
     private class Sizing(
-        val width: Float?, val height: Float?,
-        val minWidth: Float, val maxWidth: Float,
-        val minHeight: Float, val maxHeight: Float,
+        val width: Float?,
+        val height: Float?,
+        val minWidth: Float,
+        val maxWidth: Float,
+        val minHeight: Float,
+        val maxHeight: Float
     )
 
     /** Definite sizes (incl. aspect-ratio) and min/max limits of [style] in a container of [containerWidth] x [containerHeight]. */
@@ -82,7 +91,13 @@ object LayoutEngine {
         Distribute.CENTER -> free / 2f to 0f
         Distribute.SPACE_BETWEEN -> if (count > 1 && free > 0) 0f to free / (count - 1) else 0f to 0f
         Distribute.SPACE_AROUND -> if (free > 0 && count > 0) free / count / 2f to free / count else free / 2f to 0f
-        Distribute.SPACE_EVENLY -> if (free > 0 && count > 0) free / (count + 1) to free / (count + 1) else free / 2f to 0f
+        Distribute.SPACE_EVENLY -> if (free > 0 &&
+            count > 0
+        ) {
+            free / (count + 1) to free / (count + 1)
+        } else {
+            free / 2f to 0f
+        }
     }
 
     private fun alignOffset(align: Align, free: Float): Float = when (align) {
@@ -125,7 +140,7 @@ object LayoutEngine {
         height: Constraint,
         children: List<LayoutChild>,
         inFlow: List<Int>,
-        rects: Array<Rect?>,
+        rects: Array<Rect?>
     ): Pair<Float, Float> {
         val isRow = container.direction == Direction.ROW || container.direction == Direction.ROW_REVERSE
         val mainC = if (isRow) width else height
@@ -140,15 +155,27 @@ object LayoutEngine {
 
         fun main(size: Size) = if (isRow) size.width else size.height
         fun crossOf(size: Size) = if (isRow) size.height else size.width
-        fun measure(item: FlexItem, mainConstraint: Constraint, crossConstraint: Constraint): Size =
-            if (isRow) item.child.measure(mainConstraint, crossConstraint) else item.child.measure(crossConstraint, mainConstraint)
+        fun measure(item: FlexItem, mainConstraint: Constraint, crossConstraint: Constraint): Size = if (isRow) {
+            item.child.measure(
+                mainConstraint,
+                crossConstraint
+            )
+        } else {
+            item.child.measure(crossConstraint, mainConstraint)
+        }
 
         fun crossConstraintFor(item: FlexItem): Constraint {
             item.crossDefinite?.let { return exactly(it) }
-            if (alignOf(item) == Align.STRETCH && containerCrossDef != null && !item.autoCrossStart && !item.autoCrossEnd && !container.wrap) {
+            if (alignOf(item) == Align.STRETCH &&
+                containerCrossDef != null &&
+                !item.autoCrossStart &&
+                !item.autoCrossEnd &&
+                !container.wrap
+            ) {
                 return exactly(clamp(containerCrossDef - item.crossMargins, item.minCross, item.maxCross))
             }
-            return crossC.limit?.let { Constraint.AtMost(maxOf(0f, minOf(it - item.crossMargins, item.maxCross))) } ?: Constraint.Unbounded
+            return crossC.limit?.let { Constraint.AtMost(maxOf(0f, minOf(it - item.crossMargins, item.maxCross))) }
+                ?: Constraint.Unbounded
         }
 
         val items = inFlow.map { index ->
@@ -159,13 +186,23 @@ object LayoutEngine {
                 val bottom = margin(style.marginBottom, containerWidthDef)
                 val left = margin(style.marginLeft, containerWidthDef)
                 if (isRow) {
-                    marginMainStart = left; marginMainEnd = right; marginCrossStart = top; marginCrossEnd = bottom
-                    autoMainStart = style.marginLeft == Length.Auto; autoMainEnd = style.marginRight == Length.Auto
-                    autoCrossStart = style.marginTop == Length.Auto; autoCrossEnd = style.marginBottom == Length.Auto
+                    marginMainStart = left
+                    marginMainEnd = right
+                    marginCrossStart = top
+                    marginCrossEnd = bottom
+                    autoMainStart = style.marginLeft == Length.Auto
+                    autoMainEnd = style.marginRight == Length.Auto
+                    autoCrossStart = style.marginTop == Length.Auto
+                    autoCrossEnd = style.marginBottom == Length.Auto
                 } else {
-                    marginMainStart = top; marginMainEnd = bottom; marginCrossStart = left; marginCrossEnd = right
-                    autoMainStart = style.marginTop == Length.Auto; autoMainEnd = style.marginBottom == Length.Auto
-                    autoCrossStart = style.marginLeft == Length.Auto; autoCrossEnd = style.marginRight == Length.Auto
+                    marginMainStart = top
+                    marginMainEnd = bottom
+                    marginCrossStart = left
+                    marginCrossEnd = right
+                    autoMainStart = style.marginTop == Length.Auto
+                    autoMainEnd = style.marginBottom == Length.Auto
+                    autoCrossStart = style.marginLeft == Length.Auto
+                    autoCrossEnd = style.marginRight == Length.Auto
                 }
                 val sz = sizing(style, width.definite, height.definite)
                 mainDefinite = if (isRow) sz.width else sz.height
@@ -194,7 +231,9 @@ object LayoutEngine {
         for (item in items) {
             val outer = item.hypothetical + item.mainMargins
             val current = lines.lastOrNull()
-            if (current == null || (container.wrap && current.isNotEmpty() && lineSum + mainGap + outer > breakLimit + 0.01f)) {
+            if (current == null ||
+                (container.wrap && current.isNotEmpty() && lineSum + mainGap + outer > breakLimit + 0.01f)
+            ) {
                 lines += mutableListOf(item)
                 lineSum = outer
             } else {
@@ -202,7 +241,9 @@ object LayoutEngine {
                 lineSum += mainGap + outer
             }
         }
-        fun hypotheticalLineMain(line: List<FlexItem>) = line.sumOf { (it.hypothetical + it.mainMargins).toDouble() }.toFloat() + mainGap * (line.size - 1).coerceAtLeast(0)
+        fun hypotheticalLineMain(line: List<FlexItem>) =
+            line.sumOf { (it.hypothetical + it.mainMargins).toDouble() }.toFloat() +
+                mainGap * (line.size - 1).coerceAtLeast(0)
         val containerMain = containerMainDef ?: run {
             val longest = lines.maxOfOrNull { hypotheticalLineMain(it) } ?: 0f
             mainC.limit?.let { minOf(it, longest) } ?: longest
@@ -210,14 +251,19 @@ object LayoutEngine {
 
         // Resolve flexible lengths (CSS Flexbox §9.7), per line.
         for (line in lines) {
-            val available = containerMain - mainGap * (line.size - 1) - line.sumOf { it.mainMargins.toDouble() }.toFloat()
+            val available =
+                containerMain - mainGap * (line.size - 1) - line.sumOf { it.mainMargins.toDouble() }.toFloat()
             resolveFlexibleLengths(line, available)
         }
 
         // Cross sizes.
         for (item in items) {
             item.cross = item.crossDefinite
-                ?: clamp(crossOf(measure(item, exactly(item.target), crossConstraintFor(item))), item.minCross, item.maxCross)
+                ?: clamp(
+                    crossOf(measure(item, exactly(item.target), crossConstraintFor(item))),
+                    item.minCross,
+                    item.maxCross
+                )
         }
         val lineCrosses = lines.map { line -> line.maxOfOrNull { it.cross + it.crossMargins } ?: 0f }.toMutableList()
         if (!container.wrap && containerCrossDef != null && lineCrosses.size == 1) lineCrosses[0] = containerCrossDef
@@ -246,18 +292,29 @@ object LayoutEngine {
             val used = line.sumOf { (it.target + it.mainMargins).toDouble() }.toFloat() + mainGap * (line.size - 1)
             val free = containerMain - used
             val autoCount = line.count { it.autoMainStart } + line.count { it.autoMainEnd }
-            val (start, spacing) = if (autoCount > 0) 0f to 0f else distribute(container.justifyContent, free, line.size)
+            val (start, spacing) = if (autoCount >
+                0
+            ) {
+                0f to 0f
+            } else {
+                distribute(container.justifyContent, free, line.size)
+            }
             val autoShare = if (autoCount > 0 && free > 0) free / autoCount else 0f
             var cursor = start
             for (item in line) {
                 cursor += item.marginMainStart + (if (item.autoMainStart) autoShare else 0f)
                 item.mainPos = cursor
-                cursor += item.target + item.marginMainEnd + (if (item.autoMainEnd) autoShare else 0f) + mainGap + spacing
+                cursor +=
+                    item.target + item.marginMainEnd + (if (item.autoMainEnd) autoShare else 0f) + mainGap + spacing
             }
             // Cross axis.
             for (item in line) {
                 val align = alignOf(item)
-                if (align == Align.STRETCH && item.crossDefinite == null && !item.autoCrossStart && !item.autoCrossEnd) {
+                if (align == Align.STRETCH &&
+                    item.crossDefinite == null &&
+                    !item.autoCrossStart &&
+                    !item.autoCrossEnd
+                ) {
                     item.cross = clamp(lineCross - item.crossMargins, item.minCross, item.maxCross)
                 }
                 val crossFree = lineCross - item.cross - item.crossMargins
@@ -272,11 +329,22 @@ object LayoutEngine {
             crossCursor += lineCross + crossGap + lineSpacing
         }
 
-        val reverseMain = container.direction == Direction.ROW_REVERSE || container.direction == Direction.COLUMN_REVERSE
+        val reverseMain =
+            container.direction == Direction.ROW_REVERSE || container.direction == Direction.COLUMN_REVERSE
         for (item in items) {
             val mainPos = if (reverseMain) containerMain - item.mainPos - item.target else item.mainPos
             val crossPos = if (container.wrapReverse) containerCross - item.crossPos - item.cross else item.crossPos
-            rects[item.index] = if (isRow) Rect(mainPos, crossPos, item.target, item.cross) else Rect(crossPos, mainPos, item.cross, item.target)
+            rects[item.index] =
+                if (isRow) {
+                    Rect(
+                        mainPos,
+                        crossPos,
+                        item.target,
+                        item.cross
+                    )
+                } else {
+                    Rect(crossPos, mainPos, item.cross, item.target)
+                }
         }
         return if (isRow) containerMain to containerCross else containerCross to containerMain
     }
@@ -286,25 +354,43 @@ object LayoutEngine {
         for (item in line) {
             val style = item.child.style
             val factor = if (growing) style.flexGrow else style.flexShrink
-            item.frozen = factor == 0f || (growing && item.base > item.hypothetical) || (!growing && item.base < item.hypothetical)
+            item.frozen =
+                factor == 0f ||
+                (growing && item.base > item.hypothetical) ||
+                (!growing && item.base < item.hypothetical)
             item.target = if (item.frozen) item.hypothetical else item.base
         }
         val initialFree = available - line.sumOf { (if (it.frozen) it.target else it.base).toDouble() }.toFloat()
         repeat(line.size + 1) {
             val unfrozen = line.filter { !it.frozen }
             if (unfrozen.isEmpty()) return
-            var remaining = available - line.filter { it.frozen }.sumOf { it.target.toDouble() }.toFloat() - unfrozen.sumOf { it.base.toDouble() }.toFloat()
-            val sumFactors = unfrozen.sumOf { (if (growing) it.child.style.flexGrow else it.child.style.flexShrink).toDouble() }.toFloat()
+            var remaining =
+                available - line.filter { it.frozen }.sumOf { it.target.toDouble() }.toFloat() -
+                    unfrozen.sumOf { it.base.toDouble() }.toFloat()
+            val sumFactors = unfrozen.sumOf {
+                (if (growing) it.child.style.flexGrow else it.child.style.flexShrink).toDouble()
+            }.toFloat()
             if (sumFactors < 1f) {
                 val scaled = initialFree * sumFactors
                 if (kotlin.math.abs(scaled) < kotlin.math.abs(remaining)) remaining = scaled
             }
             if (growing) {
-                for (item in unfrozen) item.target = item.base + if (sumFactors > 0f) remaining * item.child.style.flexGrow / sumFactors else 0f
+                for (item in unfrozen) {
+                    item.target =
+                        item.base + if (sumFactors > 0f) remaining * item.child.style.flexGrow / sumFactors else 0f
+                }
             } else {
                 val sumScaled = unfrozen.sumOf { (it.child.style.flexShrink * it.base).toDouble() }.toFloat()
                 for (item in unfrozen) {
-                    item.target = item.base + if (sumScaled > 0f) remaining * (item.child.style.flexShrink * item.base) / sumScaled else 0f
+                    item.target =
+                        item.base +
+                        if (sumScaled >
+                            0f
+                        ) {
+                            remaining * (item.child.style.flexShrink * item.base) / sumScaled
+                        } else {
+                            0f
+                        }
                 }
             }
             var totalViolation = 0f
@@ -330,16 +416,24 @@ object LayoutEngine {
      * fit [available] (at least one; one when the size isn't known yet). `auto-fit` keeps
      * no more repetitions than [itemCount] items fill, so the used tracks share the space.
      */
-    private fun expandAutoRepeat(tracks: List<GridTracks.Track>, available: Float?, gap: Float, itemCount: Int): List<GridTracks.Track> {
+    private fun expandAutoRepeat(
+        tracks: List<GridTracks.Track>,
+        available: Float?,
+        gap: Float,
+        itemCount: Int
+    ): List<GridTracks.Track> {
         val index = tracks.indexOfFirst { it is GridTracks.Track.AutoRepeat }
         if (index < 0) return tracks
         val auto = tracks[index] as GridTracks.Track.AutoRepeat
         val others = tracks.filterIndexed { i, _ -> i != index }
         var reps = 1
         if (available != null) {
-            val otherSize = others.sumOf { (GridTracks.fixedMinimum(it)?.resolve(available) ?: 0f).toDouble() }.toFloat() + gap * others.size
-            val repSize = auto.tracks.sumOf { (GridTracks.fixedMinimum(it)?.resolve(available) ?: 0f).toDouble() }.toFloat() +
-                gap * (auto.tracks.size - 1)
+            val otherSize =
+                others.sumOf { (GridTracks.fixedMinimum(it)?.resolve(available) ?: 0f).toDouble() }.toFloat() +
+                    gap * others.size
+            val repSize =
+                auto.tracks.sumOf { (GridTracks.fixedMinimum(it)?.resolve(available) ?: 0f).toDouble() }.toFloat() +
+                    gap * (auto.tracks.size - 1)
             if (repSize > 0f) {
                 // n repetitions take n * repSize + (n - 1) * gap.
                 reps = ((available - otherSize + gap) / (repSize + gap)).toInt().coerceIn(1, MAX_AUTO_REPEAT)
@@ -352,7 +446,14 @@ object LayoutEngine {
         return tracks.subList(0, index) + List(reps) { auto.tracks }.flatten() + tracks.subList(index + 1, tracks.size)
     }
 
-    private class GridItem(val index: Int, val child: LayoutChild, val row: Int, val col: Int, val rowSpan: Int, val colSpan: Int)
+    private class GridItem(
+        val index: Int,
+        val child: LayoutChild,
+        val row: Int,
+        val col: Int,
+        val rowSpan: Int,
+        val colSpan: Int
+    )
 
     private fun grid(
         container: ContainerStyle,
@@ -360,11 +461,16 @@ object LayoutEngine {
         height: Constraint,
         children: List<LayoutChild>,
         inFlow: List<Int>,
-        rects: Array<Rect?>,
+        rects: Array<Rect?>
     ): Pair<Float, Float> {
         val containerW = width.definite
         val containerH = height.definite
-        val columnTracks = expandAutoRepeat(container.columns, containerW ?: width.limit, container.columnGap, inFlow.size)
+        val columnTracks = expandAutoRepeat(
+            container.columns,
+            containerW ?: width.limit,
+            container.columnGap,
+            inFlow.size
+        )
             .ifEmpty { listOf(GridTracks.Track.Auto) }
         val nCols = columnTracks.size
 
@@ -427,15 +533,30 @@ object LayoutEngine {
         val rowTracks = expandAutoRepeat(container.rows, null, container.rowGap, 0)
         val nRows = maxOf(occupied.size, rowTracks.size)
 
-        fun marginsH(item: GridItem) = margin(item.child.style.marginLeft, containerW) + margin(item.child.style.marginRight, containerW)
-        fun marginsV(item: GridItem) = margin(item.child.style.marginTop, containerW) + margin(item.child.style.marginBottom, containerW)
+        fun marginsH(item: GridItem) =
+            margin(item.child.style.marginLeft, containerW) + margin(item.child.style.marginRight, containerW)
+        fun marginsV(item: GridItem) =
+            margin(item.child.style.marginTop, containerW) + margin(item.child.style.marginBottom, containerW)
 
         // Column sizes.
         val colGaps = container.columnGap * (nCols - 1)
         val colSizes = FloatArray(nCols)
         fun maxContentWidth(col: Int): Float = items.filter { it.col == col && it.colSpan == 1 }.maxOfOrNull { item ->
             val sz = sizing(item.child.style, null, containerH)
-            (sz.width ?: clamp(item.child.measure(Constraint.Unbounded, sz.height?.let { exactly(it) } ?: Constraint.Unbounded).width, sz.minWidth, sz.maxWidth)) + marginsH(item)
+            (
+                sz.width
+                    ?: clamp(
+                        item.child.measure(
+                            Constraint.Unbounded,
+                            sz.height?.let {
+                                exactly(it)
+                            } ?: Constraint.Unbounded
+                        ).width,
+                        sz.minWidth,
+                        sz.maxWidth
+                    )
+                ) +
+                marginsH(item)
         } ?: 0f
 
         // A track's flexible part (`1fr`, or `minmax(x, 1fr)`) and its floor.
@@ -468,7 +589,10 @@ object LayoutEngine {
                                 frSum += max.fr
                                 0f
                             }
-                            is GridTracks.Track.Fixed -> maxOf(floor, max.length.resolve(available) ?: maxContentWidth(i))
+                            is GridTracks.Track.Fixed -> maxOf(
+                                floor,
+                                max.length.resolve(available) ?: maxContentWidth(i)
+                            )
                             else -> maxOf(floor, maxContentWidth(i))
                         }
                     }
@@ -482,7 +606,9 @@ object LayoutEngine {
                     // takes the floor instead and leaves the sharing, until the rest fit.
                     val sharing = frTracks.toMutableList()
                     while (true) {
-                        val fixed = colSizes.indices.filter { it !in sharing }.sumOf { colSizes[it].toDouble() }.toFloat()
+                        val fixed = colSizes.indices.filter {
+                            it !in sharing
+                        }.sumOf { colSizes[it].toDouble() }.toFloat()
                         val shareFr = sharing.sumOf { frOf(columnTracks[it])!!.toDouble() }.toFloat()
                         val leftover = maxOf(0f, available - colGaps - fixed)
                         val unit = leftover / maxOf(shareFr, 1f)
@@ -498,14 +624,29 @@ object LayoutEngine {
                         if (sharing.isEmpty()) break
                     }
                 } else {
-                    val unit = frTracks.maxOfOrNull { i -> val fr = frOf(columnTracks[i])!!; if (fr > 0f) maxContentWidth(i) / fr else 0f } ?: 0f
+                    val unit =
+                        frTracks.maxOfOrNull { i ->
+                            val fr = frOf(columnTracks[i])!!
+                            if (fr >
+                                0f
+                            ) {
+                                maxContentWidth(i) / fr
+                            } else {
+                                0f
+                            }
+                        }
+                            ?: 0f
                     for (i in frTracks) colSizes[i] = maxOf(unit * frOf(columnTracks[i])!!, floorOf(i, null))
                 }
             } else if (available != null && container.justifyContent == Distribute.START) {
                 // `normal` track alignment: auto tracks stretch into leftover space.
                 val autoTracks = columnTracks.indices.filter { columnTracks[it] == GridTracks.Track.Auto }
                 val leftover = available - colGaps - colSizes.sum()
-                if (leftover > 0 && autoTracks.isNotEmpty()) for (i in autoTracks) colSizes[i] += leftover / autoTracks.size
+                if (leftover > 0 &&
+                    autoTracks.isNotEmpty()
+                ) {
+                    for (i in autoTracks) colSizes[i] += leftover / autoTracks.size
+                }
             }
         }
         sizeColumns(containerW)
@@ -515,7 +656,9 @@ object LayoutEngine {
         }
         val gridWidth = colSizes.sum() + colGaps
 
-        fun cellWidth(item: GridItem): Float = (item.col until item.col + item.colSpan).sumOf { colSizes[it].toDouble() }.toFloat() + container.columnGap * (item.colSpan - 1)
+        fun cellWidth(item: GridItem): Float =
+            (item.col until item.col + item.colSpan).sumOf { colSizes[it].toDouble() }.toFloat() +
+                container.columnGap * (item.colSpan - 1)
 
         fun itemWidth(item: GridItem): Float {
             val cellW = cellWidth(item)
@@ -525,7 +668,14 @@ object LayoutEngine {
             return if (justify == Align.STRETCH) {
                 clamp(cellW - marginsH(item), sz.minWidth, sz.maxWidth)
             } else {
-                clamp(item.child.measure(Constraint.AtMost(maxOf(0f, cellW - marginsH(item))), Constraint.Unbounded).width, sz.minWidth, sz.maxWidth)
+                clamp(
+                    item.child.measure(
+                        Constraint.AtMost(maxOf(0f, cellW - marginsH(item))),
+                        Constraint.Unbounded
+                    ).width,
+                    sz.minWidth,
+                    sz.maxWidth
+                )
             }
         }
 
@@ -535,17 +685,34 @@ object LayoutEngine {
         val itemWidths = items.associateWith { itemWidth(it) }
         fun contentHeight(item: GridItem): Float {
             val sz = sizing(item.child.style, cellWidth(item), null)
-            return (sz.height ?: clamp(item.child.measure(exactly(itemWidths.getValue(item)), Constraint.Unbounded).height, sz.minHeight, sz.maxHeight)) + marginsV(item)
+            return (
+                sz.height
+                    ?: clamp(
+                        item.child.measure(exactly(itemWidths.getValue(item)), Constraint.Unbounded).height,
+                        sz.minHeight,
+                        sz.maxHeight
+                    )
+                ) +
+                marginsV(item)
         }
         var rowFrSum = 0f
         for (r in 0 until nRows) {
             val track = when (val t = rowTracks.getOrNull(r) ?: GridTracks.Track.Auto) {
                 // Rows: a minmax() sizes like its max (fixed, fr, or content); its fixed min is applied below.
-                is GridTracks.Track.MinMax -> if (t.max is GridTracks.Track.Fixed || t.max is GridTracks.Track.Fr) t.max else GridTracks.Track.Auto
+                is GridTracks.Track.MinMax -> if (t.max is GridTracks.Track.Fixed ||
+                    t.max is GridTracks.Track.Fr
+                ) {
+                    t.max
+                } else {
+                    GridTracks.Track.Auto
+                }
                 else -> t
             }
             rowSizes[r] = when {
-                track is GridTracks.Track.Fixed && track.length.resolve(containerH) != null -> track.length.resolve(containerH)!!
+                track is GridTracks.Track.Fixed &&
+                    track.length.resolve(
+                        containerH
+                    ) != null -> track.length.resolve(containerH)!!
                 track is GridTracks.Track.Fr && containerH != null -> {
                     rowFrSum += track.fr
                     0f
@@ -555,7 +722,16 @@ object LayoutEngine {
         }
         if (rowFrSum > 0f && containerH != null) {
             val leftover = maxOf(0f, containerH - rowGaps - rowSizes.sum())
-            for (r in 0 until nRows) (rowTracks.getOrNull(r).let { (it as? GridTracks.Track.MinMax)?.max ?: it } as? GridTracks.Track.Fr)?.let { rowSizes[r] = leftover / maxOf(rowFrSum, 1f) * it.fr }
+            for (r in 0 until nRows) {
+                (
+                    rowTracks.getOrNull(r).let {
+                        (it as? GridTracks.Track.MinMax)?.max ?: it
+                    } as? GridTracks.Track.Fr
+                    )?.let {
+                    rowSizes[r] =
+                        leftover / maxOf(rowFrSum, 1f) * it.fr
+                }
+            }
         }
         for (r in 0 until nRows) {
             val t = rowTracks.getOrNull(r) as? GridTracks.Track.MinMax ?: continue
@@ -565,15 +741,28 @@ object LayoutEngine {
         // Items spanning rows: grow their last row if they don't fit.
         for (item in items.filter { it.rowSpan > 1 }) {
             val last = minOf(item.row + item.rowSpan, nRows) - 1
-            val spanned = (item.row..last).sumOf { rowSizes[it].toDouble() }.toFloat() + container.rowGap * (last - item.row)
+            val spanned =
+                (item.row..last).sumOf { rowSizes[it].toDouble() }.toFloat() + container.rowGap * (last - item.row)
             val needed = contentHeight(item)
             if (needed > spanned) rowSizes[last] += needed - spanned
         }
         val gridHeight = rowSizes.sum() + rowGaps
 
         // Track alignment inside a larger container.
-        val (colStart, colExtra) = if (containerW != null) distribute(container.justifyContent, containerW - gridWidth, nCols) else 0f to 0f
-        val (rowStart, rowExtra) = if (containerH != null) distribute(container.alignContent, containerH - gridHeight, nRows) else 0f to 0f
+        val (colStart, colExtra) = if (containerW !=
+            null
+        ) {
+            distribute(container.justifyContent, containerW - gridWidth, nCols)
+        } else {
+            0f to 0f
+        }
+        val (rowStart, rowExtra) = if (containerH !=
+            null
+        ) {
+            distribute(container.alignContent, containerH - gridHeight, nRows)
+        } else {
+            0f to 0f
+        }
         val colX = FloatArray(nCols)
         var x = colStart
         for (i in 0 until nCols) {
@@ -610,7 +799,7 @@ object LayoutEngine {
                 cellX + left + alignOffset(justify, cellW - w - marginsH(item)),
                 cellY + top + alignOffset(align, cellH - h - marginsV(item)),
                 w,
-                h,
+                h
             )
         }
         val contentW = containerW ?: width.limit?.let { minOf(it, gridWidth) } ?: gridWidth
@@ -626,11 +815,19 @@ object LayoutEngine {
         height: Constraint,
         children: List<LayoutChild>,
         inFlow: List<Int>,
-        rects: Array<Rect?>,
+        rects: Array<Rect?>
     ): Pair<Float, Float> {
         val containerW = width.definite
         val containerH = height.definite
-        class Placed(val index: Int, val w: Float, val h: Float, val mL: Float, val mT: Float, val mR: Float, val mB: Float)
+        class Placed(
+            val index: Int,
+            val w: Float,
+            val h: Float,
+            val mL: Float,
+            val mT: Float,
+            val mR: Float,
+            val mB: Float
+        )
         val placed = inFlow.map { index ->
             val style = children[index].style
             val mL = margin(style.marginLeft, containerW)
@@ -641,13 +838,27 @@ object LayoutEngine {
             val justify = style.justifySelf ?: container.justifyItems
             val align = style.alignSelf ?: container.alignItems
             val w = sz.width
-                ?: if (justify == Align.STRETCH && containerW != null) clamp(containerW - mL - mR, sz.minWidth, sz.maxWidth) else null
+                ?: if (justify == Align.STRETCH &&
+                    containerW != null
+                ) {
+                    clamp(containerW - mL - mR, sz.minWidth, sz.maxWidth)
+                } else {
+                    null
+                }
             val h = sz.height
-                ?: if (align == Align.STRETCH && containerH != null) clamp(containerH - mT - mB, sz.minHeight, sz.maxHeight) else null
+                ?: if (align == Align.STRETCH &&
+                    containerH != null
+                ) {
+                    clamp(containerH - mT - mB, sz.minHeight, sz.maxHeight)
+                } else {
+                    null
+                }
             val measured = if (w == null || h == null) {
                 children[index].measure(
-                    w?.let { exactly(it) } ?: width.limit?.let { Constraint.AtMost(maxOf(0f, it - mL - mR)) } ?: Constraint.Unbounded,
-                    h?.let { exactly(it) } ?: height.limit?.let { Constraint.AtMost(maxOf(0f, it - mT - mB)) } ?: Constraint.Unbounded,
+                    w?.let { exactly(it) } ?: width.limit?.let { Constraint.AtMost(maxOf(0f, it - mL - mR)) }
+                        ?: Constraint.Unbounded,
+                    h?.let { exactly(it) } ?: height.limit?.let { Constraint.AtMost(maxOf(0f, it - mT - mB)) }
+                        ?: Constraint.Unbounded
                 )
             } else {
                 null
@@ -656,11 +867,25 @@ object LayoutEngine {
                 index,
                 w ?: clamp(measured!!.width, sz.minWidth, sz.maxWidth),
                 h ?: clamp(measured!!.height, sz.minHeight, sz.maxHeight),
-                mL, mT, mR, mB,
+                mL,
+                mT,
+                mR,
+                mB
             )
         }
-        val contentW = containerW ?: (placed.maxOfOrNull { it.w + it.mL + it.mR } ?: 0f).let { c -> width.limit?.let { minOf(it, c) } ?: c }
-        val contentH = containerH ?: (placed.maxOfOrNull { it.h + it.mT + it.mB } ?: 0f).let { c -> height.limit?.let { minOf(it, c) } ?: c }
+        val contentW =
+            containerW
+                ?: (
+                    placed.maxOfOrNull {
+                        it.w + it.mL + it.mR
+                    } ?: 0f
+                    ).let { c -> width.limit?.let { minOf(it, c) } ?: c }
+        val contentH =
+            containerH
+                ?: (placed.maxOfOrNull { it.h + it.mT + it.mB } ?: 0f).let { c ->
+                    height.limit?.let { minOf(it, c) }
+                        ?: c
+                }
         for (p in placed) {
             val style = children[p.index].style
             val justify = style.justifySelf ?: container.justifyItems
@@ -669,7 +894,7 @@ object LayoutEngine {
                 p.mL + alignOffset(justify, contentW - p.w - p.mL - p.mR),
                 p.mT + alignOffset(align, contentH - p.h - p.mT - p.mB),
                 p.w,
-                p.h,
+                p.h
             )
         }
         return contentW to contentH
@@ -691,16 +916,36 @@ object LayoutEngine {
         val mB = margin(style.marginBottom, pbW)
         val sz = sizing(style, pbW, pbH)
         val w = sz.width
-            ?: if (left != null && right != null) clamp(pbW - left - right - mL - mR, sz.minWidth, sz.maxWidth) else null
+            ?: if (left != null &&
+                right != null
+            ) {
+                clamp(pbW - left - right - mL - mR, sz.minWidth, sz.maxWidth)
+            } else {
+                null
+            }
         val h = sz.height
-            ?: if (top != null && bottom != null) clamp(pbH - top - bottom - mT - mB, sz.minHeight, sz.maxHeight) else null
+            ?: if (top != null &&
+                bottom != null
+            ) {
+                clamp(pbH - top - bottom - mT - mB, sz.minHeight, sz.maxHeight)
+            } else {
+                null
+            }
         val finalW = w ?: clamp(
-            child.measure(Constraint.AtMost(maxOf(0f, pbW - (left ?: 0f) - (right ?: 0f) - mL - mR)), h?.let { exactly(it) } ?: Constraint.Unbounded).width,
-            sz.minWidth, sz.maxWidth,
+            child.measure(
+                Constraint.AtMost(maxOf(0f, pbW - (left ?: 0f) - (right ?: 0f) - mL - mR)),
+                h?.let { exactly(it) } ?: Constraint.Unbounded
+            ).width,
+            sz.minWidth,
+            sz.maxWidth
         )
         val finalH = h ?: clamp(
-            child.measure(exactly(finalW), Constraint.AtMost(maxOf(0f, pbH - (top ?: 0f) - (bottom ?: 0f) - mT - mB))).height,
-            sz.minHeight, sz.maxHeight,
+            child.measure(
+                exactly(finalW),
+                Constraint.AtMost(maxOf(0f, pbH - (top ?: 0f) - (bottom ?: 0f) - mT - mB))
+            ).height,
+            sz.minHeight,
+            sz.maxHeight
         )
         val x = when {
             left != null -> -container.paddingLeft + left + mL

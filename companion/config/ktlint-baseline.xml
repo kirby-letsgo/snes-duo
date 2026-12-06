@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/java/com/kirbyletsgo/snesduo/companion/layout/LayoutModel.kt">
+        <error line="85" column="121" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/java/com/kirbyletsgo/snesduo/companion/style/Properties.kt">
+        <error line="39" column="121" source="standard:max-line-length" />
+        <error line="56" column="121" source="standard:max-line-length" />
+    </file>
+    <file name="src/test/java/com/kirbyletsgo/snesduo/companion/layout/LayoutEngineTest.kt">
+        <error line="424" column="121" source="standard:max-line-length" />
+    </file>
+    <file name="src/test/java/com/kirbyletsgo/snesduo/companion/style/CssGeometryTest.kt">
+        <error line="16" column="121" source="standard:max-line-length" />
+        <error line="17" column="121" source="standard:max-line-length" />
+        <error line="50" column="121" source="standard:max-line-length" />
+    </file>
+    <file name="src/test/java/com/kirbyletsgo/snesduo/companion/tree/CompanionTreeTest.kt">
+        <error line="72" column="121" source="standard:max-line-length" />
+    </file>
+</baseline>

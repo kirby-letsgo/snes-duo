@@ -20,7 +20,7 @@ class LayoutTest {
     @Test
     fun parsesColumnWithChildren() {
         val widget = LayoutParser.parse(
-            """{"type":"column","gap":8,"children":[{"type":"text","text":"a"},{"type":"spacer","size":4}]}""",
+            """{"type":"column","gap":8,"children":[{"type":"text","text":"a"},{"type":"spacer","size":4}]}"""
         )
         val column = widget as Widget.Column
         assertEquals(8, column.gap)
@@ -35,12 +35,12 @@ class LayoutTest {
         assertEquals(0, row.children.size)
 
         val tabs = LayoutParser.parse(
-            """{"type":"tabs","tabs":[{"title":"Info","child":{"type":"text","text":"x"}}]}""",
+            """{"type":"tabs","tabs":[{"title":"Info","child":{"type":"text","text":"x"}}]}"""
         ) as Widget.Tabs
         assertEquals("Info", tabs.tabs[0].title)
 
         val bar = LayoutParser.parse(
-            """{"type":"bar","value":"${'$'}hp","max":100,"height":12}""",
+            """{"type":"bar","value":"${'$'}hp","max":100,"height":12}"""
         ) as Widget.Bar
         assertEquals("hp", bar.valueKey)
         assertEquals(100.0, bar.max, 0.0)
@@ -69,7 +69,7 @@ class LayoutTest {
     @Test
     fun parsesList() {
         val widget = LayoutParser.parse(
-            """{"type":"list","items":"${'$'}party","empty":"No Pokémon","template":{"type":"text","text":"{name}"}}""",
+            """{"type":"list","items":"${'$'}party","empty":"No Pokémon","template":{"type":"text","text":"{name}"}}"""
         ) as Widget.ItemList
         assertEquals("party", widget.itemsPath)
         assertEquals("No Pokémon", widget.emptyText)
@@ -84,7 +84,7 @@ class LayoutTest {
     @Test
     fun parsesBoxWithAllFields() {
         val widget = LayoutParser.parse(
-            """{"type":"box","width":340,"height":160,"background":"#192134","cornerRadius":16,"borderColor":"#DC2626","borderWidth":2,"padding":12,"child":{"type":"text","text":"hi"}}""",
+            """{"type":"box","width":340,"height":160,"background":"#192134","cornerRadius":16,"borderColor":"#DC2626","borderWidth":2,"padding":12,"child":{"type":"text","text":"hi"}}"""
         ) as Widget.Box
         assertEquals(340, widget.width)
         assertEquals(160, widget.height)
@@ -99,7 +99,7 @@ class LayoutTest {
     @Test
     fun parsesBoxWithOnlyChildUsesDefaults() {
         val widget = LayoutParser.parse(
-            """{"type":"box","child":{"type":"spacer","size":4}}""",
+            """{"type":"box","child":{"type":"spacer","size":4}}"""
         ) as Widget.Box
         assertNull(widget.width)
         assertNull(widget.height)
@@ -120,7 +120,9 @@ class LayoutTest {
 
     @Test
     fun boxChildrenFormIsNotLegacy() {
-        val widget = LayoutParser.parse("""{"type":"box","children":[{"type":"text"},{"type":"spacer"}]}""") as Widget.Box
+        val widget = LayoutParser.parse(
+            """{"type":"box","children":[{"type":"text"},{"type":"spacer"}]}"""
+        ) as Widget.Box
         assertEquals(2, widget.children.size)
         assertFalse(widget.legacyChild)
         assertTrue((LayoutParser.parse("""{"type":"box","child":{"type":"text"}}""") as Widget.Box).legacyChild)
@@ -137,7 +139,7 @@ class LayoutTest {
     fun parsesStylingHooks() {
         val widget = LayoutParser.parse(
             """{"type":"text","id":"title","class":"name  big","style":{"letter-spacing":"1px","--glow":"#f00"},
-               "classIf":{"low":"${'$'}hpLow"},"bindStyle":{"color":"{typeColor}"}}""",
+               "classIf":{"low":"${'$'}hpLow"},"bindStyle":{"color":"{typeColor}"}}"""
         )
         assertEquals("title", widget.meta.id)
         assertEquals(setOf("name", "big"), widget.meta.classes)
@@ -161,18 +163,34 @@ class LayoutTest {
         assertEquals("rgba(255, 0, 0, 0.502)", inline(text)["color"]) // Android #AARRGGBB kept meaning the same
         assertTrue(LayoutParser.parse("""{"type":"text","text":"x"}""").meta.inline.isEmpty())
 
-        val box = LayoutParser.parse("""{"type":"box","width":340,"background":"#192134","cornerRadius":16,"borderColor":"#DC2626","borderWidth":2,"padding":12}""")
-        assertEquals(
-            mapOf("width" to "340px", "padding" to "12px", "border-radius" to "16px", "background-color" to "#192134", "border" to "2px solid #DC2626"),
-            inline(box),
+        val box = LayoutParser.parse(
+            """{"type":"box","width":340,"background":"#192134","cornerRadius":16,"borderColor":"#DC2626","borderWidth":2,"padding":12}"""
         )
-        assertEquals(mapOf("width" to "32px", "height" to "32px"), inline(LayoutParser.parse("""{"type":"image","size":32}""")))
-        assertEquals("\"${LayoutParser.ASSET_FONT_PREFIX}fonts/a.ttf\"", inline(LayoutParser.parse("""{"type":"text","font":"fonts/a.ttf"}"""))["font-family"])
+        assertEquals(
+            mapOf(
+                "width" to "340px",
+                "padding" to "12px",
+                "border-radius" to "16px",
+                "background-color" to "#192134",
+                "border" to "2px solid #DC2626"
+            ),
+            inline(box)
+        )
+        assertEquals(
+            mapOf("width" to "32px", "height" to "32px"),
+            inline(LayoutParser.parse("""{"type":"image","size":32}"""))
+        )
+        assertEquals(
+            "\"${LayoutParser.ASSET_FONT_PREFIX}fonts/a.ttf\"",
+            inline(LayoutParser.parse("""{"type":"text","font":"fonts/a.ttf"}"""))["font-family"]
+        )
     }
 
     @Test
     fun invalidInlineCssIsReportedAndSkipped() {
-        val parsed = LayoutParser.parseWithWarnings("""{"type":"box","style":{"colr":"red","width":"wide","height":"4px"}}""")
+        val parsed = LayoutParser.parseWithWarnings(
+            """{"type":"box","style":{"colr":"red","width":"wide","height":"4px"}}"""
+        )
         assertEquals(mapOf("height" to "4px"), parsed.root.meta.inline.associate { it.property to it.value })
         assertEquals(2, parsed.warnings.size)
     }
@@ -180,7 +198,7 @@ class LayoutTest {
     @Test
     fun parsesTextWithFont() {
         val widget = LayoutParser.parse(
-            """{"type":"text","text":"hi","font":"fonts/PressStart2P.ttf"}""",
+            """{"type":"text","text":"hi","font":"fonts/PressStart2P.ttf"}"""
         ) as Widget.Text
         assertEquals("fonts/PressStart2P.ttf", widget.font)
     }
@@ -198,7 +216,7 @@ class LayoutTest {
                  {"name":"a","child":{"type":"text","text":"A"}},
                  {"name":"b","child":{"type":"button","text":"Go {x}","onClick":{"navigate":"a","state":"screen"},
                    "children":[{"type":"spacer"}]}}
-               ]}""",
+               ]}"""
         )
         val pages = widget as Widget.Pages
         assertEquals("screen", pages.state)
@@ -214,7 +232,9 @@ class LayoutTest {
 
     @Test
     fun pagesDefaultToTheFirstPageAndThePageKey() {
-        val pages = LayoutParser.parse("""{"type":"pages","pages":[{"name":"main","child":{"type":"spacer"}}]}""") as Widget.Pages
+        val pages = LayoutParser.parse(
+            """{"type":"pages","pages":[{"name":"main","child":{"type":"spacer"}}]}"""
+        ) as Widget.Pages
         assertEquals("page", pages.state)
         assertEquals("main", pages.initial)
     }
@@ -226,7 +246,7 @@ class LayoutTest {
             """{"type":"pages"}""",
             """{"type":"pages","initial":"nope","pages":[{"name":"a","child":{"type":"spacer"}}]}""",
             """{"type":"pages","pages":[{"name":"a","child":{"type":"spacer"}},{"name":"a","child":{"type":"spacer"}}]}""",
-            """{"type":"pages","state":"a.b","pages":[{"name":"a","child":{"type":"spacer"}}]}""",
+            """{"type":"pages","state":"a.b","pages":[{"name":"a","child":{"type":"spacer"}}]}"""
         )
         for (json in bad) {
             try {
@@ -242,10 +262,13 @@ class LayoutTest {
         val parsed = LayoutParser.parseWithWarnings(
             """{"type":"row","onClick":[{"set":{"selected":"{@index}"}},{"navigate":"detail"}],"children":[
                  {"type":"text","text":"x","onClick":"sideways"}
-               ]}""",
+               ]}"""
         )
         val row = parsed.root as Widget.Row
-        assertEquals(listOf(Action.Set(mapOf("selected" to "{@index}")), Action.Navigate("detail", "page")), row.meta.onClick)
+        assertEquals(
+            listOf(Action.Set(mapOf("selected" to "{@index}")), Action.Navigate("detail", "page")),
+            row.meta.onClick
+        )
         assertTrue(row.children[0].meta.onClick.isEmpty())
         assertEquals(1, parsed.warnings.size)
         assertTrue(parsed.warnings[0].message.contains("onClick"))

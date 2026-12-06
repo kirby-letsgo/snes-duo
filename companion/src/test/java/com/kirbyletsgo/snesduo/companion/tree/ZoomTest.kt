@@ -8,18 +8,20 @@ import com.kirbyletsgo.snesduo.companion.Actions
 import com.kirbyletsgo.snesduo.companion.LayoutParser
 import com.kirbyletsgo.snesduo.companion.ZoomSpec
 import com.kirbyletsgo.snesduo.companion.style.CssParser
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.io.File
 
 /** Zoomable boxes: the `zoom` layout key, the `zoom` action and the view's scale / pan. */
 class ZoomTest {
 
     private val defaultCss = CssParser.parse(File("src/main/assets/companion/default.css").readText())
 
-    private fun tree(layout: String) = CompanionTree(LayoutParser.parse(layout), listOf(defaultCss), emptyList(), { null })
+    private fun tree(layout: String) = CompanionTree(LayoutParser.parse(layout), listOf(defaultCss), emptyList(), {
+        null
+    })
 
     @Test
     fun parsesZoomSpecs() {
@@ -34,7 +36,10 @@ class ZoomTest {
     @Test
     fun parsesZoomActions() {
         val warnings = mutableListOf<String>()
-        assertEquals(listOf(Action.Zoom("in", "mapZoom")), Actions.parse(mapOf("zoom" to "in", "state" to "mapZoom"), warnings))
+        assertEquals(
+            listOf(Action.Zoom("in", "mapZoom")),
+            Actions.parse(mapOf("zoom" to "in", "state" to "mapZoom"), warnings)
+        )
         assertEquals(listOf(Action.Zoom("reset", "zoom")), Actions.parse(mapOf("zoom" to "reset"), warnings))
         assertEquals(emptyList<String>(), warnings)
         Actions.parse(mapOf("zoom" to "sideways"), warnings)
@@ -48,7 +53,7 @@ class ZoomTest {
                  {"type":"box","zoom":{"min":1,"max":2,"state":"mapZoom"}},
                  {"type":"button","onClick":{"zoom":"in","state":"mapZoom"}},
                  {"type":"button","onClick":{"zoom":"out","state":"mapZoom"}}
-               ]}""",
+               ]}"""
         )
         val zoom = assertNotNull(t.root.children[0].zoom).let { t.root.children[0].zoom!! }
         zoom.size = IntSize(200, 100)
@@ -60,9 +65,11 @@ class ZoomTest {
         // zoomed around the middle of the box
         assertEquals(Offset(-50f, -25f), zoom.offset)
         zoomIn()
-        assertEquals(2f, t.ui["mapZoom"])   // capped at max
-        zoomOut(); zoomOut(); zoomOut()
-        assertEquals(1f, t.ui["mapZoom"])    // never below min
+        assertEquals(2f, t.ui["mapZoom"]) // capped at max
+        zoomOut()
+        zoomOut()
+        zoomOut()
+        assertEquals(1f, t.ui["mapZoom"]) // never below min
         assertEquals(Offset.Zero, zoom.offset)
     }
 
@@ -73,12 +80,12 @@ class ZoomTest {
         zoom.size = IntSize(200, 100)
         zoom.gesture(Offset(0f, 0f), Offset.Zero, 2f)
         assertEquals(2f, zoom.scale)
-        assertEquals(Offset.Zero, zoom.offset)          // the top left corner stayed under the fingers
+        assertEquals(Offset.Zero, zoom.offset) // the top left corner stayed under the fingers
         zoom.gesture(Offset(100f, 50f), Offset(500f, 500f), 1f)
-        assertEquals(Offset.Zero, zoom.offset)          // can't drag the content past its edge
+        assertEquals(Offset.Zero, zoom.offset) // can't drag the content past its edge
         zoom.gesture(Offset(100f, 50f), Offset(-1000f, -1000f), 1f)
         assertEquals(Offset(-200f, -100f), zoom.offset) // nor past the other edge
-        zoom.setTarget(1f)                               // a refresh while the fingers are down changes nothing
+        zoom.setTarget(1f) // a refresh while the fingers are down changes nothing
         assertEquals(2f, zoom.scale)
         zoom.gestureEnd()
         assertEquals(2f, committed)

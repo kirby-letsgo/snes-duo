@@ -15,7 +15,7 @@ class StyleNode(
     /** Inline declarations: legacy widget keys, then the widget's `style` object. Beat every rule. */
     val inline: List<Declaration> = emptyList(),
     /** False for helper parts (e.g. a list's empty-state label) that `:nth-child()` should not count. */
-    val countsAsSibling: Boolean = true,
+    val countsAsSibling: Boolean = true
 ) {
     var parent: StyleNode? = null
         private set
@@ -57,7 +57,7 @@ data class Specificity(val ids: Int, val classes: Int, val types: Int) : Compara
 class Selector private constructor(
     /** Rightmost compound first; each paired with the combinator linking it to the next one on its left. */
     private val parts: List<Pair<Compound, Combinator?>>,
-    val text: String,
+    val text: String
 ) {
     enum class Combinator { DESCENDANT, CHILD }
 
@@ -94,7 +94,7 @@ class Selector private constructor(
         Specificity(
             acc.ids + (if (c.id != null) 1 else 0),
             acc.classes + c.classes.size + c.pseudos.size,
-            acc.types + (if (c.type != null) 1 else 0),
+            acc.types + (if (c.type != null) 1 else 0)
         )
     }
 
@@ -142,7 +142,11 @@ class Selector private constructor(
                 val c = s[i]
                 when {
                     c.isWhitespace() -> {
-                        if (pendingCombinator == null && compounds.isNotEmpty()) pendingCombinator = Combinator.DESCENDANT
+                        if (pendingCombinator == null &&
+                            compounds.isNotEmpty()
+                        ) {
+                            pendingCombinator = Combinator.DESCENDANT
+                        }
                         i++
                     }
                     c == '>' -> {
@@ -214,7 +218,14 @@ class Selector private constructor(
                     else -> return null
                 }
             }
-            if (type == null && id == null && classes.isEmpty() && pseudos.isEmpty() && s.getOrNull(start) != '*') return null
+            if (type == null &&
+                id == null &&
+                classes.isEmpty() &&
+                pseudos.isEmpty() &&
+                s.getOrNull(start) != '*'
+            ) {
+                return null
+            }
             return Compound(type, id, classes, pseudos) to i
         }
 

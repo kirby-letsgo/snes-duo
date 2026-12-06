@@ -1,9 +1,9 @@
 // Adapted from gba-duo v1.0.5 (https://github.com/khumam/gba-duo), GPL-3.0-or-later.
 package com.kirbyletsgo.snesduo.companion
 
-import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.min
+import org.json.JSONObject
 
 /**
  * The screen a pack was drawn for, and how it is shown on another one (manifest `screen`, optional):
@@ -30,7 +30,11 @@ data class PackScreen(val width: Float, val height: Float, val fit: Fit = Fit.CO
     /** How to show the pack on a [screenWidth] x [screenHeight] dp screen; null: lay it out at the screen's own size. */
     fun place(screenWidth: Float, screenHeight: Float): Placement? {
         if (fit == Fit.NATIVE || screenWidth <= 0f || screenHeight <= 0f) return null
-        if (abs(screenWidth - width) <= width * TOLERANCE && abs(screenHeight - height) <= height * TOLERANCE) return null
+        if (abs(screenWidth - width) <= width * TOLERANCE &&
+            abs(screenHeight - height) <= height * TOLERANCE
+        ) {
+            return null
+        }
         return Placement(width, height, min(screenWidth / width, screenHeight / height))
     }
 

@@ -113,8 +113,11 @@ object MathFunctions {
                     if (pos >= text.length || !text[pos].isWhitespace()) return null
                     val right = product() ?: return null
                     if (left.number != right.number) return null
-                    left = if (op == '+') Lin(left.px + right.px, left.percent + right.percent, left.number)
-                    else Lin(left.px - right.px, left.percent - right.percent, left.number)
+                    left = if (op == '+') {
+                        Lin(left.px + right.px, left.percent + right.percent, left.number)
+                    } else {
+                        Lin(left.px - right.px, left.percent - right.percent, left.number)
+                    }
                 } else {
                     pos = save
                     return left
@@ -166,8 +169,17 @@ object MathFunctions {
             val start = pos
             if (c == '+' || c == '-') pos++
             while (pos < text.length && (text[pos].isDigit() || text[pos] == '.')) pos++
-            if (pos < text.length && (text[pos] == 'e' || text[pos] == 'E') && pos + 1 < text.length &&
-                (text[pos + 1].isDigit() || ((text[pos + 1] == '+' || text[pos + 1] == '-') && pos + 2 < text.length && text[pos + 2].isDigit()))
+            if (pos < text.length &&
+                (text[pos] == 'e' || text[pos] == 'E') &&
+                pos + 1 < text.length &&
+                (
+                    text[pos + 1].isDigit() ||
+                        (
+                            (text[pos + 1] == '+' || text[pos + 1] == '-') &&
+                                pos + 2 < text.length &&
+                                text[pos + 2].isDigit()
+                            )
+                    )
             ) {
                 pos += 2
                 while (pos < text.length && text[pos].isDigit()) pos++
@@ -177,7 +189,8 @@ object MathFunctions {
             val (n, unit) = CssValues.numberWithUnit(token) ?: return null
             if (unit.isEmpty()) return Lin(n, 0f, true)
             if (unit == "%") return Lin(0f, n, false)
-            val len = CssValues.length(token, context, allowPercent = false, allowAuto = false) as? Length.Px ?: return null
+            val len =
+                CssValues.length(token, context, allowPercent = false, allowAuto = false) as? Length.Px ?: return null
             return Lin(len.px, 0f, false)
         }
     }
