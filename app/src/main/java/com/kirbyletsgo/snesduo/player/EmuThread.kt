@@ -2,6 +2,7 @@ package com.kirbyletsgo.snesduo.player
 
 import android.util.Log
 import com.kirbyletsgo.snesduo.engine.NativeCore
+import java.util.concurrent.Semaphore
 
 /**
  * Owns the core for one game: loads it, runs frames at the game's rate, feeds audio and video, and
@@ -20,6 +21,16 @@ class EmuThread(
     @Volatile var paused = false
 
     override fun run() {
+        // NativeCore is process-global: only one game may use it at a time.
+        CORE.acquireUninterruptibly()
+        try {
+            if (running) runGame()
+        } finally {
+            CORE.release()
+        }
+    }
+
+    private fun runGame() {
         if (!NativeCore.load(romPath, saveDir)) {
             onError("Couldn't load this ROM")
             return
@@ -48,7 +59,7 @@ class EmuThread(
             try {
                 NativeCore.unload()
             } finally {
-                created?.release()
+                runCatching { created?.release() }
             }
         }
     }
@@ -77,6 +88,7 @@ class EmuThread(
     }
 
     private companion object {
+        val CORE = Semaphore(1)
         const val TAG = "EmuThread"
         const val PAUSE_POLL_MS = 16L
         const val QUIT_TIMEOUT_MS = 2000L
