@@ -14,4 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "SNESDuo"
 include(":engine")
+include(":library")
 include(":app")
