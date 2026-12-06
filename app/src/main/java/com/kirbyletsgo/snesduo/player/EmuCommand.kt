@@ -10,4 +10,7 @@ sealed interface EmuCommand {
 
     /** Writes the battery save now if it changed. */
     data object FlushSram : EmuCommand
+
+    /** Presses the console's reset button: the game restarts, battery RAM is kept. */
+    data object Reset : EmuCommand
 }

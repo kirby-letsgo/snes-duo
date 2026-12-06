@@ -23,6 +23,11 @@ class GameSessionTest {
         var flushOk = true
         var flushes = 0
         var lastButtons = -1
+        var resets = 0
+
+        override fun reset() {
+            resets++
+        }
 
         override fun runFrame(buttons: Int) {
             lastButtons = buttons
@@ -175,5 +180,10 @@ class GameSessionTest {
         session.execute(EmuCommand.SaveState(1) { error("callback bug") })
         session.execute(EmuCommand.LoadState(1) { error("callback bug") })
         assertTrue(StateSlots(statesDir).file(1).isFile)
+    }
+
+    @Test fun `reset command resets the core`() {
+        session.execute(EmuCommand.Reset)
+        assertEquals(1, core.resets)
     }
 }

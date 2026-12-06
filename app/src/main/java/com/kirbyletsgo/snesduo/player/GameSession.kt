@@ -33,6 +33,7 @@ class GameSession(
             is EmuCommand.SaveState -> answer(command.done, command.slot in StateSlots.SLOTS && saveState(command.slot))
             is EmuCommand.LoadState -> answer(command.done, command.slot in StateSlots.SLOTS && loadState(command.slot))
             EmuCommand.FlushSram -> flushSramIfChanged()
+            EmuCommand.Reset -> core.reset()
         }
     }
 

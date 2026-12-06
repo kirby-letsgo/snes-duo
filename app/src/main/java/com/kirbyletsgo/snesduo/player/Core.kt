@@ -6,6 +6,9 @@ import com.kirbyletsgo.snesduo.engine.NativeCore
 interface Core {
     fun runFrame(buttons: Int)
 
+    /** Presses the console's reset button; battery RAM is kept. */
+    fun reset()
+
     fun stateSize(): Int
 
     fun saveState(out: ByteArray): Boolean
@@ -20,6 +23,8 @@ interface Core {
 /** [Core] backed by the real bsnes host. */
 object NativeCoreAdapter : Core {
     override fun runFrame(buttons: Int) = NativeCore.runFrame(buttons)
+
+    override fun reset() = NativeCore.reset()
 
     override fun stateSize(): Int = NativeCore.stateSize()
 

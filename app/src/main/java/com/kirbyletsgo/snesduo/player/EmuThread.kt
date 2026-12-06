@@ -157,6 +157,7 @@ class EmuThread(
                 is EmuCommand.SaveState -> GameSession.answer(command.done, false)
                 is EmuCommand.LoadState -> GameSession.answer(command.done, false)
                 EmuCommand.FlushSram -> Unit // unload wrote the battery save
+                EmuCommand.Reset -> Unit // the game is gone; nothing to reset
             }
         }
     }
