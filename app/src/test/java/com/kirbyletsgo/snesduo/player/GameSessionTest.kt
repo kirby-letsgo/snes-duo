@@ -7,6 +7,7 @@ import com.kirbyletsgo.snesduo.companion.runtime.PackScriptHost
 import com.kirbyletsgo.snesduo.companion.runtime.RuntimeListener
 import com.kirbyletsgo.snesduo.companion.runtime.RuntimePack
 import com.kirbyletsgo.snesduo.companion.runtime.ScriptResult
+import com.kirbyletsgo.snesduo.companion.runtime.WriteDecision
 import com.kirbyletsgo.snesduo.saves.StateSlots
 import java.io.File
 import org.junit.Assert.assertArrayEquals
@@ -567,5 +568,71 @@ class GameSessionTest {
         s.close()
         assertEquals(1L, s.frame)
         assertTrue(errors.isEmpty())
+    }
+
+    @Test fun `the companion's first write saves a safety state the load page can load`() {
+        var notices = 0
+        val runtime = CompanionRuntime(CountingHost(), Quiet, fps = { 60.0 })
+        runtime.attach(RuntimePack("p", tmp.root, "src".toByteArray(), 30, CartMap.NONE, emptyMap()))
+        runtime.writeDecision = { WriteDecision.Allowed }
+        val s = GameSession(
+            core,
+            StateSlots(statesDir),
+            { errors += it },
+            clock = { 42L },
+            companion = runtime,
+            onSafetySaved = { notices++ }
+        )
+        s.runFrame(0)
+        runtime.call("poke", emptyList())
+        s.runFrame(0)
+        val saved = StateSlots(statesDir).readState(StateSlots.SAFETY)!!
+        assertArrayEquals(byteArrayOf(1, 2, 3), saved.payload)
+        assertEquals(42L, saved.savedAt)
+        assertEquals(1, notices)
+        assertEquals(true, execute { r -> EmuCommand.LoadState(StateSlots.SAFETY) { r += it } })
+        assertArrayEquals(byteArrayOf(1, 2, 3), core.loaded)
+    }
+
+    @Test fun `a failed safety save is reported to the companion and not announced`() {
+        var notices = 0
+        val host = RecordingHost()
+        val runtime = CompanionRuntime(host, Quiet, fps = { 60.0 })
+        runtime.attach(RuntimePack("p", tmp.root, "src".toByteArray(), 30, CartMap.NONE, emptyMap()))
+        runtime.writeDecision = { WriteDecision.Allowed }
+        core.saveOk = false
+        val s =
+            GameSession(core, StateSlots(statesDir), {
+                errors += it
+            }, companion = runtime, onSafetySaved = { notices++ })
+        s.runFrame(0)
+        runtime.call("poke", emptyList())
+        s.runFrame(0)
+        assertEquals(listOf(CompanionRuntime.SAFETY_SAVE_FAILED), host.denials)
+        assertEquals(0, notices)
+    }
+
+    @Test fun `the player can't save into the safety state`() {
+        assertEquals(false, execute { r -> EmuCommand.SaveState(StateSlots.SAFETY) { r += it } })
+        assertNull(StateSlots(statesDir).read(StateSlots.SAFETY))
+    }
+
+    private class RecordingHost : PackScriptHost {
+        val denials = mutableListOf<String?>()
+
+        override fun load(source: ByteArray, packDir: File, cartMap: CartMap, store: Map<String, Any?>): String? = null
+
+        override fun setUi(ui: Map<String, Any?>): String? = null
+
+        override fun update(frame: Long): ScriptResult = ScriptResult.Ok(null)
+
+        override fun action(name: String, args: List<Any?>, denyReason: String?): ScriptResult {
+            denials += denyReason
+            return ScriptResult.Ok(null)
+        }
+
+        override fun takeStore(): String? = null
+
+        override fun unload() = Unit
     }
 }

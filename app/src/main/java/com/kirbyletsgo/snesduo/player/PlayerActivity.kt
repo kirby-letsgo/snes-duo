@@ -87,6 +87,9 @@ class PlayerActivity : ComponentActivity() {
 
     /** The slots' save times, read off the main thread ([refreshSlots]); the menu and hotkeys use this copy. */
     private var slotInfo: List<SlotInfo> = StateSlots.SLOTS.map { SlotInfo(it, null) }
+
+    /** The safety state saved before a pack's first change to the game ([StateSlots.SAFETY]), read with the slots. */
+    private var safetyInfo: SlotInfo? = null
     private var slotReads = 0
     private val joystick = JoystickKeyGuard()
     private var settings = PlayerSettings(GlobalSettings.DEFAULT_FF_SPEED, VideoSettings(AspectMode.FOUR_THREE, false))
@@ -394,9 +397,10 @@ class PlayerActivity : ComponentActivity() {
         val thread = emu ?: return // still loading settings
         mapper?.releaseAll()
         thread.paused = true
-        val model = QuickMenuModel(settings.menuValues(slotInfo))
+        val model = QuickMenuModel(settings.menuValues(slotInfo, safetyInfo))
         menu = model
         menuState = model.state
+        refreshSlots() // a safety state may have been saved since the last read
     }
 
     private fun closeMenu() {
@@ -409,7 +413,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun refreshMenu() {
         menu?.let {
-            it.values = settings.menuValues(slotInfo)
+            it.values = settings.menuValues(slotInfo, safetyInfo)
             menuState = it.state
         }
     }
@@ -473,13 +477,14 @@ class PlayerActivity : ComponentActivity() {
 
     /** Loads [slot]; [then] runs on the main thread with the result (false on failure or timeout). */
     private fun loadStateFrom(slot: Int, then: (Boolean) -> Unit) {
-        hotkeys.select(slot)
+        if (slot in StateSlots.SLOTS) hotkeys.select(slot)
+        val name = if (slot == StateSlots.SAFETY) "“${MenuLabels.SAFETY_NAME}”" else "slot $slot"
         lifecycleScope.launch {
             val ok = runCommand { EmuCommand.LoadState(slot, it) }
             notice(
                 when (ok) {
-                    true -> "Loaded slot $slot"
-                    false -> "Couldn't load slot $slot"
+                    true -> "Loaded $name"
+                    false -> "Couldn't load $name"
                     null -> "Loading is taking too long"
                 }
             )
@@ -509,9 +514,10 @@ class PlayerActivity : ComponentActivity() {
         val dir = slots ?: return
         val read = ++slotReads
         lifecycleScope.launch {
-            val list = withContext(Dispatchers.IO) { dir.list() }
+            val (list, safety) = withContext(Dispatchers.IO) { dir.list() to dir.safety() }
             if (read != slotReads) return@launch // a newer read is under way
             slotInfo = list
+            safetyInfo = safety.takeIf { it.savedAt != null }
             refreshMenu()
         }
     }

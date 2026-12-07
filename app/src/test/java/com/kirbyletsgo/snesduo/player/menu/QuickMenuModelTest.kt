@@ -9,6 +9,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_VOLUME_UP
 import com.kirbyletsgo.snesduo.player.AspectMode
 import com.kirbyletsgo.snesduo.saves.SlotInfo
+import com.kirbyletsgo.snesduo.saves.StateSlots
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -139,5 +140,16 @@ class QuickMenuModelTest {
         assertEquals(MenuEffect.None, model.onKey(KEYCODE_BUTTON_A, repeatCount = 1))
         assertEquals(MenuEffect.None, model.onKey(KEYCODE_BACK, repeatCount = 1))
         assertEquals(MenuPage.MAIN, model.state.page)
+    }
+
+    @Test fun `a safety state is offered for loading only, after the slots`() {
+        val safety = SlotInfo(StateSlots.SAFETY, 5L)
+        val withSafety = QuickMenuModel(values.copy(safety = safety))
+        withSafety.select(withSafety.state.items.indexOf(MenuItem.LoadState))
+        assertEquals(slots.map { MenuItem.Slot(it) } + MenuItem.Slot(safety), withSafety.state.items)
+        assertEquals(MenuEffect.LoadState(StateSlots.SAFETY), withSafety.select(withSafety.state.items.lastIndex))
+        withSafety.onKey(KEYCODE_BACK)
+        withSafety.select(withSafety.state.items.indexOf(MenuItem.SaveState))
+        assertEquals(slots.map { MenuItem.Slot(it) }, withSafety.state.items)
     }
 }

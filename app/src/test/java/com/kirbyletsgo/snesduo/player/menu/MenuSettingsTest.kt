@@ -2,6 +2,7 @@ package com.kirbyletsgo.snesduo.player.menu
 
 import com.kirbyletsgo.snesduo.player.AspectMode
 import com.kirbyletsgo.snesduo.saves.SlotInfo
+import com.kirbyletsgo.snesduo.saves.StateSlots
 import com.kirbyletsgo.snesduo.settings.VideoSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -58,5 +59,10 @@ class MenuSettingsTest {
         val slots = listOf(SlotInfo(1, 5L), SlotInfo(2, null))
         val values = start.copy(ffSpeed = 4).menuValues(slots)
         assertEquals(MenuValues(4, AspectMode.FOUR_THREE, false, slots), values)
+        val safety = SlotInfo(StateSlots.SAFETY, 9L)
+        assertEquals(
+            MenuValues(4, AspectMode.FOUR_THREE, false, slots, safety),
+            start.copy(ffSpeed = 4).menuValues(slots, safety)
+        )
     }
 }

@@ -85,9 +85,13 @@ object StateFile {
     }
 }
 
-/** A game's nine save-state slots: `<dir>/slotN.state`, N = 1..9, written atomically. */
+/**
+ * A game's nine save-state slots: `<dir>/slotN.state`, N = 1..9, written atomically. [SAFETY] is one more state the
+ * player can load but not save to: `<dir>/pack-safety.state`, made before a companion pack first changes the game.
+ */
 class StateSlots(private val dir: File) {
     fun file(slot: Int): File {
+        if (slot == SAFETY) return File(dir, "pack-safety.state")
         require(slot in SLOTS) { "Slot $slot is not 1..9" }
         return File(dir, "slot$slot.state")
     }
@@ -116,8 +120,14 @@ class StateSlots(private val dir: File) {
 
     fun list(): List<SlotInfo> = SLOTS.map { SlotInfo(it, savedAt(it)) }
 
+    /** The safety state's save time (null when there is none). */
+    fun safety(): SlotInfo = SlotInfo(SAFETY, savedAt(SAFETY))
+
     companion object {
         val SLOTS = 1..9
+
+        /** The state saved before a companion pack's first change to the game in a play session. */
+        const val SAFETY = -1
 
         fun next(slot: Int): Int = if (slot >= SLOTS.last) SLOTS.first else slot + 1
 

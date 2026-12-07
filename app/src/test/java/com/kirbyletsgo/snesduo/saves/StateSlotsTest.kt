@@ -109,4 +109,14 @@ class StateSlotsTest {
         assertEquals(8, StateSlots.previous(9))
         assertEquals(9, StateSlots.previous(1))
     }
+
+    @Test fun `the safety state has its own file outside the nine slots`() {
+        assertNull(slots.safety().savedAt)
+        slots.write(StateSlots.SAFETY, byteArrayOf(4), savedAt = 7L)
+        assertEquals("pack-safety.state", slots.file(StateSlots.SAFETY).name)
+        assertEquals(SlotInfo(StateSlots.SAFETY, 7L), slots.safety())
+        assertArrayEquals(byteArrayOf(4), slots.read(StateSlots.SAFETY))
+        assertTrue(slots.list().none { it.slot == StateSlots.SAFETY })
+        assertTrue(StateSlots.SAFETY !in StateSlots.SLOTS)
+    }
 }
