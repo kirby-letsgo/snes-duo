@@ -99,10 +99,11 @@ fun ShelfScreen(
 private val ScreenPaddingH = 20.dp
 private val ScreenPaddingV = 16.dp
 
+/** [withDate] false: time and battery only, for the chooser's hint row, where a 472 dp screen has no room for more. */
 @Composable
-private fun ClockLine(clock: ShelfClock, modifier: Modifier = Modifier) {
+private fun ClockLine(clock: ShelfClock, modifier: Modifier = Modifier, withDate: Boolean = true) {
     Text(
-        ShelfTexts.clockLine(clock),
+        ShelfTexts.clockLine(clock, withDate),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
@@ -441,7 +442,7 @@ private fun ChooserHints(state: ChooserState, clock: ShelfClock, modifier: Modif
             }
         }
         Spacer(Modifier.weight(1f).width(12.dp))
-        ClockLine(clock)
+        ClockLine(clock, withDate = false)
     }
 }
 

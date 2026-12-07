@@ -24,6 +24,7 @@ class ShelfTextsTest {
     @Test fun `the clock line shows time, date and battery`() {
         assertEquals("14:32  ·  Mon 7 Dec  ·  87%", ShelfTexts.clockLine(clock))
         assertEquals("14:32  ·  Mon 7 Dec", ShelfTexts.clockLine(clock.copy(batteryPercent = null)))
+        assertEquals("14:32  ·  87%", ShelfTexts.clockLine(clock, withDate = false))
     }
 
     @Test fun `twelve-hour time follows the setting`() {

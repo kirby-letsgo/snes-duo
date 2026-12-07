@@ -123,4 +123,15 @@ class ShelfScreenshotTest {
             ShelfScreen(rpg, details, clock, noTaps, onLast)
         }
     )
+
+    /** The widest hint row: 12-hour time and the Y hint (the highlight is on a pack that can be deleted). */
+    @Test
+    @Config(qualifiers = "w472dp-h411dp-mdpi")
+    fun chooserWithTwelveHourClockOnTheThor() = screenshots.verify(
+        "shelf-chooser-12h-472x411",
+        render {
+            val twelveHour = clock.copy(is24Hour = false, locale = Locale.US)
+            ShelfScreen(rpg, details, twelveHour, noTaps, chooser)
+        }
+    )
 }
