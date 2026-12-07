@@ -4,6 +4,7 @@ package com.kirbyletsgo.snesduo.companion.tree
 import androidx.compose.ui.graphics.ImageBitmap
 import com.kirbyletsgo.snesduo.companion.Action
 import com.kirbyletsgo.snesduo.companion.Actions
+import com.kirbyletsgo.snesduo.companion.AtlasRef
 import com.kirbyletsgo.snesduo.companion.Binding
 import com.kirbyletsgo.snesduo.companion.ScopedValues
 import com.kirbyletsgo.snesduo.companion.Widget
@@ -405,7 +406,7 @@ class CompanionTree(
 
     private fun bindImage(node: CompanionNode, src: String) {
         when {
-            src.startsWith("asset:") -> showImage(node, src)
+            src.startsWith("asset:") || src.startsWith(AtlasRef.PREFIX) -> showImage(node, src)
             // A literal sprite key only exists once the pack's script has decoded it, so keep trying until it does.
             src.startsWith("gfx:") -> node.bindings += { _ -> showImage(node, src) }
             src.startsWith("$") -> {

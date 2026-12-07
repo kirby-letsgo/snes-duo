@@ -94,7 +94,11 @@ class CompanionController(private val builtIn: Stylesheet) {
         isEditingText = false
         notice = null
         logWarnings(pack.manifest.id, pack.warnings)
-        val platform = AndroidCompanionPlatform(pack.dir, (listOf(builtIn) + pack.styles).flatMap { it.fontFaces })
+        val platform = AndroidCompanionPlatform(
+            pack.dir,
+            (listOf(builtIn) + pack.styles).flatMap { it.fontFaces },
+            pack.atlases
+        )
         val tree = CompanionTree(pack.layout, listOf(builtIn), pack.styles, platform::loadImage)
         tree.onUiChange = { onUiChange(it) }
         tree.onCall = { name, args -> onCall(name, args) }

@@ -1,6 +1,7 @@
 // Adapted from gba-duo v1.0.5 (https://github.com/khumam/gba-duo), GPL-3.0-or-later.
 package com.kirbyletsgo.snesduo.companion.android
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
@@ -11,7 +12,10 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.kirbyletsgo.snesduo.companion.AtlasRef
 import com.kirbyletsgo.snesduo.companion.LayoutParser
+import com.kirbyletsgo.snesduo.companion.PixelAtlas
+import com.kirbyletsgo.snesduo.companion.PixelImage
 import com.kirbyletsgo.snesduo.companion.style.CssParser
 import com.kirbyletsgo.snesduo.companion.style.FontFace
 import com.kirbyletsgo.snesduo.companion.ui.CompanionPlatform
@@ -21,9 +25,14 @@ import java.io.File
  * Android side of the companion UI: pack fonts and images (every path checked to stay inside the pack) and blurred
  * box shadows. Everything is loaded once and cached. Main thread only.
  */
-class AndroidCompanionPlatform(private val packDir: File, private val fontFaces: List<FontFace>) : CompanionPlatform {
+class AndroidCompanionPlatform(
+    private val packDir: File,
+    private val fontFaces: List<FontFace>,
+    private val atlases: Map<String, PixelAtlas> = emptyMap()
+) : CompanionPlatform {
     private val families = HashMap<List<String>, FontFamily>()
     private val bitmaps = HashMap<File, ImageBitmap?>()
+    private val sprites = HashMap<String, ImageBitmap?>()
 
     override fun fontFamily(families: List<String>): FontFamily = this.families.getOrPut(families) {
         families.firstNotNullOfOrNull { family -> resolveFamily(family) } ?: FontFamily.Default
@@ -57,9 +66,21 @@ class AndroidCompanionPlatform(private val packDir: File, private val fontFaces:
 
     override fun cssImage(url: String, baseDir: File?): ImageBitmap? = packFile(url, baseDir)?.let { bitmap(it) }
 
-    /** An `asset:` path (relative to the pack's `assets/`); null for anything else or a missing file. */
-    fun loadImage(key: String): ImageBitmap? =
-        if (key.startsWith("asset:")) packFile("assets/" + key.removePrefix("asset:"))?.let { bitmap(it) } else null
+    /** An `asset:` path (relative to the pack's `assets/`) or an `atlas:<name>#<sprite>`; null when missing. */
+    fun loadImage(key: String): ImageBitmap? = when {
+        key.startsWith("asset:") -> packFile("assets/" + key.removePrefix("asset:"))?.let { bitmap(it) }
+        key.startsWith(AtlasRef.PREFIX) -> sprites.getOrPut(key) { atlasSprite(key)?.let(::rasterize) }
+        else -> null
+    }
+
+    private fun atlasSprite(key: String): PixelImage? {
+        val (atlas, sprite) = AtlasRef.parse(key) ?: return null
+        return atlases[atlas]?.sprites?.get(sprite)
+    }
+
+    /** [image] as a new bitmap (callers cache). */
+    fun rasterize(image: PixelImage): ImageBitmap =
+        Bitmap.createBitmap(image.argb, image.width, image.height, Bitmap.Config.ARGB_8888).asImageBitmap()
 
     override fun setBlur(paint: Paint, radius: Float) {
         // A shadow layer is the blur Android's hardware renderer supports for shapes (API 28+).
