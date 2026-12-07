@@ -67,13 +67,48 @@ int main(int argc, char **argv) {
   CHECK_PATH(j, "babyLost", "false");
 
   pf_w8(0x7E0118, 0x3F);
-  j = fx_tick(5);
+  j = fx_tick(4);
   CHECK_PATH(j, "screen", "gameover");
   CHECK_PATH(j, "state", "Game over");
 
   pf_w8(0x7E0118, 0x02);
-  j = fx_tick(4);
+  j = fx_tick(5);
   CHECK_PATH(j, "ready", "false");
+
+  /* A best-score byte above 100 (bits 0-6 are unverified) is shown as 100. */
+  pf_w8(0x7E0118, 0x22);
+  pf_w8(0x7E02B9, 0x7F);
+  j = fx_tick(6);
+  CHECK_PATH(j, "scores[1].score", "100");
+
+  /* The documented intro stage values still count as a game. */
+  pf_w16(0x7E021A, 0x80);
+  CHECK_PATH(fx_tick(7), "ready", "true");
+  pf_w16(0x7E021A, 0x0B);
+  CHECK_PATH(fx_tick(8), "ready", "true");
+
+  /* Power-on noise (seen in the ROM smoke run): a level mode, but any one implausible byte keeps
+   * the waiting card up. */
+  static const struct {
+    uint32_t addr;
+    unsigned value;
+    int width;
+  } NOISE[] = {{0x7E0218, 0x03, 2},
+               {0x7E0218, 0x0C, 2},
+               {0x7E021A, 0x0A, 2},
+               {0x7E0379, 1000, 2},
+               {0x7E0B0F, 0x01, 1}};
+  for (size_t i = 0; i < sizeof(NOISE) / sizeof(NOISE[0]); i++) {
+    in_level();
+    if (NOISE[i].width == 2) {
+      pf_w16(NOISE[i].addr, NOISE[i].value);
+    } else {
+      pf_w8(NOISE[i].addr, NOISE[i].value);
+    }
+    j = fx_tick(9 + (int64_t)i);
+    CHECK_PATH(j, "ready", "false");
+    CHECK_LEN(j, "ui", -1);
+  }
   sd_script_unload();
   TEST_EXIT("pack_yoshis_island");
 }

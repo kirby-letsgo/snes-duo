@@ -13,7 +13,19 @@ local STATES = {
 local function u8(a) return mem.u8(a) or 0 end
 local function u16(a) return mem.u16(a) or 0 end
 
+-- WRAM holds power-on noise until the game clears it (the ROM smoke test saw "ready" on about 1 boot in 8). A game
+-- is running only when the world is even and at most $0A, the stage is a slot 0-9 or one of the two documented
+-- intro values ($0B, $80), lives are at most 999 and the pause state is 0, $13 or $14.
+local function plausible()
+  local world, stage, pause = u16(0x7E0218), u16(0x7E021A), u8(0x7E0B0F)
+  return world % 2 == 0 and world <= 0x0A
+    and (stage <= 9 or stage == 0x0B or stage == 0x80)
+    and u16(0x7E0379) <= 999
+    and (pause == 0 or pause == 0x13 or pause == 0x14)
+end
+
 local function screen_of(m)
+  if not plausible() then return "title" end
   if m == 0x0F then return u8(0x7E0B10) ~= 0 and "paused" or "level" end
   if m >= 0x0B and m <= 0x0E then return "loading" end
   if m == 0x10 or (m >= 0x23 and m <= 0x28) then return "goal" end
@@ -48,7 +60,7 @@ local function scores(w)
   local out = {}
   for i = 0, 7 do
     local b = u8(0x7E02B8 + 12 * (w - 1) + i)
-    out[i + 1] = { label = w .. "-" .. (i + 1), score = b & 0x7F, cleared = b & 0x80 ~= 0 }
+    out[i + 1] = { label = w .. "-" .. (i + 1), score = math.min(b & 0x7F, 100), cleared = b & 0x80 ~= 0 }
   end
   return out
 end
