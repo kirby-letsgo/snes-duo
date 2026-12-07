@@ -14,7 +14,11 @@ object CompanionPlacement {
         /** A Presentation on this secondary display. */
         data class Presentation(val displayId: Int) : Target
 
-        /** CompanionActivity on the main display (a Presentation can't go there). */
+        /**
+         * CompanionActivity on the main display (a Presentation can't go there). Only ever the main display: a
+         * secondary display may not host tasks (the RP Duo's bottom screen can't), and there's no public API to ask.
+         * If Android refuses the start anyway, the target is marked failed (CompanionWindows).
+         */
         data class Activity(val displayId: Int) : Target
 
         data object None : Target

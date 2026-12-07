@@ -89,4 +89,20 @@ class CompanionPlacementTest {
         assertEquals(false, retries.lost(p2, now = 11_500))
         assertEquals(true, retries.lost(p2, now = 12_000))
     }
+
+    @Test fun `RP Duo as measured - game on display 0, bottom screen 2 is a presentation display`() {
+        val duo = listOf(
+            DisplayFacts(0, presentation = false, private = false), // 1920x1080, can host tasks
+            DisplayFacts(2, presentation = true, private = false) // 1280x960, FLAG_PRESENTATION, can't host tasks
+        )
+        assertEquals(Target.Presentation(2), CompanionPlacement.choose(0, CompanionPlacement.candidates(duo)))
+    }
+
+    @Test fun `the activity target is only ever the main display, which can always host tasks`() {
+        for (game in listOf(1, 2, 3)) {
+            assertEquals(Target.Activity(0), CompanionPlacement.choose(game, listOf(game)))
+        }
+        // Main display refused (failed): no activity anywhere else.
+        assertEquals(Target.None, CompanionPlacement.choose(2, listOf(2), failed = setOf(Target.Activity(0))))
+    }
 }

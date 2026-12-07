@@ -2,6 +2,8 @@ package com.kirbyletsgo.snesduo.player.companion
 
 import android.app.Activity
 import android.app.Application
+import android.content.Intent
+import android.os.Bundle
 import android.os.Looper
 import android.view.View
 import com.kirbyletsgo.snesduo.companion.CompanionController
@@ -221,5 +223,22 @@ class CompanionWindowsTest {
         idle()
         assertNotNull(presentation())
         assertEquals(listOf(true), available)
+    }
+
+    /** A game whose companion activity Android refuses to start (e.g. a display that can't host tasks). */
+    class RefusingActivity : Activity() {
+        override fun startActivity(intent: Intent, options: Bundle?) = throw SecurityException("refused")
+    }
+
+    @Test fun `a refused companion activity is a failed target, not retried until the game starts again`() {
+        val refusing = Robolectric.buildActivity(RefusingActivity::class.java).setup().get()
+        val seen = mutableListOf<Boolean>()
+        val w = CompanionWindows(refusing, controller, input, onAvailable = { seen += it })
+        w.gameDisplayForTest = 2
+        assertFalse(w.open())
+        idle()
+        assertFalse(w.isShowing)
+        assertTrue(seen.isEmpty())
+        w.close()
     }
 }
