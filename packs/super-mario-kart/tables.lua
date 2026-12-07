@@ -9,6 +9,8 @@ T.ITEMS = { [0] = "MUSHROOM", "FEATHER", "STAR", "BANANA", "GREEN SHELL", "RED S
 T.MODES = { [0x00] = "GRAND PRIX", [0x02] = "MATCH RACE", [0x04] = "TIME TRIAL", [0x06] = "BATTLE" }
 T.CC = { [0x00] = "50cc", [0x02] = "100cc", [0x04] = "150cc" }
 T.CUPS = { [0] = "MUSHROOM CUP", "FLOWER CUP", "STAR CUP", "SPECIAL CUP" }
+-- Seen on screen in the RAM-map run: 01, 07, 09, 0C, 0D, 0F-17. The other 10 (00, 02-06, 08, 0A, 0B, 0E) follow the
+-- community order, which matched every checked id; they belong on the Plan 5 Task 20 ROM checklist.
 T.COURSES = {
   [0x00] = "MARIO CIRCUIT 3", [0x01] = "GHOST VALLEY 2", [0x02] = "DONUT PLAINS 2", [0x03] = "BOWSER CASTLE 2",
   [0x04] = "VANILLA LAKE 2", [0x05] = "RAINBOW ROAD", [0x06] = "KOOPA BEACH 2", [0x07] = "MARIO CIRCUIT 1",

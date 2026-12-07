@@ -93,6 +93,21 @@ end
 
 local new_record = false
 
+-- A record is saved only for a race followed from the start line: the lap byte went $7F, $80 ... $85 one step at a
+-- time (as the RAM-map run saw). Joining mid-race or loading a state skips steps, so nothing is saved for it.
+-- lap_run: the last byte of an unbroken run in this race, nil before $7F was seen, false once a step was skipped.
+local lap_run = nil
+
+local function follow_laps(racing, lap_byte)
+  if not racing then
+    lap_run = nil
+  elseif lap_byte == 0x7F then
+    lap_run = 0x7F
+  elseif lap_run and lap_byte ~= lap_run then
+    lap_run = lap_byte == lap_run + 1 and lap_byte
+  end
+end
+
 function update(ui)
   ui = ui or {}
   local page = ui.page or "race"
@@ -111,7 +126,12 @@ function update(ui)
   local done = finished and 5 or math.max(lap_of(lap_byte) - 1, 0)
   local lap_list, best_lap = laps(done)
   local total = finished and stored_time(0x7E1D34) or nil
-  if edge("finished", finished and s == 0x02) == "rose" then new_record = save_records(course, best_lap, total) end
+  local race_time = bcd_time(u8(0x7E0101), u8(0x7E0102), u8(0x7E0104))
+  follow_laps(s == 0x02, lap_byte)
+  local whole_race = lap_run == 0x85 and (race_time or 0) > 0
+  if edge("finished", finished and s == 0x02) == "rose" and whole_race then
+    new_record = save_records(course, best_lap, total)
+  end
   if not finished then new_record = false end
   local item_state = u8(0x7E0D71)
   local item = item_state == 0xC0 and (T.ITEMS[u8(0x7E0D70)] or "?") or (item_state ~= 0 and "..." or "-")
@@ -126,9 +146,9 @@ function update(ui)
     place = tostring(place), suffix = place == 1 and "st" or (place == 2 and "nd" or (place == 3 and "rd" or "th")),
     lap = math.max(lap_of(lap_byte), 1) .. "/5", finished = finished,
     coins = string.format("%02d", u8(0x7E0E00)), item = item,
-    time = fmt(bcd_time(u8(0x7E0101), u8(0x7E0102), u8(0x7E0104))),
+    time = fmt(race_time),
     laps = lap_list, total = fmt(total),
-    totalShown = finished and fmt(total) or fmt(bcd_time(u8(0x7E0101), u8(0x7E0102), u8(0x7E0104))),
+    totalShown = finished and fmt(total) or fmt(race_time),
     isGP = gp, notGP = not gp,
     -- Standings, place and laps exist only in races against others (Grand Prix, Match Race).
     isRace = u8(0x7E002C) == 0x00 or u8(0x7E002C) == 0x02,

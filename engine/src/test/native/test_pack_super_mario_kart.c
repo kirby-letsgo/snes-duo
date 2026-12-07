@@ -39,13 +39,34 @@ static void racing(void) {
   bcd3(0x7E1D24, 0x45, 0x17, 0x00);
 }
 
+/* Ticks P1's lap byte through [from]..[to], one step per tick from frame [*frame]. */
+static void laps_through(unsigned from, unsigned to, int64_t *frame) {
+  for (unsigned b = from; b <= to; b++) {
+    pf_w8(0x7E10C1, b);
+    fx_tick((*frame)++);
+  }
+}
+
+/* Writes a finished race: five lap times (hundredths of [lap1]) and a total. */
+static void finish(unsigned total_s, unsigned total_h) {
+  bcd3(0x7E1D28, 0x76, 0x18, 0x00);
+  bcd3(0x7E1D2C, 0x22, 0x18, 0x00);
+  bcd3(0x7E1D30, 0x09, 0x19, 0x00);
+  bcd3(0x7E1D34, total_h, total_s, 0x01);
+  pf_w8(0x7E10C1, 0x85);
+}
+
 int main(int argc, char **argv) {
   if (argc < 2) return 2;
   racing();
   CHECK(pf_load(argv[1], "super-mario-kart", SD_CART_HIROM));
-  const char *j = fx_tick(1);
+  int64_t frame = 100;
+  pf_w8(0x7E10C1, 0x7F); /* on the grid, behind the line */
+  const char *j = fx_tick(frame++);
   CHECK_PATH(j, "screen", "race");
   CHECK_PATH(j, "ui.navigate", "race");
+  laps_through(0x80, 0x82, &frame);
+  j = fx_tick(frame++);
   CHECK_PATH(j, "cup", "MUSHROOM CUP");
   CHECK_PATH(j, "cc", "100cc");
   CHECK_PATH(j, "course", "DONUT PLAINS 1");
@@ -76,13 +97,10 @@ int main(int argc, char **argv) {
   CHECK_PATH(j, "cupStandings[1].name", "MARIO");
   CHECK_PATH(j, "cupStandings[2].name", "PEACH");
 
-  /* Finished: total time, and the first records for this course. */
-  pf_w8(0x7E10C1, 0x85);
-  bcd3(0x7E1D28, 0x76, 0x18, 0x00);
-  bcd3(0x7E1D2C, 0x22, 0x18, 0x00);
-  bcd3(0x7E1D30, 0x09, 0x19, 0x00);
-  bcd3(0x7E1D34, 0x90, 0x37, 0x01);
-  j = fx_tick(2);
+  /* Finished after every lap step was seen: total time, and the first records for this course. */
+  laps_through(0x83, 0x84, &frame);
+  finish(0x37, 0x90);
+  j = fx_tick(frame++);
   CHECK_PATH(j, "finished", "true");
   CHECK_LEN(j, "laps", 5);
   CHECK_PATH(j, "total", "1'37\\\"90");
@@ -96,14 +114,14 @@ int main(int argc, char **argv) {
 
   /* The results screen opens the cup page in Grand Prix only. */
   pf_w8(0x7E0036, 0x0A);
-  j = fx_tick(3);
+  j = fx_tick(frame++);
   CHECK_PATH(j, "screen", "results");
   CHECK_PATH(j, "ui.navigate", "cup");
   pf_w8(0x7E0036, 0x02);
-  fx_tick(20);
+  fx_tick(frame++);
   pf_w8(0x7E002C, 0x04); /* Time Trial: no cup page */
   pf_w8(0x7E0036, 0x0A);
-  j = fx_tick(21);
+  j = fx_tick(frame++);
   CHECK_PATH(j, "isGP", "false");
   CHECK_PATH(j, "isRace", "false"); /* Time Trial: no standings, place or laps */
   CHECK_LEN(j, "ui", -1);
@@ -111,16 +129,69 @@ int main(int argc, char **argv) {
   /* Battle mode: also hidden. */
   pf_w8(0x7E002C, 0x06);
   pf_w8(0x7E0036, 0x0E);
-  j = fx_tick(22);
+  j = fx_tick(frame++);
   CHECK_PATH(j, "screen", "battle");
   CHECK_PATH(j, "isRace", "false");
   pf_w8(0x7E002C, 0x02); /* Match Race shows them */
   pf_w8(0x7E0036, 0x02);
-  CHECK_PATH(fx_tick(23), "isRace", "true");
+  CHECK_PATH(fx_tick(frame++), "isRace", "true");
 
   pf_w8(0x7E0036, 0x04);
-  j = fx_tick(4);
+  j = fx_tick(frame++);
   CHECK_PATH(j, "ready", "false");
+
+  /* A slower race on the same course doesn't overwrite the records. */
+  pf_w8(0x7E002C, 0x00);
+  pf_w8(0x7E0036, 0x02);
+  frame = 200;
+  laps_through(0x7F, 0x84, &frame);
+  bcd3(0x7E1D20, 0x50, 0x25, 0x00); /* every lap slower than 0'17"45 */
+  bcd3(0x7E1D24, 0x10, 0x19, 0x00);
+  finish(0x45, 0x00); /* 1'45"00 */
+  j = fx_tick(frame++);
+  CHECK_PATH(j, "newRecord", "false");
+  CHECK_PATH(j, "recordLap", "0'17\\\"45");
+  CHECK_PATH(j, "recordRace", "1'37\\\"90");
+
+  /* Faster, but joined mid-race (a loaded state: the lap byte skipped from $81 to $83): no save. */
+  pf_w8(0x7E0036, 0x04);
+  fx_tick(frame++);
+  pf_w8(0x7E0036, 0x02);
+  pf_w8(0x7E10C1, 0x7F);
+  fx_tick(frame++);
+  laps_through(0x80, 0x81, &frame);
+  laps_through(0x83, 0x84, &frame);
+  bcd3(0x7E1D20, 0x00, 0x15, 0x00);
+  finish(0x30, 0x00);
+  j = fx_tick(frame++);
+  CHECK_PATH(j, "newRecord", "false");
+  CHECK_PATH(j, "recordRace", "1'37\\\"90");
+
+  /* Faster with every step, but the race timer reads zero (not a timed race): no save. */
+  pf_w8(0x7E0036, 0x04);
+  fx_tick(frame++);
+  pf_w8(0x7E0036, 0x02);
+  laps_through(0x7F, 0x84, &frame);
+  pf_w8(0x7E0101, 0);
+  pf_w8(0x7E0102, 0);
+  pf_w8(0x7E0104, 0);
+  finish(0x30, 0x00);
+  j = fx_tick(frame++);
+  CHECK_PATH(j, "newRecord", "false");
+  CHECK_PATH(j, "recordRace", "1'37\\\"90");
+
+  /* The same faster race with the timer running is a new record. */
+  pf_w8(0x7E0036, 0x04);
+  fx_tick(frame++);
+  pf_w8(0x7E0036, 0x02);
+  pf_w8(0x7E0102, 0x30);
+  pf_w8(0x7E0104, 0x01);
+  laps_through(0x7F, 0x84, &frame);
+  finish(0x30, 0x00);
+  j = fx_tick(frame++);
+  CHECK_PATH(j, "newRecord", "true");
+  CHECK_PATH(j, "recordRace", "1'30\\\"00");
+  CHECK_PATH(j, "recordLap", "0'15\\\"00");
   sd_script_unload();
   TEST_EXIT("pack_super_mario_kart");
 }
