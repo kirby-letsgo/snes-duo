@@ -27,10 +27,21 @@ int sd_test_failures = 0;
 #define TICK_EVERY 6
 #define BOOTS 8
 
+/* Local stress knobs: SD_SMOKE_BOOTS (e.g. 64) and SD_SMOKE_FRAMES (e.g. 240, the logos only)
+ * override the defaults; ctest uses the defaults. */
+static int boots = BOOTS;
+static int frames = SMOKE_FRAMES;
+
+static int env_int(const char *name, int fallback) {
+  const char *v = getenv(name);
+  long n = v ? strtol(v, NULL, 10) : 0;
+  return n > 0 && n < 100000 ? (int)n : fallback;
+}
+
 /* The power-on fill for each boot (see the top comment). */
 static const char *entropy_for(int boot) {
   if (boot == 0) return "None";
-  return boot == BOOTS - 1 ? "High" : "Low";
+  return boot == boots - 1 ? "High" : "Low";
 }
 
 struct rom_case {
@@ -137,7 +148,7 @@ static void run_boot(const struct rom_case *c, int boot, const char *packs, cons
     return;
   }
   int16_t audio[4096];
-  for (int frame = 1; frame <= SMOKE_FRAMES; frame++) {
+  for (int frame = 1; frame <= frames; frame++) {
     sd_core_run_frame(frame % 240 < 6 ? SD_BTN_START : 0);
     while (sd_core_audio_read(audio, 2048) > 0) {
     }
@@ -155,8 +166,8 @@ static void run_case(const struct rom_case *c, const char *packs, const char *ro
                      const char *tmp) {
   printf("%s: %s\n", c->pack, rom);
   int before = sd_test_failures;
-  for (int boot = 0; boot < BOOTS; boot++) run_boot(c, boot, packs, rom, tmp);
-  printf("  %d boots, %s\n", BOOTS, sd_test_failures == before ? "ok" : "FAILED");
+  for (int boot = 0; boot < boots; boot++) run_boot(c, boot, packs, rom, tmp);
+  printf("  %d boots, %s\n", boots, sd_test_failures == before ? "ok" : "FAILED");
   sd_bsnes_test_entropy(NULL);
 }
 
@@ -166,6 +177,8 @@ int main(int argc, char **argv) {
     return 2;
   }
   mkdir(argv[3], 0755);
+  boots = env_int("SD_SMOKE_BOOTS", BOOTS);
+  frames = env_int("SD_SMOKE_FRAMES", SMOKE_FRAMES);
   int ran = 0;
   const char *only = argc > 4 ? argv[4] : NULL; /* run one pack while working on it */
   for (const struct rom_case *c = CASES; c->pack; c++) {
