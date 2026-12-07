@@ -26,7 +26,8 @@ class BundledPacksTest {
     private val expected = mapOf<String, List<Long>>(
         "zelda-alttp" to listOf(0x777AAC2FL, 0x3322EFFCL),
         "chrono-trigger" to listOf(0x2D206BF7L),
-        "super-metroid" to listOf(0xD63ED5F8L)
+        "super-metroid" to listOf(0xD63ED5F8L),
+        "super-mario-world" to listOf(0xB19ED489L)
     )
 
     private fun packs(): List<File> = root.listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }

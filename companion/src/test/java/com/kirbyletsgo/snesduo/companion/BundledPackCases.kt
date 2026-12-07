@@ -11,7 +11,9 @@ object BundledPackCases {
         "chrono-trigger" to "items",
         "super-metroid" to "status",
         "super-metroid" to "items",
-        "super-metroid" to "map"
+        "super-metroid" to "map",
+        "super-mario-world" to "level",
+        "super-mario-world" to "world"
     )
 
     /** Each pack's first page. */

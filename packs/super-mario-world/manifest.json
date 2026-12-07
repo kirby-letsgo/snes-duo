@@ -1,0 +1,12 @@
+{
+  "id": "super-mario-world",
+  "name": "Super Mario World",
+  "version": "1.0.0",
+  "author": "SNES Duo",
+  "formatVersion": 3,
+  "match": { "crc32": ["B19ED489"], "title": ["SUPER MARIOWORLD"] },
+  "tickHz": 10,
+  "layout": "layout.json",
+  "styles": ["style.css"],
+  "script": "main.lua"
+}
