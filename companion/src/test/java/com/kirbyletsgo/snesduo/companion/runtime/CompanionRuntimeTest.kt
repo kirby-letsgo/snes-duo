@@ -222,6 +222,41 @@ class CompanionRuntimeTest {
         assertTrue(events.log.none { it.startsWith("store:") })
     }
 
+    @Test fun `while off screen it stops ticking but keeps the script, and resumes with a tick`() {
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.setOnScreen(false)
+        runtime.call("go", emptyList())
+        frames(2L..20L)
+        assertEquals(listOf("update:1"), updates())
+        assertTrue(host.log.none { it == "unload" || it.startsWith("action:") })
+        runtime.setOnScreen(true)
+        frames(21L..21L)
+        assertEquals(listOf("update:1", "update:21"), updates())
+        assertTrue(host.log.contains("action:go:[]:${CompanionRuntime.DEFAULT_DENY}"))
+        assertEquals(1, host.log.count { it.startsWith("load:") })
+    }
+
+    @Test fun `off screen from the start, the pack loads only once it is shown`() {
+        runtime.setOnScreen(false)
+        runtime.attach(pack())
+        frames(1L..5L)
+        assertTrue(host.log.isEmpty())
+        runtime.setOnScreen(true)
+        frames(6L..6L)
+        assertEquals(listOf("load:src:LOROM:[]", "update:6"), host.log)
+    }
+
+    @Test fun `shutdown works while off screen`() {
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.setOnScreen(false)
+        host.store = "{}"
+        runtime.shutdown()
+        assertTrue(events.log.contains("store:demo:{}"))
+        assertEquals("unload", host.log.last())
+    }
+
     @Test fun `shutdown saves the store and unloads`() {
         runtime.attach(pack())
         frames(1L..1L)

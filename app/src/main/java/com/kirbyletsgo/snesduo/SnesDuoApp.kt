@@ -8,6 +8,7 @@ import com.kirbyletsgo.snesduo.library.db.LibraryDatabase
 import com.kirbyletsgo.snesduo.library.scan.LibraryScanner
 import com.kirbyletsgo.snesduo.library.scan.RomFolders
 import com.kirbyletsgo.snesduo.library.scan.SafRomSource
+import com.kirbyletsgo.snesduo.packs.PackLibrary
 import com.kirbyletsgo.snesduo.player.PlayerSessions
 import com.kirbyletsgo.snesduo.settings.GameSettingsStore
 import com.kirbyletsgo.snesduo.settings.SettingsRepository
@@ -44,6 +45,11 @@ class AppGraph(private val app: Application) {
         GameLauncher(romSource, File(app.cacheDir, "staged"), File(app.filesDir, "saves")) {
             sessions.running.value?.crc32
         }
+    }
+
+    /** Installed companion packs and their per-game data. Does file IO: call off the main thread. */
+    val packs: PackLibrary by lazy {
+        PackLibrary(File(app.filesDir, "packs"), File(app.filesDir, "pack-data"), File(app.cacheDir, "pack-import"))
     }
 }
 

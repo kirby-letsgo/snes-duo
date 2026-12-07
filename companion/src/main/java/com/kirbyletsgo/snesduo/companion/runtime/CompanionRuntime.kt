@@ -45,6 +45,18 @@ class CompanionRuntime(
     /** Asked before each action; replace it from any thread (4d supplies the real decision). */
     @Volatile var writeDecision: () -> WriteDecision = { WriteDecision.Denied(DEFAULT_DENY) }
 
+    @Volatile private var onScreen = true
+
+    /**
+     * Whether the companion can be seen. Off screen (no window, HOME, its window stopped) nothing runs: no load, no
+     * ticks, no actions; the loaded script and its state stay as they are, and taps queued meanwhile wait. Back on
+     * screen it ticks right away. Any thread.
+     */
+    fun setOnScreen(visible: Boolean) {
+        onScreen = visible
+        if (visible) tickRequested.set(true)
+    }
+
     /** Runs [pack] from the next frame on (null: none). Any thread. */
     fun attach(pack: RuntimePack?) {
         wanted = pack
@@ -88,6 +100,10 @@ class CompanionRuntime(
     }
 
     private fun service(frame: Long, timed: Boolean) {
+        if (!onScreen) {
+            saveStore(force = false)
+            return
+        }
         syncPack()
         val pack = loaded
         if (pack == null) {

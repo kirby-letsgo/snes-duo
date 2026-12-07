@@ -1,11 +1,13 @@
 package com.kirbyletsgo.snesduo.player
 
 import android.annotation.SuppressLint
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.hardware.input.InputManager
 import android.os.Bundle
 import android.util.Log
+import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -26,8 +28,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.kirbyletsgo.snesduo.controls.InputMapper
 import com.kirbyletsgo.snesduo.controls.KeyResult
+import com.kirbyletsgo.snesduo.engine.NativeCore
 import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.launch.LaunchTarget
+import com.kirbyletsgo.snesduo.packs.CompanionGame
+import com.kirbyletsgo.snesduo.player.companion.CompanionInput
+import com.kirbyletsgo.snesduo.player.companion.CompanionSession
 import com.kirbyletsgo.snesduo.player.menu.MenuEffect
 import com.kirbyletsgo.snesduo.player.menu.MenuItem
 import com.kirbyletsgo.snesduo.player.menu.MenuLabels
@@ -56,6 +62,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Plays one game full-screen on the display it was opened on. BACK (key or gesture) opens the quick menu, which pauses
  * the game; R2 (by default) holds fast-forward; hotkeys come from the control scheme. Stopping the activity pauses the
  * game, which writes the battery save; quitting unloads it, which writes it again.
+ *
+ * With a second display, the game's companion pack shows there ([CompanionSession]); keys and joystick motion that
+ * reach the companion's windows are handled here as if they reached the game.
  */
 class PlayerActivity : ComponentActivity() {
     private val frames = FrameExchange()
@@ -64,6 +73,13 @@ class PlayerActivity : ComponentActivity() {
     private var gameView: GameView? = null
     private var emu: EmuThread? = null
     private var mapper: InputMapper? = null
+    private var companion: CompanionSession? = null
+    private var topResumed = false
+    private val companionInput = CompanionInput(
+        onKey = { onControllerKey(it) || KeyEvent.isGamepadButton(it.keyCode) },
+        onMotion = ::onControllerMotion,
+        onBecameTop = ::keepFocusOnGame
+    )
     private var sessionToken: Long? = null
     private var crc32 = 0L
     private var slots: StateSlots? = null
@@ -131,8 +147,14 @@ class PlayerActivity : ComponentActivity() {
             val perGame = runCatching {
                 withTimeoutOrNull(SETTINGS_TIMEOUT_MS) { graph.gameSettings.get(crc32) }
             }.getOrNull()
+            val game = runCatching {
+                withTimeoutOrNull(SETTINGS_TIMEOUT_MS) { graph.database.library().game(crc32) }
+            }.getOrNull()
             ensureActive() // runCatching would swallow a cancellation: never start a game after onDestroy
-            if (!isFinishing) startGame(romPath, File(saveDir), global, VideoSettings.resolve(global, perGame), token)
+            if (!isFinishing) {
+                val companionGame = CompanionGame.of(crc32, game, perGame?.packId)
+                startGame(romPath, File(saveDir), global, VideoSettings.resolve(global, perGame), token, companionGame)
+            }
         }
     }
 
@@ -151,16 +173,36 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun startGame(romPath: String, saveDir: File, global: GlobalSettings, video: VideoSettings, token: Long) {
+    @Suppress("LongParameterList")
+    private fun startGame(
+        romPath: String,
+        saveDir: File,
+        global: GlobalSettings,
+        video: VideoSettings,
+        token: Long,
+        companionGame: CompanionGame
+    ) {
         settings = PlayerSettings(global.ffSpeed, video)
         applyVideo()
         val input = InputMapper(global.controls).also { mapper = it }
         val events = Events(graph.sessions, token)
-        emu = EmuThread(romPath, saveDir, input, frames, events, rewindBufferMb = global.rewindBudgetMb).also {
+        val session = CompanionSession(this, lifecycleScope, graph.packs, graph.writes, companionInput, NativeCore::fps)
+        companion = session
+        emu = EmuThread(
+            romPath,
+            saveDir,
+            input,
+            frames,
+            events,
+            rewindBufferMb = global.rewindBudgetMb,
+            companion = session.runtime
+        ).also {
             it.ffSpeed = global.ffSpeed
             it.paused = !isStarted() || menu != null
             it.start()
         }
+        session.start(companionGame)
+        if (!isStarted()) session.onStop() // settings loaded while we were in the background
     }
 
     private fun isStarted() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -198,18 +240,43 @@ class PlayerActivity : ComponentActivity() {
         super.onStart()
         emu?.paused = menu != null
         gameView?.onResume()
+        companion?.onStart()
     }
 
     override fun onStop() {
         mapper?.releaseAll()
         emu?.paused = true // the emulation thread writes the battery save when it pauses
         gameView?.onPause()
+        companion?.onStop()
         super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) mapper?.releaseAll()
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        topResumed = isTopResumedActivity
+    }
+
+    /**
+     * Android sends controller input to the focused window, and focus can follow the "top" activity to the other
+     * screen when CompanionActivity opens or is raised there. A moment later, if the game isn't top any more, restart
+     * this same instance on its own display (an activity start makes that display the focused one). From gba-duo.
+     */
+    private fun keepFocusOnGame() {
+        window.decorView.removeCallbacks(reclaimFocus)
+        window.decorView.postDelayed(reclaimFocus, FOCUS_CHECK_DELAY_MS)
+    }
+
+    private val reclaimFocus = Runnable {
+        val gameShouldHaveFocus = isStarted() && !isFinishing && menu == null
+        if (gameShouldHaveFocus && !topResumed) {
+            val options = ActivityOptions.makeBasic().setLaunchDisplayId(display?.displayId ?: Display.DEFAULT_DISPLAY)
+            startActivity(bringForward(this), options.toBundle())
+        }
     }
 
     override fun onDestroy() {
@@ -223,6 +290,10 @@ class PlayerActivity : ComponentActivity() {
             }
         }
         gameView = null // the emulation thread may outlive us for a moment; stop it requesting renders
+        window.decorView.removeCallbacks(reclaimFocus)
+        // Required: a companion activity's session statically holds the controller, which reaches this activity.
+        companion?.close()
+        companion = null
         emu?.quit() // doesn't wait: the session's end, not this activity, tells the library the save is written
         emu = null
         super.onDestroy()
@@ -234,9 +305,13 @@ class PlayerActivity : ComponentActivity() {
     // Gamepad buttons nothing handled are swallowed: Android's default key map would turn them into BACK, DPAD_CENTER
     // or MENU.
     @SuppressLint("RestrictedApi")
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        onControllerKey(event) || super.dispatchKeyEvent(event) || KeyEvent.isGamepadButton(event.keyCode)
+
+    /** The game's key handling; the companion windows forward every key here too. */
+    private fun onControllerKey(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
-        val handled = when {
+        return when {
             !down && event.action != KeyEvent.ACTION_UP -> false
             // BACK can't be mapped: it always opens the menu or goes back one level.
             event.keyCode == KeyEvent.KEYCODE_BACK -> {
@@ -247,7 +322,6 @@ class PlayerActivity : ComponentActivity() {
                 onMenuKey(event, down)
             else -> joystick.dropInGame(event.keyCode, isSynthesized(event)) || onGameKey(event, down)
         }
-        return handled || super.dispatchKeyEvent(event) || KeyEvent.isGamepadButton(event.keyCode)
     }
 
     /**
@@ -276,8 +350,15 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (!isJoystickMove(event)) return super.dispatchGenericMotionEvent(event)
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        onControllerMotion(event) || super.dispatchGenericMotionEvent(event)
+
+    /**
+     * Joystick motion for the game (also forwarded from the companion windows). False when Android should see it:
+     * not a joystick move, the menu is open (Android makes D-pad keys from it), or the stick must be seen centring.
+     */
+    private fun onControllerMotion(event: MotionEvent): Boolean {
+        if (!isJoystickMove(event)) return false
         val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
         val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
         val stickX = event.getAxisValue(MotionEvent.AXIS_X)
@@ -285,14 +366,14 @@ class PlayerActivity : ComponentActivity() {
         val handOff = joystick.onMotion(hatX, hatY, stickX, stickY)
         val input = mapper
         // With the menu open, leave joystick motion to Android so it synthesises D-pad keys for the menu.
-        if (menu != null || input == null) return super.dispatchGenericMotionEvent(event)
+        if (menu != null || input == null) return false
         input.onAxes(hatX, hatY, stickX, stickY, event.deviceId)
         val left = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
         val right = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
         input.onTriggers(left, right, event.deviceId).forEach(hotkeys::perform)
         // Right after the menu closed with the stick pushed, Android must also see it centre (JoystickKeyGuard): an
         // unhandled event is what reaches its D-pad synthesis.
-        return if (handOff) super.dispatchGenericMotionEvent(event) else true
+        return !handOff
     }
 
     private fun isJoystickMove(event: MotionEvent) =
@@ -485,6 +566,7 @@ class PlayerActivity : ComponentActivity() {
         private const val NO_TOKEN = -1L
         private const val COMMAND_TIMEOUT_MS = 3_000L
         private const val SETTINGS_TIMEOUT_MS = 2_000L
+        private const val FOCUS_CHECK_DELAY_MS = 400L
 
         private val MENU_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP,
