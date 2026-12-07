@@ -29,7 +29,8 @@ class BundledPacksTest {
         "super-metroid" to listOf(0xD63ED5F8L),
         "super-mario-world" to listOf(0xB19ED489L),
         "super-castlevania-4" to listOf(0xB64FFB12L),
-        "super-mario-kart" to listOf(0xCD80DB86L)
+        "super-mario-kart" to listOf(0xCD80DB86L),
+        "super-mario-rpg" to listOf(0x1B8A0625L)
     )
 
     private fun packs(): List<File> = root.listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }

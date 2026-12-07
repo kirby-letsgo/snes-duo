@@ -1,0 +1,40 @@
+/* Super Mario RPG companion: rounded blue gradient windows on deep indigo (after the board). No game art. */
+:root { background: #2d2a6e; color: #ffffff; font-family: sans-serif; font-size: 14px; }
+.screen { padding: 12px 14px 8px; gap: 8px; }
+.win {
+  background: linear-gradient(180deg, #6a8ff0 0%, #4a5fd0 55%, #3a3fa8 100%);
+  border: 3px solid #e8f0ff; border-radius: 12px; padding: 6px 12px;
+  text-shadow: 1px 1px 0 #1a1d4a; font-weight: bold;
+}
+.waiting { flex: 1; justify-content: center; align-items: center; gap: 8px; }
+.body { flex: 1; }
+.page { gap: 8px; flex: 1; min-height: 0; }
+.big { font-size: 18px; }
+.mid { font-size: 14px; }
+.pale { color: #c8d4ff; font-size: 12px; }
+.grow { flex: 1; }
+.head { gap: 8px; }
+.fp { flex: 1; align-items: center; gap: 10px; }
+.fpbar { flex: 1; height: 10px; background: #1a1d4a; border: 2px solid #e8f0ff; border-radius: 4px; }
+.fpbar .fill { background: #f87878; border-radius: 3px; }
+.money { align-items: center; gap: 14px; }
+.frog { color: #9ff0a8; }
+/* Five compact cards fit at 538x468; the list scrolls if a screen is shorter. */
+.members { flex: 1; min-height: 0; overflow: auto; gap: 5px; }
+.member { align-items: center; gap: 10px; padding: 3px 10px; }
+.badge { width: 38px; height: 38px; border-radius: 8px; background: #23286a; border: 2px solid #9fb8ff; align-items: center; justify-content: center; }
+.initial { font-size: 18px; color: #f0f0ff; }
+.badge.mario .initial { color: #ff6a5a; }
+.card { gap: 4px; }
+.name-row { justify-content: space-between; align-items: center; }
+.name { font-size: 15px; }
+.hp-row { align-items: center; gap: 8px; }
+.hpbar { flex: 1; height: 9px; background: #1a1d4a; border: 2px solid #e8f0ff; border-radius: 4px; }
+.hpbar .fill { background: #ffe066; border-radius: 3px; }
+.hp-text { width: 72px; text-align: right; }
+.slot-name { width: 100px; }
+.exp { width: 64px; align-items: flex-end; }
+.nav { gap: 8px; height: 44px; }
+.navbtn { flex: 1; padding: 0; }
+.navbtn .label { font-size: 15px; color: #ffffff; }
+.navbtn.on .label { color: #ffe88a; }

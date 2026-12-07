@@ -18,7 +18,10 @@ object BundledPackCases {
         "super-castlevania-4" to "boss",
         "super-mario-kart" to "race",
         "super-mario-kart" to "cup",
-        "super-mario-kart" to "records"
+        "super-mario-kart" to "records",
+        "super-mario-rpg" to "party",
+        "super-mario-rpg" to "battle",
+        "super-mario-rpg" to "gear"
     )
 
     /** Each pack's first page. */
