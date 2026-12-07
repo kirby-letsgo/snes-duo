@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.compose.ui.platform.ComposeView
 import com.kirbyletsgo.snesduo.companion.CompanionController
 import com.kirbyletsgo.snesduo.companion.android.ComposeHostOwner
 import com.kirbyletsgo.snesduo.companion.android.companionView
@@ -43,6 +44,7 @@ class CompanionActivity : Activity() {
     private val owner = ComposeHostOwner()
     private var session: Session? = null
     private var textFocusHook: ((Boolean) -> Unit)? = null
+    private var content: ComposeView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,7 +59,7 @@ class CompanionActivity : Activity() {
         val hook: (Boolean) -> Unit = { editing -> window.setTextEntry(editing) }
         textFocusHook = hook
         s.controller.onTextFocus = hook
-        setContentView(companionView(this, owner) { s.controller.Content() })
+        content = companionView(this, owner) { s.controller.Content() }.also(::setContentView)
     }
 
     override fun onStart() {
@@ -92,6 +94,9 @@ class CompanionActivity : Activity() {
         session?.input?.onMotion?.invoke(event) == true || super.dispatchGenericMotionEvent(event)
 
     override fun onDestroy() {
+        // Dispose now rather than on window detach, which may come later (or, in tests, never).
+        content?.disposeComposition()
+        content = null
         owner.destroy() // no-op if onCreate finished before attaching it
         session?.let { s ->
             textFocusHook?.let { if (s.controller.onTextFocus === it) s.controller.onTextFocus = {} }

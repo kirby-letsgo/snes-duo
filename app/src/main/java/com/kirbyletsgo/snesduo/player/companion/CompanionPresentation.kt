@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.Display
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.compose.ui.platform.ComposeView
 import com.kirbyletsgo.snesduo.companion.CompanionController
 import com.kirbyletsgo.snesduo.companion.android.ComposeHostOwner
 import com.kirbyletsgo.snesduo.companion.android.companionView
@@ -26,6 +27,7 @@ class CompanionPresentation(
 ) : Presentation(context, display) {
     private val owner = ComposeHostOwner()
     private var textFocusHook: ((Boolean) -> Unit)? = null
+    private var content: ComposeView? = null
 
     /** True between our own [hide] and the next [show]. */
     var hiddenByUs = false
@@ -40,7 +42,7 @@ class CompanionPresentation(
         val hook: (Boolean) -> Unit = { editing -> window?.setTextEntry(editing) }
         textFocusHook = hook
         controller.onTextFocus = hook
-        setContentView(companionView(context, owner) { controller.Content() })
+        content = companionView(context, owner) { controller.Content() }.also(::setContentView)
     }
 
     override fun onStart() {
@@ -71,6 +73,8 @@ class CompanionPresentation(
     fun release() {
         textFocusHook?.let { if (controller.onTextFocus === it) controller.onTextFocus = {} }
         textFocusHook = null
+        content?.disposeComposition()
+        content = null
         owner.destroy()
     }
 
