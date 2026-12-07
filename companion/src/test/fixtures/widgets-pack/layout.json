@@ -1,0 +1,20 @@
+{
+  "type": "column", "class": "screen",
+  "children": [
+    { "type": "text", "class": "h", "text": "pips (atlas icons, quarters)" },
+    { "type": "pips", "class": "hearts", "value": "$hp", "maxKey": "$hpMax", "per": 8,
+      "icon": "atlas:icons#heart", "iconPart": "atlas:icons#heart-half", "iconEmpty": "atlas:icons#heart-empty" },
+    { "type": "text", "class": "h", "text": "pips (CSS only)" },
+    { "type": "pips", "class": "bars", "value": "$power", "max": 16 },
+    { "type": "text", "class": "h", "text": "cells" },
+    { "type": "cells", "class": "map", "value": "$map", "columns": 8,
+      "palette": { "1": "#2c8a6c", "2": "#f8d848" } },
+    { "type": "text", "class": "h", "text": "keyed list" },
+    { "type": "list", "class": "rows", "items": "$racers", "key": "id", "template":
+      { "type": "row", "class": "racer", "classIf": { "you": "$you" }, "children": [
+        { "type": "text", "class": "pos", "text": "{pos}" },
+        { "type": "text", "text": "{name}" }
+      ]}
+    }
+  ]
+}

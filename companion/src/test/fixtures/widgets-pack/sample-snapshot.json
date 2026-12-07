@@ -1,0 +1,11 @@
+{
+  "hp": 44,
+  "hpMax": 80,
+  "power": 11,
+  "map": "0000000001111100010001000101120001000100011111000000000000000000",
+  "racers": [
+    { "id": 1, "pos": 1, "name": "DK JR", "you": false },
+    { "id": 0, "pos": 2, "name": "MARIO", "you": true },
+    { "id": 2, "pos": 3, "name": "PEACH", "you": false }
+  ]
+}

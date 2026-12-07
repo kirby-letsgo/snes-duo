@@ -25,6 +25,8 @@ android {
             // Re-record screenshot references with -PrecordScreenshots.
             test.systemProperty("snesduo.recordScreenshots", project.findProperty("recordScreenshots") != null)
             test.inputs.dir("src/test/fixtures")
+            // BundledPacksTest and BundledPackScreenshotTest read the repo's packs/ folder.
+            test.inputs.dir("../packs").withPropertyName("bundledPacks").optional()
             test.inputs.dir("src/test/screenshots").optional()
             test.inputs.files("src/main/assets/companion/default.css")
         }
