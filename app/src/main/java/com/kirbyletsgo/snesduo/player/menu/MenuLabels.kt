@@ -25,7 +25,11 @@ object MenuLabels {
         is MenuItem.Slot -> slotName(item.info.slot) + " — " + (item.info.savedAt?.let(format) ?: "empty")
     }
 
-    private fun slotName(slot: Int) = if (slot == StateSlots.SAFETY) SAFETY_NAME else "Slot $slot"
+    fun slotName(slot: Int) = when (slot) {
+        StateSlots.SAFETY -> SAFETY_NAME
+        StateSlots.SAFETY_PREVIOUS -> "$SAFETY_NAME (previous session)"
+        else -> "Slot $slot"
+    }
 
     /** How the safety state ([StateSlots.SAFETY]) is called in the menu and notices. */
     const val SAFETY_NAME = "Before a pack changed the game"

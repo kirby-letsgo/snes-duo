@@ -19,6 +19,10 @@ class MenuLabelsTest {
             "Before a pack changed the game — t8",
             MenuLabels.label(MenuItem.Slot(SlotInfo(StateSlots.SAFETY, 8L)), format)
         )
+        assertEquals(
+            "Before a pack changed the game (previous session) — t7",
+            MenuLabels.label(MenuItem.Slot(SlotInfo(StateSlots.SAFETY_PREVIOUS, 7L)), format)
+        )
     }
 
     @Test fun `page titles`() {

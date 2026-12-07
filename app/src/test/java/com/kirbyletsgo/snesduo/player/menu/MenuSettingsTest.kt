@@ -59,7 +59,7 @@ class MenuSettingsTest {
         val slots = listOf(SlotInfo(1, 5L), SlotInfo(2, null))
         val values = start.copy(ffSpeed = 4).menuValues(slots)
         assertEquals(MenuValues(4, AspectMode.FOUR_THREE, false, slots), values)
-        val safety = SlotInfo(StateSlots.SAFETY, 9L)
+        val safety = listOf(SlotInfo(StateSlots.SAFETY, 9L))
         assertEquals(
             MenuValues(4, AspectMode.FOUR_THREE, false, slots, safety),
             start.copy(ffSpeed = 4).menuValues(slots, safety)

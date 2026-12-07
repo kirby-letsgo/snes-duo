@@ -21,8 +21,8 @@ import java.io.IOException
  *
  * The [companion] pack's script runs after each emulated frame (and every [idle] while paused); one that throws is
  * switched off for the rest of the game ([onCompanionError]) and the game goes on. Before the pack's first action
- * that may change the game, the game is saved to the safety state ([StateSlots.SAFETY], then [onSafetySaved]); the
- * player loads it like a slot. [close] before unloading the game.
+ * that may change the game, the game is saved to the safety state ([StateSlots.SAFETY], then [onSafetySaved]), keeping
+ * the previous one; the player loads them like slots. [close] before unloading the game.
  */
 @Suppress("LongParameterList") // all but the first three have defaults; tests inject the clocks and files
 class GameSession(
@@ -139,8 +139,9 @@ class GameSession(
     }
 
     /**
-     * Carries out [command]. A slot outside [StateSlots.SLOTS] fails (except loading [StateSlots.SAFETY]), and so
-     * does a command its caller [cancelled][EmuCommand.Answered.cancelled]; an exception thrown by `done` is dropped.
+     * Carries out [command]. A slot outside [StateSlots.SLOTS] fails (except loading one of
+     * [StateSlots.SAFETY_STATES]), and so does a command its caller [cancelled][EmuCommand.Answered.cancelled]; an
+     * exception thrown by `done` is dropped.
      */
     fun execute(command: EmuCommand) {
         if (command is EmuCommand.Answered && command.cancelled) {
@@ -155,10 +156,20 @@ class GameSession(
         }
     }
 
-    private fun loadable(slot: Int) = slot in StateSlots.SLOTS || slot == StateSlots.SAFETY
+    private fun loadable(slot: Int) = slot in StateSlots.SLOTS || slot in StateSlots.SAFETY_STATES
 
-    /** The companion is about to run its first action that may write: keep the game as it is now. */
-    private fun saveSafetyState(): Boolean = saveState(StateSlots.SAFETY).also { if (it) onSafetySaved() }
+    /**
+     * The companion is about to run its first action that may write: keep the game as it is now. The last session's
+     * safety state is kept as the previous one first.
+     */
+    private fun saveSafetyState(): Boolean {
+        try {
+            slots.rotateSafety()
+        } catch (ignored: IOException) {
+            // Best effort: the new safety state replaces the old one instead.
+        }
+        return saveState(StateSlots.SAFETY).also { if (it) onSafetySaved() }
+    }
 
     private fun flushSram() {
         if (backupBeforeNextFlush) backUpBatterySave()

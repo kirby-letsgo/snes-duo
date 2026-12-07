@@ -55,13 +55,13 @@ sealed interface MenuEffect {
     data object Quit : MenuEffect
 }
 
-/** The values the menu shows. [safety]: a saved safety state ([StateSlots.SAFETY]) to offer for loading, or null. */
+/** The values the menu shows. [safety]: the safety states ([StateSlots.SAFETY_STATES]); saved ones can be loaded. */
 data class MenuValues(
     val ffSpeed: Int,
     val aspect: AspectMode,
     val integerScale: Boolean,
     val slots: List<SlotInfo>,
-    val safety: SlotInfo? = null
+    val safety: List<SlotInfo> = emptyList()
 )
 
 data class QuickMenuState(val page: MenuPage, val items: List<MenuItem>, val selected: Int)
@@ -179,8 +179,7 @@ class QuickMenuModel(initial: MenuValues) {
             MenuItem.Quit
         )
         MenuPage.SAVE -> values.slots.map { MenuItem.Slot(it) }
-        MenuPage.LOAD -> (values.slots + listOfNotNull(values.safety?.takeIf { it.savedAt != null }))
-            .map { MenuItem.Slot(it) }
+        MenuPage.LOAD -> (values.slots + values.safety.filter { it.savedAt != null }).map { MenuItem.Slot(it) }
         MenuPage.RESET -> listOf(MenuItem.ConfirmReset, MenuItem.Back)
         MenuPage.OVERWRITE -> listOf(MenuItem.ConfirmOverwrite(overwriteSlot), MenuItem.Back)
     }

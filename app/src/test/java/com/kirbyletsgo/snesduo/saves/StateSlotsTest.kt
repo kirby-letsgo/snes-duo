@@ -111,12 +111,28 @@ class StateSlotsTest {
     }
 
     @Test fun `the safety state has its own file outside the nine slots`() {
-        assertNull(slots.safety().savedAt)
+        assertNull(slots.safetyStates().first().savedAt)
         slots.write(StateSlots.SAFETY, byteArrayOf(4), savedAt = 7L)
         assertEquals("pack-safety.state", slots.file(StateSlots.SAFETY).name)
-        assertEquals(SlotInfo(StateSlots.SAFETY, 7L), slots.safety())
+        assertEquals(SlotInfo(StateSlots.SAFETY, 7L), slots.safetyStates().first())
         assertArrayEquals(byteArrayOf(4), slots.read(StateSlots.SAFETY))
         assertTrue(slots.list().none { it.slot == StateSlots.SAFETY })
         assertTrue(StateSlots.SAFETY !in StateSlots.SLOTS)
+    }
+
+    @Test fun `a new safety state keeps the last one as the previous session's`() {
+        slots.write(StateSlots.SAFETY, byteArrayOf(1), savedAt = 1L)
+        slots.rotateSafety()
+        assertEquals("pack-safety.prev.state", slots.file(StateSlots.SAFETY_PREVIOUS).name)
+        assertArrayEquals(byteArrayOf(1), slots.read(StateSlots.SAFETY_PREVIOUS))
+        assertNull(slots.read(StateSlots.SAFETY))
+        slots.write(StateSlots.SAFETY, byteArrayOf(2), savedAt = 2L)
+        assertEquals(
+            listOf(SlotInfo(StateSlots.SAFETY, 2L), SlotInfo(StateSlots.SAFETY_PREVIOUS, 1L)),
+            slots.safetyStates()
+        )
+        slots.rotateSafety()
+        slots.rotateSafety() // no current one: the previous one stays
+        assertArrayEquals(byteArrayOf(2), slots.read(StateSlots.SAFETY_PREVIOUS))
     }
 }

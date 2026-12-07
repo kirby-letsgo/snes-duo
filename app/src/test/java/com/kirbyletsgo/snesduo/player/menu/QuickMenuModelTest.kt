@@ -142,12 +142,21 @@ class QuickMenuModelTest {
         assertEquals(MenuPage.MAIN, model.state.page)
     }
 
-    @Test fun `a safety state is offered for loading only, after the slots`() {
+    @Test fun `saved safety states are offered for loading only, after the slots`() {
         val safety = SlotInfo(StateSlots.SAFETY, 5L)
-        val withSafety = QuickMenuModel(values.copy(safety = safety))
+        val previous = SlotInfo(StateSlots.SAFETY_PREVIOUS, 4L)
+        val withSafety = QuickMenuModel(
+            values.copy(safety = listOf(safety, previous, SlotInfo(StateSlots.SAFETY_PREVIOUS, null)))
+        )
         withSafety.select(withSafety.state.items.indexOf(MenuItem.LoadState))
-        assertEquals(slots.map { MenuItem.Slot(it) } + MenuItem.Slot(safety), withSafety.state.items)
-        assertEquals(MenuEffect.LoadState(StateSlots.SAFETY), withSafety.select(withSafety.state.items.lastIndex))
+        assertEquals(
+            slots.map { MenuItem.Slot(it) } + MenuItem.Slot(safety) + MenuItem.Slot(previous),
+            withSafety.state.items
+        )
+        assertEquals(
+            MenuEffect.LoadState(StateSlots.SAFETY_PREVIOUS),
+            withSafety.select(withSafety.state.items.lastIndex)
+        )
         withSafety.onKey(KEYCODE_BACK)
         withSafety.select(withSafety.state.items.indexOf(MenuItem.SaveState))
         assertEquals(slots.map { MenuItem.Slot(it) }, withSafety.state.items)

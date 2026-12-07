@@ -95,8 +95,8 @@ class PlayerActivity : ComponentActivity() {
     /** The slots' save times, read off the main thread ([refreshSlots]); the menu and hotkeys use this copy. */
     private var slotInfo: List<SlotInfo> = StateSlots.SLOTS.map { SlotInfo(it, null) }
 
-    /** The safety state saved before a pack's first change to the game ([StateSlots.SAFETY]), read with the slots. */
-    private var safetyInfo: SlotInfo? = null
+    /** The safety states ([StateSlots.SAFETY_STATES]), read with the slots. */
+    private var safetyInfo: List<SlotInfo> = emptyList()
     private var slotReads = 0
     private val joystick = JoystickKeyGuard()
     private var settings = PlayerSettings(GlobalSettings.DEFAULT_FF_SPEED, VideoSettings(AspectMode.FOUR_THREE, false))
@@ -533,7 +533,7 @@ class PlayerActivity : ComponentActivity() {
     /** Loads [slot]; [then] runs on the main thread with the result (false on failure or timeout). */
     private fun loadStateFrom(slot: Int, then: (Boolean) -> Unit) {
         if (slot in StateSlots.SLOTS) hotkeys.select(slot)
-        val name = if (slot == StateSlots.SAFETY) "“${MenuLabels.SAFETY_NAME}”" else "slot $slot"
+        val name = if (slot in StateSlots.SLOTS) "slot $slot" else "“${MenuLabels.slotName(slot)}”"
         lifecycleScope.launch {
             val ok = runCommand { EmuCommand.LoadState(slot, it) }
             notice(
@@ -569,10 +569,10 @@ class PlayerActivity : ComponentActivity() {
         val dir = slots ?: return
         val read = ++slotReads
         lifecycleScope.launch {
-            val (list, safety) = withContext(Dispatchers.IO) { dir.list() to dir.safety() }
+            val (list, safety) = withContext(Dispatchers.IO) { dir.list() to dir.safetyStates() }
             if (read != slotReads) return@launch // a newer read is under way
             slotInfo = list
-            safetyInfo = safety.takeIf { it.savedAt != null }
+            safetyInfo = safety
             refreshMenu()
         }
     }

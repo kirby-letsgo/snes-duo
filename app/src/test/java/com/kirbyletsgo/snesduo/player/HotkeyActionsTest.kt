@@ -1,7 +1,10 @@
 package com.kirbyletsgo.snesduo.player
 
 import com.kirbyletsgo.snesduo.controls.HotkeyAction
+import com.kirbyletsgo.snesduo.saves.StateSlots
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HotkeyActionsTest {
@@ -65,5 +68,16 @@ class HotkeyActionsTest {
         actions.perform(HotkeyAction.REWIND)
         actions.perform(HotkeyAction.EXIT)
         assertEquals(listOf("exit"), host.calls)
+    }
+
+    @Test fun `hotkeys never reach the safety states`() {
+        listOf(StateSlots.SAFETY, StateSlots.SAFETY_PREVIOUS).forEach { slot ->
+            assertThrows(IllegalArgumentException::class.java) { HotkeyActions(FakeHost()).select(slot) }
+        }
+        val host = FakeHost(filled = setOf(StateSlots.SAFETY, StateSlots.SAFETY_PREVIOUS))
+        val hotkeys = HotkeyActions(host)
+        repeat(20) { hotkeys.perform(HotkeyAction.PREV_SLOT) }
+        repeat(20) { hotkeys.perform(HotkeyAction.NEXT_SLOT) }
+        assertTrue(hotkeys.slot in StateSlots.SLOTS)
     }
 }
