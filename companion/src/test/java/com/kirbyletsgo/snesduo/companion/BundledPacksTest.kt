@@ -25,7 +25,8 @@ class BundledPacksTest {
     /** Pack id -> headerless ROM CRC32s (research ram-map docs, rechecked from app/roms). One row per pack task. */
     private val expected = mapOf<String, List<Long>>(
         "zelda-alttp" to listOf(0x777AAC2FL, 0x3322EFFCL),
-        "chrono-trigger" to listOf(0x2D206BF7L)
+        "chrono-trigger" to listOf(0x2D206BF7L),
+        "super-metroid" to listOf(0xD63ED5F8L)
     )
 
     private fun packs(): List<File> = root.listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }

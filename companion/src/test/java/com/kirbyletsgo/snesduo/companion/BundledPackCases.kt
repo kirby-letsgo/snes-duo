@@ -8,7 +8,10 @@ object BundledPackCases {
         "zelda-alttp" to "dungeons",
         "chrono-trigger" to "party",
         "chrono-trigger" to "battle",
-        "chrono-trigger" to "items"
+        "chrono-trigger" to "items",
+        "super-metroid" to "status",
+        "super-metroid" to "items",
+        "super-metroid" to "map"
     )
 
     /** Each pack's first page. */

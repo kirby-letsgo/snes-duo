@@ -1,0 +1,62 @@
+{
+  "type": "column", "class": "screen",
+  "children": [
+    { "type": "column", "class": "panel waiting", "visibleIf": "$waiting", "children": [
+      { "type": "text", "class": "big", "text": "SUPER METROID" },
+      { "type": "text", "class": "dim", "text": "STATUS APPEARS IN GAME" }
+    ]},
+    { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "status", "pages": [
+      { "name": "status", "child": { "type": "column", "class": "page", "children": [
+        { "type": "row", "class": "panel energy", "children": [
+          { "type": "column", "children": [
+            { "type": "text", "class": "label", "text": "ENERGY" },
+            { "type": "text", "class": "hero", "text": "{energyShown}" }
+          ]},
+          { "type": "pips", "class": "tanks", "value": "$tanksFull", "maxKey": "$tanksTotal" },
+          { "type": "column", "class": "side", "children": [
+            { "type": "text", "class": "label", "visibleIf": "$hasReserve", "text": "RESERVE" },
+            { "type": "text", "visibleIf": "$hasReserve", "text": "{reserve}" },
+            { "type": "text", "class": "label", "text": "TIME {time}" }
+          ]}
+        ]},
+        { "type": "list", "class": "ammo", "items": "$ammo", "key": "label", "template":
+          { "type": "column", "class": "panel ammo-box", "classIf": { "have": "$have" }, "children": [
+            { "type": "text", "class": "label", "text": "{label}" },
+            { "type": "text", "class": "count", "text": "{value}" },
+            { "type": "text", "class": "dim", "text": "MAX {max}" }
+          ]}
+        },
+        { "type": "row", "class": "cols", "children": [
+          { "type": "column", "class": "panel col", "children": [
+            { "type": "text", "class": "head", "text": "BEAM" },
+            { "type": "list", "class": "rows", "items": "$beams", "key": "name", "template":
+              { "type": "text", "class": "row-item", "classIf": { "have": "$have", "on": "$on" }, "text": "{name}" } }
+          ]},
+          { "type": "column", "class": "panel col", "children": [
+            { "type": "text", "class": "head", "text": "SUIT / MISC / BOOTS" },
+            { "type": "list", "class": "rows", "items": "$gearShort", "key": "name", "template":
+              { "type": "text", "class": "row-item", "classIf": { "have": "$have", "on": "$on" }, "text": "{name}" } }
+          ]}
+        ]}
+      ]}},
+      { "name": "items", "child": { "type": "column", "class": "page", "children": [
+        { "type": "column", "class": "panel col", "children": [
+          { "type": "text", "class": "head", "text": "EQUIPMENT" },
+          { "type": "list", "class": "grid", "items": "$gear", "key": "name", "template":
+            { "type": "text", "class": "row-item", "classIf": { "have": "$have", "on": "$on" }, "text": "{name}" } }
+        ]},
+        { "type": "text", "class": "panel found", "text": "ITEMS FOUND {itemsFound} / 100 (?)" }
+      ]}},
+      { "name": "map", "child": { "type": "column", "class": "page", "children": [
+        { "type": "text", "class": "head", "text": "{area}" },
+        { "type": "cells", "class": "panel map", "value": "$map", "columns": 64,
+          "palette": { "1": "#2c8a6c", "2": "#f8d848" } }
+      ]}}
+    ]},
+    { "type": "row", "class": "nav", "children": [
+      { "type": "button", "class": "panel navbtn", "text": "STATUS", "classIf": { "on": "$tab.status" }, "onClick": { "navigate": "status" } },
+      { "type": "button", "class": "panel navbtn", "text": "ITEMS %", "classIf": { "on": "$tab.items" }, "onClick": { "navigate": "items" } },
+      { "type": "button", "class": "panel navbtn", "text": "MAP", "classIf": { "on": "$tab.map" }, "onClick": { "navigate": "map" } }
+    ]}
+  ]
+}
