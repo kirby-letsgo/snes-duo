@@ -263,6 +263,10 @@ class ConsentSources(
     val store: ConsentStore,
     /** RetroAchievements hardcore for the running game. */
     val hardcore: Flow<Boolean>,
-    /** Shows [ConsentRequest] (main thread); its answer must come exactly once. */
+    /**
+     * Shows [ConsentRequest] (main thread) and calls its answer once; one that can't be shown is answered
+     * [ConsentAnswer.NOT_NOW]. While a question is showing, another may be dropped: the one on screen answers for
+     * the same waiting actions.
+     */
     val ask: (ConsentRequest) -> Unit
 )
