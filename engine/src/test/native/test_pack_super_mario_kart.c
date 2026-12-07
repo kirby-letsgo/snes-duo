@@ -192,6 +192,22 @@ int main(int argc, char **argv) {
   CHECK_PATH(j, "newRecord", "true");
   CHECK_PATH(j, "recordRace", "1'30\\\"00");
   CHECK_PATH(j, "recordLap", "0'15\\\"00");
+
+  /* Power-on noise (seen in the ROM smoke run): the race screen with an unknown mode, class or
+   * course is no race, and switches no page. */
+  static const struct {
+    uint32_t addr;
+    unsigned value;
+  } NOISE[] = {
+      {0x7E002C, 0x01}, {0x7E002C, 0x08}, {0x7E0030, 0x06}, {0x7E0030, 0x03}, {0x7E0124, 0x18}};
+  for (size_t i = 0; i < sizeof(NOISE) / sizeof(NOISE[0]); i++) {
+    racing();
+    CHECK(pf_load(argv[1], "super-mario-kart", SD_CART_HIROM));
+    pf_w8(NOISE[i].addr, NOISE[i].value);
+    j = fx_tick(frame++);
+    CHECK_PATH(j, "ready", "false");
+    CHECK_LEN(j, "ui", -1);
+  }
   sd_script_unload();
   TEST_EXIT("pack_super_mario_kart");
 }

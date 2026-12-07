@@ -108,10 +108,17 @@ local function follow_laps(racing, lap_byte)
   end
 end
 
+-- WRAM holds power-on noise for a frame or two (the ROM smoke test caught a "race" at frame 1). A race is real only
+-- when the mode is GP / Match / Time Trial / Battle, the class is 50/100/150cc and the course id exists.
+local function plausible()
+  local mode, cc = u8(0x7E002C), u8(0x7E0030)
+  return mode <= 0x06 and mode % 2 == 0 and cc <= 0x04 and cc % 2 == 0 and u8(0x7E0124) <= 0x17
+end
+
 function update(ui)
   ui = ui or {}
   local page = ui.page or "race"
-  local s = u8(SCREEN)
+  local s = plausible() and u8(SCREEN) or 0x00
   local screen = s == 0x02 and "race" or (s == 0x0E and "battle" or (s == 0x0A and "results" or "menu"))
   local gp = u8(0x7E002C) == 0x00 -- cup, round, lives and points mean something only in Grand Prix
   local nav
