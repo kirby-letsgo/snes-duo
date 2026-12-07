@@ -56,14 +56,17 @@ class CompanionSession(
     private var game: CompanionGame? = null
     private var prepared = false
 
-    /** Opens the companion for [game] if there's another display (now or later); on one display nothing runs. */
-    fun start(game: CompanionGame) {
+    /**
+     * Opens the companion for [game] if there's another display (now or later); on one display nothing runs. While
+     * the game isn't [started] (in the background) nothing opens until [onStart].
+     */
+    fun start(game: CompanionGame, started: Boolean = true) {
         if (this.game != null) return
         this.game = game
         controller.onUiChange = runtime::setUi
         controller.onCall = runtime::call
         controller.onRetry = runtime::retry
-        windows = CompanionWindows(activity, controller, input, onAvailable = ::onAvailable).also { it.open() }
+        windows = CompanionWindows(activity, controller, input, onAvailable = ::onAvailable).also { it.open(started) }
     }
 
     /** True while the companion has a window on screen. */

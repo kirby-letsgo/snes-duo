@@ -129,4 +129,18 @@ class CompanionSessionTest {
         )
         assertTrue(host.log.isEmpty())
     }
+
+    @Test fun `started in the background, it opens and prepares only once the game starts`() {
+        ShadowDisplayManager.addDisplay("w480dp-h640dp")
+        session.start(demo, started = false)
+        idle()
+        frames(1L..5L)
+        assertFalse(session.isShowing)
+        assertTrue(host.log.isEmpty())
+        session.onStart()
+        idle()
+        frames(6L..6L)
+        assertTrue(session.isShowing)
+        assertEquals(1, host.log.count { it.startsWith("load") })
+    }
 }

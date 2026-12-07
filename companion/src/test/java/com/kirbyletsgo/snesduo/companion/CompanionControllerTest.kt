@@ -84,4 +84,16 @@ class CompanionControllerTest {
         c.applyScriptResult(mapOf("set" to mapOf("a" to 1)))
         assertTrue(c.content is CompanionController.Content.Message)
     }
+
+    @Test
+    fun tracksTextEditingForTheHost() {
+        val c = CompanionController(builtIn)
+        val seen = mutableListOf<Boolean>()
+        c.onTextFocus = { seen += it }
+        c.textFocusChanged(true)
+        assertTrue(c.isEditingText)
+        c.textFocusChanged(false)
+        assertEquals(false, c.isEditingText)
+        assertEquals(listOf(true, false), seen)
+    }
 }

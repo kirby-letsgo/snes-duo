@@ -44,6 +44,16 @@ class CompanionController(private val builtIn: Stylesheet) {
     var onRetry: () -> Unit = {}
     var onTextFocus: (Boolean) -> Unit = {}
 
+    /** One of the pack's text fields is being edited (the game must not take focus back meanwhile). */
+    var isEditingText: Boolean by mutableStateOf(false)
+        private set
+
+    /** A text field gained (true) or lost (false) focus: recorded, then passed to the host's [onTextFocus]. */
+    fun textFocusChanged(editing: Boolean) {
+        isEditingText = editing
+        onTextFocus(editing)
+    }
+
     /** The shown pack's tree, or null. */
     val tree: CompanionTree? get() = (content as? Content.Pack)?.tree
 
@@ -103,7 +113,7 @@ class CompanionController(private val builtIn: Stylesheet) {
                     CompanionScreen(
                         c.tree,
                         c.platform,
-                        onTextFocus = { onTextFocus(it) },
+                        onTextFocus = ::textFocusChanged,
                         screen = c.pack.manifest.screen
                     )
                     scriptFailure?.let {

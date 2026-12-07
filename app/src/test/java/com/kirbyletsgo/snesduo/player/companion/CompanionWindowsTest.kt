@@ -210,4 +210,16 @@ class CompanionWindowsTest {
         newer.dismiss()
         assertNotSame(newerHook, controller.onTextFocus)
     }
+
+    @Test fun `opened while the game is in the background, nothing shows until it starts`() {
+        ShadowDisplayManager.addDisplay("w480dp-h640dp")
+        assertFalse(windows.open(started = false))
+        idle()
+        assertNull(presentation())
+        assertTrue(available.isEmpty())
+        windows.onStart()
+        idle()
+        assertNotNull(presentation())
+        assertEquals(listOf(true), available)
+    }
 }

@@ -462,6 +462,7 @@ class GameSessionTest {
 
     private class CountingHost(private val fail: Throwable? = null) : PackScriptHost {
         val frames = mutableListOf<Long>()
+        var unloads = 0
 
         override fun load(source: ByteArray, packDir: File, cartMap: CartMap, store: Map<String, Any?>): String? = null
 
@@ -477,7 +478,9 @@ class GameSessionTest {
 
         override fun takeStore(): String? = null
 
-        override fun unload() = Unit
+        override fun unload() {
+            unloads++
+        }
     }
 
     private object Quiet : RuntimeListener {
@@ -492,8 +495,8 @@ class GameSessionTest {
         override fun onConsentNeeded(packId: String) = Unit
     }
 
-    private fun companionSession(host: PackScriptHost): GameSession {
-        val runtime = CompanionRuntime(host, Quiet, fps = { 60.0 })
+    private fun companionSession(host: PackScriptHost, listener: RuntimeListener = Quiet): GameSession {
+        val runtime = CompanionRuntime(host, listener, fps = { 60.0 })
         runtime.attach(RuntimePack("p", tmp.root, "src".toByteArray(), 30, CartMap.NONE, emptyMap()))
         return GameSession(
             core,
@@ -520,6 +523,20 @@ class GameSessionTest {
         s.close()
         assertEquals(listOf("Companion stopped: jni broke"), errors)
         assertEquals(2L, s.frame)
+    }
+
+    @Test fun `a switched-off companion is unloaded and its window shows a paused card`() {
+        val host = CountingHost(IllegalStateException("jni broke"))
+        val failures = mutableListOf<ScriptFailure?>()
+        val listener = object : RuntimeListener by Quiet {
+            override fun onFailure(failure: ScriptFailure?) {
+                failures += failure
+            }
+        }
+        val s = companionSession(host, listener)
+        s.runFrame(0)
+        assertEquals(1, host.unloads)
+        assertEquals(listOf(ScriptFailure("Companion stopped: jni broke", paused = true)), failures)
     }
 
     @Test fun `a missing native library switches the companion off too`() {

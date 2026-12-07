@@ -94,6 +94,12 @@ class CompanionRuntime(
 
     fun whilePaused(frame: Long) = service(frame, timed = false)
 
+    /**
+     * The game switched the companion off after it threw: show [message] as a paused failure card. Called on the
+     * emulation thread, after which nothing drives the runtime any more.
+     */
+    fun reportStopped(message: String) = report(message, paused = true)
+
     fun shutdown() {
         wanted = null
         unloadCurrent()

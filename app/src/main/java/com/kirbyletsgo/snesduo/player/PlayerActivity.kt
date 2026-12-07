@@ -34,6 +34,7 @@ import com.kirbyletsgo.snesduo.launch.LaunchTarget
 import com.kirbyletsgo.snesduo.packs.CompanionGame
 import com.kirbyletsgo.snesduo.player.companion.CompanionInput
 import com.kirbyletsgo.snesduo.player.companion.CompanionSession
+import com.kirbyletsgo.snesduo.player.companion.FocusReclaim
 import com.kirbyletsgo.snesduo.player.menu.MenuEffect
 import com.kirbyletsgo.snesduo.player.menu.MenuItem
 import com.kirbyletsgo.snesduo.player.menu.MenuLabels
@@ -201,8 +202,7 @@ class PlayerActivity : ComponentActivity() {
             it.paused = !isStarted() || menu != null
             it.start()
         }
-        session.start(companionGame)
-        if (!isStarted()) session.onStop() // settings loaded while we were in the background
+        session.start(companionGame, started = isStarted()) // settings may finish loading in the background
     }
 
     private fun isStarted() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -272,8 +272,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private val reclaimFocus = Runnable {
-        val gameShouldHaveFocus = isStarted() && !isFinishing && menu == null
-        if (gameShouldHaveFocus && !topResumed) {
+        val editing = companion?.controller?.isEditingText == true
+        if (FocusReclaim.shouldReclaim(isStarted(), isFinishing, topResumed, menu != null, editing)) {
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(display?.displayId ?: Display.DEFAULT_DISPLAY)
             startActivity(bringForward(this), options.toBundle())
         }

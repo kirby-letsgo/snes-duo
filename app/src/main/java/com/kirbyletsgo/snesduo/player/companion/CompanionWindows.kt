@@ -52,8 +52,12 @@ class CompanionWindows(
     /** True while the companion is on screen. */
     val isShowing: Boolean get() = target != Target.None && !(target is Target.Activity && activityStopped)
 
-    /** Shows the companion if there is another display; false on a one-display device. */
-    fun open(): Boolean {
+    /**
+     * Shows the companion if there is another display; false on a one-display device. With [started] false (the game
+     * is in the background) nothing opens until [onStart].
+     */
+    fun open(started: Boolean = true): Boolean {
+        this.started = started
         if (!opened) {
             opened = true
             displays?.registerDisplayListener(this, handler)

@@ -22,8 +22,11 @@ object NativePackScriptHost : PackScriptHost {
         return null
     }
 
-    override fun setUi(ui: Map<String, Any?>): String? =
-        if (NativeScript.setUi(ui.keys.toTypedArray(), values(ui))) null else NativeScript.lastError()
+    override fun setUi(ui: Map<String, Any?>): String? = if (NativeScript.setUi(ui.keys.toTypedArray(), values(ui))) {
+        null
+    } else {
+        NativeScript.lastError().ifEmpty { "ui couldn't be set" }
+    }
 
     override fun update(frame: Long): ScriptResult = NativeScript.tick(frame)?.let { ScriptResult.Ok(it) }
         ?: ScriptResult.Failed(NativeScript.lastError().ifEmpty { "update() failed" })

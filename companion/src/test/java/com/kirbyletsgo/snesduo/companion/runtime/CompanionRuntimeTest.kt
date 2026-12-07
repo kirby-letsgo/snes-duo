@@ -257,6 +257,11 @@ class CompanionRuntimeTest {
         assertEquals("unload", host.log.last())
     }
 
+    @Test fun `a stopped companion shows a paused card`() {
+        runtime.reportStopped("Companion stopped: boom")
+        assertEquals(listOf("failure:Companion stopped: boom:true"), events.log)
+    }
+
     @Test fun `shutdown saves the store and unloads`() {
         runtime.attach(pack())
         frames(1L..1L)

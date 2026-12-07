@@ -84,15 +84,22 @@ class GameSession(
         } catch (
             @Suppress("TooGenericExceptionCaught") e: RuntimeException
         ) {
-            switchOff(e)
+            switchOff(c, e, nativeWorks = true)
         } catch (e: LinkageError) {
-            switchOff(e)
+            switchOff(c, e, nativeWorks = false) // no native library: don't call into it again
         }
     }
 
-    private fun switchOff(e: Throwable) {
+    /**
+     * Stops [c] for the rest of the game. Best effort: its store is saved and its script unloaded, and its window
+     * shows a paused card rather than freezing on the last snapshot.
+     */
+    private fun switchOff(c: CompanionRuntime, e: Throwable, nativeWorks: Boolean) {
         companion = null
-        onCompanionError("Companion stopped: ${e.message}")
+        val message = "Companion stopped: ${e.message}"
+        if (nativeWorks) runCatching { c.shutdown() }
+        runCatching { c.reportStopped(message) }
+        onCompanionError(message)
     }
 
     /**
