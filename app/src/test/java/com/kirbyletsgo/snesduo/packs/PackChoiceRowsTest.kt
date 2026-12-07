@@ -33,6 +33,13 @@ class PackChoiceRowsTest {
         assertEquals("Automatic (none found)", rows[0].label)
     }
 
+    @Test fun `automatic says when its pick was made for another version`() {
+        val rows = PackChoiceRows.build(PackChoices(emptyList(), listOf(m("b")), emptyList()))
+        assertEquals("Automatic → B (made for another version, may not be accurate)", rows[0].label)
+        val ambiguous = PackChoiceRows.build(PackChoices(emptyList(), listOf(m("b"), m("c")), emptyList()))
+        assertEquals("Automatic (none found)", ambiguous[0].label)
+    }
+
     @Test fun `a chosen pack that is gone shows as automatic`() {
         val rows = PackChoiceRows.build(choices)
         assertEquals("b", PackChoiceRows.selected(rows, "b"))

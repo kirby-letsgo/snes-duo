@@ -39,6 +39,14 @@ class CompanionController(private val builtIn: Stylesheet) {
     var scriptFailure: ScriptFailure? by mutableStateOf(null)
         private set
 
+    /** A note over the pack (e.g. it was made for another version of the game), until the player taps OK. */
+    var notice: String? by mutableStateOf(null)
+        private set
+
+    fun showNotice(text: String?) {
+        notice = text
+    }
+
     var onUiChange: (Map<String, Any?>) -> Unit = {}
     var onCall: (name: String, args: List<Any?>) -> Unit = { _, _ -> }
     var onRetry: () -> Unit = {}
@@ -54,6 +62,14 @@ class CompanionController(private val builtIn: Stylesheet) {
         onTextFocus(editing)
     }
 
+    /** A host window going away releases its [onTextFocus] [hook] (only if it's still the installed one). */
+    fun releaseTextFocus(hook: (Boolean) -> Unit) {
+        if (onTextFocus === hook) {
+            onTextFocus = {}
+            isEditingText = false
+        }
+    }
+
     /** The shown pack's tree, or null. */
     val tree: CompanionTree? get() = (content as? Content.Pack)?.tree
 
@@ -61,16 +77,22 @@ class CompanionController(private val builtIn: Stylesheet) {
     val uiState: Map<String, Any?> get() = tree?.ui ?: emptyMap()
 
     fun showMessage(title: String, body: String) {
+        isEditingText = false
+        notice = null
         scriptFailure = null
         content = Content.Message(title, body)
     }
 
     fun showProblem(packName: String, problem: PackProblem) {
+        isEditingText = false
+        notice = null
         scriptFailure = null
         content = Content.Problem(packName, problem)
     }
 
     fun showPack(pack: LoadedPack) {
+        isEditingText = false
+        notice = null
         logWarnings(pack.manifest.id, pack.warnings)
         val platform = AndroidCompanionPlatform(pack.dir, (listOf(builtIn) + pack.styles).flatMap { it.fontFaces })
         val tree = CompanionTree(pack.layout, listOf(builtIn), pack.styles, platform::loadImage)
@@ -116,6 +138,14 @@ class CompanionController(private val builtIn: Stylesheet) {
                         onTextFocus = ::textFocusChanged,
                         screen = c.pack.manifest.screen
                     )
+                    notice?.let {
+                        CompanionCard(
+                            c.pack.manifest.name,
+                            listOf(it),
+                            Modifier.align(Alignment.TopCenter).then(cardModifier),
+                            button = "OK" to { notice = null }
+                        )
+                    }
                     scriptFailure?.let {
                         ScriptFailureCard(it, onRetry, Modifier.align(Alignment.BottomCenter).then(cardModifier))
                     }

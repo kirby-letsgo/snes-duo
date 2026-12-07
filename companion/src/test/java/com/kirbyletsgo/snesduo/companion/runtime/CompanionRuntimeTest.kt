@@ -58,6 +58,10 @@ class CompanionRuntimeTest {
         override fun onConsentNeeded(packId: String) {
             log += "consent:$packId"
         }
+
+        override fun onShutdown() {
+            log += "shutdown"
+        }
     }
 
     private var now = 0L
@@ -267,7 +271,7 @@ class CompanionRuntimeTest {
         frames(1L..1L)
         host.store = "{}"
         runtime.shutdown()
-        assertTrue(events.log.contains("store:demo:{}"))
+        assertEquals(listOf("store:demo:{}", "shutdown"), events.log.takeLast(2))
         assertEquals("unload", host.log.last())
     }
 }

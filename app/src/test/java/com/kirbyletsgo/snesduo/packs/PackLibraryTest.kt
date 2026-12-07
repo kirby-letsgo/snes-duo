@@ -5,6 +5,7 @@ import com.kirbyletsgo.snesduo.companion.PackProblem
 import com.kirbyletsgo.snesduo.companion.runtime.CartMap
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -167,21 +168,73 @@ class PackLibraryTest {
         assertEquals(false, library.delete("exact"))
     }
 
+    /** How an install replaces a file: a new file renamed over the old one (never an in-place write). */
+    private fun replace(file: File, text: String) {
+        val next = File(file.path + ".new").apply { writeText(text) }
+        assertTrue(next.renameTo(file))
+    }
+
     @Test fun `a running game uses its own copy of the pack, fixed when it was prepared`() {
         pack("exact", """{"crc32":["0000ABCD"]}""", script = "local m = pack.require('mod')")
         File(tmp.root, "packs/exact/mod.lua").writeText("return 1")
         val ready = library.prepare(game(null)) as PreparedPack.Ready
-        val copy = ready.runtime!!.dir
+        val copy = ready.copy
+        assertEquals(copy, ready.runtime!!.dir)
         assertTrue(copy.path.startsWith(File(tmp.root, "cache/running").path))
         assertEquals(copy, ready.pack.dir)
-        File(tmp.root, "packs/exact/mod.lua").writeText("return 2") // changed after prepare
+        replace(File(tmp.root, "packs/exact/mod.lua"), "return 2") // reinstalled after prepare
         assertEquals("return 1", File(copy, "mod.lua").readText())
         assertEquals(PackLibrary.fingerprintDir(copy), ready.fingerprint)
         assertTrue(ready.fingerprint != library.fingerprint("exact"))
-        // The next game's prepare replaces the previous copy.
+        // Released, the copy goes at the next prepare; the new one has the new code.
+        library.release(copy)
         val next = library.prepare(game(null)) as PreparedPack.Ready
         assertTrue(!copy.exists())
-        assertEquals("return 2", File(next.runtime!!.dir, "mod.lua").readText())
+        assertEquals("return 2", File(next.copy, "mod.lua").readText())
+    }
+
+    @Test fun `copies a live session uses are never swept`() {
+        pack("exact", """{"crc32":["0000ABCD"]}""")
+        val first = (library.prepare(game(null)) as PreparedPack.Ready).copy
+        val second = (library.prepare(game(null)) as PreparedPack.Ready).copy
+        assertTrue(first.isDirectory)
+        assertTrue(second.isDirectory)
+        library.release(first)
+        library.sweep()
+        assertTrue(!first.exists())
+        assertTrue(second.isDirectory)
+    }
+
+    @Test fun `the start-up sweep removes every copy left from an earlier run`() {
+        val leftover = File(tmp.root, "cache/running/exact-old").apply { mkdirs() }
+        File(leftover, "main.lua").writeText("x")
+        library.sweep()
+        assertTrue(!leftover.exists())
+    }
+
+    @Test fun `files are hard-linked when possible, else copied`() {
+        val from = File(tmp.root, "a.txt").apply { writeText("one") }
+        val linked = File(tmp.root, "linked.txt")
+        PackLibrary.linkOrCopy(from, linked)
+        assertTrue(Files.isSameFile(from.toPath(), linked.toPath()) || linked.readText() == "one")
+        val copied = File(tmp.root, "copied.txt")
+        PackLibrary.linkOrCopy(from, copied) { _, _ -> throw IOException("cross-device") }
+        assertEquals("one", copied.readText())
+        assertTrue(!Files.isSameFile(from.toPath(), copied.toPath()))
+    }
+
+    @Test fun `a copy that fails is a problem card naming why`() {
+        pack("exact", """{"crc32":["0000ABCD"]}""")
+        val failing = PackLibrary(
+            File(tmp.root, "packs"),
+            File(tmp.root, "data"),
+            File(tmp.root, "cache"),
+            placeFile = { _, _ -> throw IOException("No space left on device") }
+        )
+        val problem = failing.prepare(game(null)) as PreparedPack.Problem
+        assertEquals("EXACT", problem.packName)
+        assertTrue(problem.problem.message, problem.problem.message.contains("No space left on device"))
+        assertEquals(emptyList<String>(), File(tmp.root, "cache/running").list().orEmpty().toList())
     }
 
     @Test fun `the copy skips symlinks`() {
@@ -204,7 +257,18 @@ class PackLibraryTest {
     }
 
     @Test fun `a pack folder that is gone when copied is no pack, not a problem card`() {
-        assertNull(library.snapshot("missing"))
+        assertEquals(PackLibrary.Snapshot.Gone, library.snapshot("missing"))
+    }
+
+    @Test fun `a sole title match is used automatically and says so`() {
+        pack("titled", """{"title":["SUPER GAME"]}""")
+        val ready = library.prepare(game(null)) as PreparedPack.Ready
+        assertEquals("titled", ready.pack.manifest.id)
+        assertTrue(ready.byTitle)
+        // Chosen by the player, it's their call: no note.
+        assertEquals(false, (library.prepare(game("titled")) as PreparedPack.Ready).byTitle)
+        pack("titled2", """{"title":["SUPER GAME"]}""")
+        assertEquals(PreparedPack.None, library.prepare(game(null)))
     }
 
     @Test fun `problem type is the loader's`() {

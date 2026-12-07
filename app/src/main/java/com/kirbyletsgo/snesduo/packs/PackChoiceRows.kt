@@ -19,11 +19,21 @@ object PackChoiceRows {
      * every installed pack can be deleted until then.
      */
     fun build(choices: PackChoices, canDelete: (PackManifest) -> Boolean = { true }): List<PackChoiceRow> = buildList {
-        add(PackChoiceRow("Automatic (${choices.automatic?.name ?: "none found"})", null, null))
+        add(PackChoiceRow(automaticLabel(choices), null, null))
         add(PackChoiceRow("No companion", PACK_NONE, null))
         choices.exact.forEach { add(PackChoiceRow(label(it), it.id, MADE_FOR, canDelete(it))) }
         choices.mayWork.forEach { add(PackChoiceRow(label(it), it.id, MAY_WORK, canDelete(it))) }
         choices.others.forEach { add(PackChoiceRow(label(it), it.id, OTHERS, canDelete(it))) }
+    }
+
+    /** How a title-only match is described, in the chooser and on the companion screen. */
+    const val ANOTHER_VERSION = "made for another version, may not be accurate"
+
+    /** What "Automatic" picks; a title match says it was made for another version of the game. */
+    fun automaticLabel(choices: PackChoices): String {
+        val pick = choices.automatic ?: return "Automatic (none found)"
+        if (choices.automaticByTitle) return "Automatic → ${pick.name} ($ANOTHER_VERSION)"
+        return "Automatic (${pick.name})"
     }
 
     fun label(manifest: PackManifest): String =

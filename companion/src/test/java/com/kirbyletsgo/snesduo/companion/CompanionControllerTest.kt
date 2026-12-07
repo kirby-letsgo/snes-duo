@@ -96,4 +96,32 @@ class CompanionControllerTest {
         assertEquals(false, c.isEditingText)
         assertEquals(listOf(true, false), seen)
     }
+
+    @Test
+    fun textEditingEndsWithItsHostOrNewContent() {
+        val c = CompanionController(builtIn)
+        val hook: (Boolean) -> Unit = {}
+        c.onTextFocus = hook
+        c.textFocusChanged(true)
+        c.releaseTextFocus {} // not the installed hook: ignored
+        assertTrue(c.isEditingText)
+        c.releaseTextFocus(hook)
+        assertEquals(false, c.isEditingText)
+        c.textFocusChanged(true)
+        c.showMessage("t", "b")
+        assertEquals(false, c.isEditingText)
+        c.textFocusChanged(true)
+        c.showPack(pack("""{"type":"text","text":"x"}"""))
+        assertEquals(false, c.isEditingText)
+    }
+
+    @Test
+    fun aNoticeShowsOverThePackUntilNewContent() {
+        val c = CompanionController(builtIn)
+        c.showPack(pack("""{"type":"text","text":"x"}"""))
+        c.showNotice("made for another version")
+        assertEquals("made for another version", c.notice)
+        c.showMessage("t", "b")
+        assertNull(c.notice)
+    }
 }

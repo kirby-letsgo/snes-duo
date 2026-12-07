@@ -13,8 +13,10 @@ import com.kirbyletsgo.snesduo.companion.runtime.PackScriptHost
 import com.kirbyletsgo.snesduo.companion.runtime.RuntimeListener
 import com.kirbyletsgo.snesduo.companion.runtime.SnapshotRelay
 import com.kirbyletsgo.snesduo.packs.CompanionGame
+import com.kirbyletsgo.snesduo.packs.PackChoiceRows
 import com.kirbyletsgo.snesduo.packs.PackLibrary
 import com.kirbyletsgo.snesduo.packs.PreparedPack
+import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineDispatcher
@@ -55,6 +57,11 @@ class CompanionSession(
     private var windows: CompanionWindows? = null
     private var game: CompanionGame? = null
     private var prepared = false
+    private var closed = false
+
+    /** The pack copy this session shows (and its script reads); released when neither needs it any more. */
+    private var copy: File? = null
+    private var scriptAttached = false
 
     /**
      * Opens the companion for [game] if there's another display (now or later); on one display nothing runs. While
@@ -78,8 +85,11 @@ class CompanionSession(
 
     /** The player is going away. The emulation thread shuts the runtime down itself when the game unloads. */
     fun close() {
+        closed = true
         windows?.close()
         windows = null
+        // A running script still reads its copy until the emulation thread shuts it down (Listener.onShutdown).
+        if (!scriptAttached) releaseCopy()
         runtime.setOnScreen(false)
         worker.shutdown()
     }
@@ -100,6 +110,11 @@ class CompanionSession(
                     .onFailure { Log.w(TAG, "Couldn't prepare the companion pack", it) }
                     .getOrDefault(PreparedPack.None)
             }
+            if (result is PreparedPack.Ready) copy = result.copy
+            if (closed) {
+                releaseCopy()
+                return@launch
+            }
             when (result) {
                 PreparedPack.None -> controller.showMessage(
                     "No companion pack",
@@ -108,13 +123,23 @@ class CompanionSession(
                 is PreparedPack.Problem -> controller.showProblem(result.packName, result.problem)
                 is PreparedPack.Ready -> {
                     controller.showPack(result.pack)
+                    if (result.byTitle) {
+                        controller.showNotice("Picked automatically: ${PackChoiceRows.ANOTHER_VERSION}.")
+                    }
                     result.runtime?.let {
+                        scriptAttached = true
                         runtime.setUi(controller.uiState)
                         runtime.attach(it)
                     }
                 }
             }
         }
+    }
+
+    private fun releaseCopy() {
+        val dir = copy ?: return
+        copy = null
+        writes.launch(io) { runCatching { library.release(dir) } }
     }
 
     private inner class Listener : RuntimeListener {
@@ -138,6 +163,11 @@ class CompanionSession(
         }
 
         override fun onConsentNeeded(packId: String) = Unit // Plan 4d asks the player
+
+        // Emulation thread: hop to the main thread (the copy field), then release off it (the install lock).
+        override fun onShutdown() {
+            main.post(::releaseCopy)
+        }
     }
 
     private companion object {

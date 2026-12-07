@@ -143,4 +143,20 @@ class CompanionSessionTest {
         assertTrue(session.isShowing)
         assertEquals(1, host.log.count { it.startsWith("load") })
     }
+
+    @Test fun `the pack copy stays while the script runs and is released once it shuts down`() {
+        ShadowDisplayManager.addDisplay("w480dp-h640dp")
+        session.start(demo)
+        idle()
+        frames(1L..1L)
+        val copies = File(tmp.root, "cache/running")
+        assertEquals(1, copies.list()!!.size)
+        session.close() // the activity goes first; the emulation thread is still finishing the game
+        library.sweep()
+        assertEquals(1, copies.list()!!.size)
+        session.runtime.shutdown() // the game unloads
+        idle()
+        library.sweep()
+        assertEquals(0, copies.list()!!.size)
+    }
 }

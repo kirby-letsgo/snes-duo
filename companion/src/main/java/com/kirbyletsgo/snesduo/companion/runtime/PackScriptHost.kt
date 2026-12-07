@@ -70,4 +70,7 @@ interface RuntimeListener {
 
     /** An action waits for the player's answer about changing the game (once per wait). */
     fun onConsentNeeded(packId: String)
+
+    /** [CompanionRuntime.shutdown] ran: the script is unloaded and won't read its pack's files again. */
+    fun onShutdown() = Unit
 }

@@ -99,7 +99,7 @@ class CompanionActivity : Activity() {
         content = null
         owner.destroy() // no-op if onCreate finished before attaching it
         session?.let { s ->
-            textFocusHook?.let { if (s.controller.onTextFocus === it) s.controller.onTextFocus = {} }
+            textFocusHook?.let(s.controller::releaseTextFocus)
             if (s.activity === this) {
                 s.activity = null
                 if (isFinishing && current === s) {

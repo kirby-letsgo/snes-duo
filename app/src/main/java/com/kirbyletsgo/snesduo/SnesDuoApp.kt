@@ -17,9 +17,16 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class SnesDuoApp : Application() {
     val graph: AppGraph by lazy { AppGraph(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Pack copies left by the last run (no session exists yet). Off the main thread; a failure is only clutter.
+        graph.writes.launch(Dispatchers.IO) { runCatching { graph.packs.sweep() } }
+    }
 }
 
 /** The app's long-lived objects, each created on first use. */

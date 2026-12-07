@@ -71,7 +71,7 @@ class CompanionPresentation(
 
     /** Ends this window's companion hookup; also used when [show] failed (no onStop follows then). */
     fun release() {
-        textFocusHook?.let { if (controller.onTextFocus === it) controller.onTextFocus = {} }
+        textFocusHook?.let(controller::releaseTextFocus)
         textFocusHook = null
         content?.disposeComposition()
         content = null

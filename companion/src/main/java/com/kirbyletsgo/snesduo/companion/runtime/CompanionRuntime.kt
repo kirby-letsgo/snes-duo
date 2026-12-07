@@ -103,6 +103,7 @@ class CompanionRuntime(
     fun shutdown() {
         wanted = null
         unloadCurrent()
+        listener.onShutdown()
     }
 
     private fun service(frame: Long, timed: Boolean) {
