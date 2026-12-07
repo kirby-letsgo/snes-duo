@@ -233,11 +233,19 @@ private fun CartridgeGrid(
                     onClick = { actions.onPlay(item.game) },
                     onInfo = { onInfo(item.game) },
                     onGameSettings = { actions.onGameSettings(item.game) },
+                    onCompanionPack = { actions.onCompanionPack(item.game) },
                     modifier = modifier
                 )
                 is LibraryItem.Unreadable -> {
                     val show = { onProblem(item.error) }
-                    Cartridge(item, onClick = show, onInfo = show, onGameSettings = null, modifier = modifier)
+                    Cartridge(
+                        item,
+                        onClick = show,
+                        onInfo = show,
+                        onGameSettings = null,
+                        onCompanionPack = null,
+                        modifier = modifier
+                    )
                 }
             }
         }
@@ -254,6 +262,7 @@ private fun Cartridge(
     onClick: () -> Unit,
     onInfo: () -> Unit,
     onGameSettings: (() -> Unit)?,
+    onCompanionPack: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val error = item is LibraryItem.Unreadable
@@ -287,7 +296,7 @@ private fun Cartridge(
                     modifier = Modifier.align(Alignment.TopEnd)
                 )
             } else {
-                Box(Modifier.align(Alignment.TopEnd)) { InfoMenu(onInfo, onGameSettings) }
+                Box(Modifier.align(Alignment.TopEnd)) { InfoMenu(onInfo, onGameSettings, onCompanionPack) }
             }
         }
     }
@@ -316,10 +325,16 @@ private fun CartridgeLabel(item: LibraryItem, error: Boolean, modifier: Modifier
 
 /** The touch-only ⋮ menu; the D-pad skips it (Y does the same thing). */
 @Composable
-private fun InfoMenu(onInfo: () -> Unit, onGameSettings: (() -> Unit)?) {
+private fun InfoMenu(onInfo: () -> Unit, onGameSettings: (() -> Unit)?, onCompanionPack: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
     TextButton(onClick = { open = true }, modifier = Modifier.focusProperties { canFocus = false }) { Text("⋮") }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        if (onCompanionPack != null) {
+            DropdownMenuItem(text = { Text("Companion pack") }, onClick = {
+                open = false
+                onCompanionPack()
+            })
+        }
         if (onGameSettings != null) {
             DropdownMenuItem(text = { Text("Game settings") }, onClick = {
                 open = false

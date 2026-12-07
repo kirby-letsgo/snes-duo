@@ -26,10 +26,14 @@ import com.kirbyletsgo.snesduo.library.db.GameSettingsEntity
 import com.kirbyletsgo.snesduo.player.AspectMode
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.ui.ControllerNav
+import com.kirbyletsgo.snesduo.ui.companion.CompanionPackActivity
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** ⋮ › Game settings: this game's aspect and integer-scaling overrides, or "Use default" (the global setting). */
+/**
+ * ⋮ › Game settings: this game's aspect and integer-scaling overrides, or "Use default" (the global setting), and
+ * the way to its companion pack (the controller path: Y › Game settings › Companion pack).
+ */
 class GameSettingsActivity : ComponentActivity() {
     /** Wraps a possibly-null row, so "not loaded yet" and "no overrides saved" differ. */
     private class Loaded(val row: GameSettingsEntity?)
@@ -47,6 +51,7 @@ class GameSettingsActivity : ComponentActivity() {
         val actions = GameSettingsActions(
             onAspect = { graph.writes.launch { store.setAspect(crc, it) } },
             onIntegerScale = { graph.writes.launch { store.setIntegerScale(crc, it) } },
+            onCompanionPack = { startActivity(CompanionPackActivity.intent(this, crc, title)) },
             onBack = ::finish
         )
         setContent {
@@ -79,6 +84,7 @@ class GameSettingsActivity : ComponentActivity() {
 class GameSettingsActions(
     val onAspect: (AspectMode?) -> Unit,
     val onIntegerScale: (Boolean?) -> Unit,
+    val onCompanionPack: () -> Unit,
     val onBack: () -> Unit
 )
 
@@ -109,6 +115,8 @@ fun GameSettingsScreen(title: String, global: GlobalSettings, game: GameSettings
             }
             item { RadioRow("On", selected = integer == true) { actions.onIntegerScale(true) } }
             item { RadioRow("Off", selected = integer == false) { actions.onIntegerScale(false) } }
+            item { SectionHeader("Companion") }
+            item { LinkRow("Companion pack", onClick = actions.onCompanionPack) }
         }
     }
 }

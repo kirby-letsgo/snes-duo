@@ -47,7 +47,8 @@ class PackLibrary(
     fun resolve(choice: String?, crc32: Long, headerTitle: String): PackManifest? = when (choice) {
         null -> store.forGame(crc32, headerTitle).automatic
         PACK_NONE -> null
-        else -> store.byId(choice) // a chosen pack that was removed: no pack (the chooser shows Automatic)
+        // A chosen pack that was removed: automatic, which is also what the chooser shows as selected.
+        else -> store.byId(choice) ?: store.forGame(crc32, headerTitle).automatic
     }
 
     fun prepare(game: CompanionGame): PreparedPack {
@@ -92,6 +93,12 @@ class PackLibrary(
         store.byId(packId) ?: return null
         return fingerprintDir(store.dir(packId))
     }
+
+    /**
+     * Deletes installed pack [packId]; its per-game store data stays (a re-import picks it up again). False if it
+     * wasn't installed. Plan 5 records a deleted bundled pack here so it isn't reinstalled automatically.
+     */
+    fun delete(packId: String): Boolean = PackInstaller.uninstall(packsDir, packId)
 
     /** [packId] must be a valid pack id (they come from installed manifests), so the file stays inside [dataDir]. */
     fun storeFile(packId: String, crc32: Long): File {

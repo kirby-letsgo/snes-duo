@@ -22,6 +22,7 @@ import com.kirbyletsgo.snesduo.player.LaunchDecision
 import com.kirbyletsgo.snesduo.player.PlayerActivity
 import com.kirbyletsgo.snesduo.player.RunningGame
 import com.kirbyletsgo.snesduo.ui.ControllerNav
+import com.kirbyletsgo.snesduo.ui.companion.CompanionPackActivity
 import com.kirbyletsgo.snesduo.ui.library.LibraryActions
 import com.kirbyletsgo.snesduo.ui.library.LibraryApp
 import com.kirbyletsgo.snesduo.ui.library.LibraryViewModel
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
             onRemoveFolder = viewModel::removeFolder,
             onRescan = viewModel::rescan,
             onGameSettings = { startActivity(GameSettingsActivity.intent(this, it.crc32, it.title)) },
+            onCompanionPack = { startActivity(CompanionPackActivity.intent(this, it.crc32, it.title)) },
             onSettings = { startActivity(Intent(this, SettingsActivity::class.java)) }
         )
         setContent {

@@ -171,4 +171,17 @@ class PackInstallerTest {
         val overflow = PackInstaller.installFailure(StackOverflowError())
         assertTrue(overflow is PackInstaller.InstallException)
     }
+
+    @Test
+    fun uninstallRemovesOnlyThatPackAndLeavesNoLeftovers() {
+        PackInstaller.install(zipText("manifest.json" to manifest("a"), "layout.json" to layout), packsDir)
+        PackInstaller.install(zipText("manifest.json" to manifest("b"), "layout.json" to layout), packsDir)
+        assertTrue(PackInstaller.uninstall(packsDir, "a"))
+        assertEquals(listOf("b"), packsDir.list()!!.toList())
+        assertFalse(PackInstaller.uninstall(packsDir, "a"))
+        assertFalse(PackInstaller.uninstall(packsDir, "../b"))
+        assertTrue(File(packsDir, "b/manifest.json").isFile)
+        PackInstaller.recoverStale(packsDir)
+        assertEquals(listOf("b"), packsDir.list()!!.toList())
+    }
 }

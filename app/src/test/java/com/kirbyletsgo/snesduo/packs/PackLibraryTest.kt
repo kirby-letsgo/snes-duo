@@ -49,7 +49,9 @@ class PackLibraryTest {
         assertEquals("exact", library.resolve(null, 0xABCDL, "SUPER GAME")?.id)
         assertNull(library.resolve(PACK_NONE, 0xABCDL, "SUPER GAME"))
         assertEquals("other", library.resolve("other", 0xABCDL, "SUPER GAME")?.id)
-        assertNull(library.resolve("gone", 0xABCDL, "SUPER GAME"))
+        // A chosen pack that was removed falls back to automatic (what the chooser shows as selected).
+        assertEquals("exact", library.resolve("gone", 0xABCDL, "SUPER GAME")?.id)
+        assertNull(library.resolve("gone", 0x1234L, "SUPER GAME"))
     }
 
     @Test fun `prepares a ready pack with its script, cart map and store`() {
@@ -153,6 +155,16 @@ class PackLibraryTest {
         val kept = File(packs, "exact").renameTo(File(packs, ".old-123"))
         assertTrue(kept)
         assertEquals(64, library.fingerprint("exact")?.length)
+    }
+
+    @Test fun `delete removes the pack and keeps its store data`() {
+        pack("exact", """{"crc32":["0000ABCD"]}""")
+        library.writeStore("exact", 0xABCDL, """{"best":7}""")
+        assertTrue(library.delete("exact"))
+        assertNull(library.store.byId("exact"))
+        assertEquals(PreparedPack.None, library.prepare(game(null)))
+        assertEquals(mapOf("best" to 7L), library.readStore("exact", 0xABCDL))
+        assertEquals(false, library.delete("exact"))
     }
 
     @Test fun `problem type is the loader's`() {

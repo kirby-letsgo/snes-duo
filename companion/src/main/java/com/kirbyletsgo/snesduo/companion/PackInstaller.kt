@@ -60,6 +60,20 @@ object PackInstaller {
         }
     }
 
+    /**
+     * Removes installed pack [id] (under the install lock, so it can't race an install): renamed to a `.tmp-*` folder
+     * first, which [recoverStale] deletes if the process dies mid-delete. False when there was nothing to remove.
+     */
+    fun uninstall(packsDir: File, id: String): Boolean = synchronized(lock) {
+        if (!PackManifest.isValidId(id)) return false
+        val dir = File(packsDir, id)
+        if (!dir.isDirectory) return false
+        val doomed = File(packsDir, "$TEMP_PREFIX${UUID.randomUUID()}")
+        val target = if (dir.renameTo(doomed)) doomed else dir
+        target.deleteRecursively()
+        !dir.exists()
+    }
+
     private fun restoreOrDelete(old: File, packsDir: File) {
         val id = runCatching { PackManifest.parse(File(old, "manifest.json").readText()).id }.getOrNull()
         val target = id?.let { File(packsDir, it) }
