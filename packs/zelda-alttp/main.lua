@@ -11,10 +11,15 @@ local ITEM_BASE = 0x7EF33F -- V (poke): item byte = ITEM_BASE + menu slot
 local function u8(a) return mem.u8(a) or 0 end
 local function u16(a) return mem.u16(a) or 0 end
 
--- WRAM holds power-on noise for the first second or so, until the game clears it. A file is loaded only when the
--- module is a known one and the max health is a whole number of hearts from 3 to 20 (seen in the ROM smoke run).
+-- WRAM holds power-on noise for the first second or so, until the game clears it (seen in the ROM smoke run). A file
+-- is loaded only when the module is a known one, the max health is a whole number of hearts from 3 to 20, health is
+-- at most that (and above 0, except on the game-over screen), heart pieces are 0-3, magic is at most $80 and the
+-- world is light or dark.
 local function plausible(mode, max_health)
-  return mode <= 0x1B and max_health % 8 == 0 and max_health >= 24 and max_health <= 160
+  if mode > 0x1B or max_health % 8 ~= 0 or max_health < 24 or max_health > 160 then return false end
+  local health = u8(0x7EF36D)
+  if health > max_health or (health == 0 and mode ~= 0x12) then return false end
+  return u8(0x7EF36B) <= 3 and u8(0x7EF36E) <= 0x80 and u8(WORLD) <= 1
 end
 
 local function screen_of(mode, dungeon)
@@ -103,7 +108,7 @@ function update(ui)
   local e = edge("dungeon", in_dungeon)
   if e == "rose" then nav = { navigate = "dungeons" } elseif e == "fell" then nav = { back = true } end
   if not ready then
-    return { screen = screen, ready = false, waiting = true, tab = { [page] = true }, ui = nav }
+    return { screen = screen, ready = false, waiting = true, tab = { [page] = true } } -- never switch pages here
   end
   local here = dungeon ~= 0xFF and dungeon // 2 or -1
   local health, max = u8(0x7EF36D), u8(0x7EF36C)

@@ -28,11 +28,12 @@ function update(ui)
   local page = ui.page or "status"
   local mode = u8(0x7E0070)
   local boss = u8(0x7E00B8) == 1
+  local ready = mode ~= 0
   local nav
-  local e = edge("boss", boss)
-  if e == "rose" then nav = { navigate = "boss" } elseif e == "fell" then nav = { back = true } end
-  if mode == 0 then
-    return { screen = "title", ready = false, waiting = true, tab = { [page] = true }, ui = nav }
+  local e = edge("boss", ready and boss)
+  if e == "rose" then nav = { navigate = "boss" } elseif e == "fell" and ready then nav = { back = true } end
+  if not ready then
+    return { screen = "title", ready = false, waiting = true, tab = { [page] = true } } -- never switch pages here
   end
   local screen
   if mode == 9 then

@@ -103,7 +103,7 @@ function update(ui)
   if edge("race", s == 0x02) == "rose" then nav = { navigate = "race" } end
   if edge("results", s == 0x0A and gp) == "rose" then nav = { navigate = "cup" } end
   if screen == "menu" then
-    return { screen = screen, ready = false, waiting = true, tab = { [page] = true }, ui = nav }
+    return { screen = screen, ready = false, waiting = true, tab = { [page] = true } } -- never switch pages here
   end
   local course = u8(0x7E0124)
   local lap_byte = u8(0x7E10C1)

@@ -67,6 +67,12 @@ int main(int argc, char **argv) {
   pf_w8(0x7E0070, 0);
   j = fx_tick(5);
   CHECK_PATH(j, "ready", "false");
+
+  /* On the title the boss flag (noise) switches no page, rising or falling. */
+  pf_w8(0x7E00B8, 1);
+  CHECK_LEN(fx_tick(6), "ui", -1);
+  pf_w8(0x7E00B8, 0);
+  CHECK_LEN(fx_tick(7), "ui", -1);
   sd_script_unload();
   TEST_EXIT("pack_super_castlevania_4");
 }

@@ -101,14 +101,15 @@ function update(ui)
   local flag = u8(BATTLE)
   local screen = flag == 0x01 and "battle" or (flag == 0x80 and "overworld" or "field")
   local active, reserve = party()
-  local nav
-  local e = edge("battle", flag == 0x01)
-  if e == "rose" then nav = { navigate = "battle" } elseif e == "fell" then nav = { back = true } end
   -- No game loaded: no active member, or a leader record that isn't plausible (level 1-99, max HP > 0). The
   -- plausibility rule is unverified (zeroed WRAM before a load fails it); the ROM smoke test checks it at boot.
   local lead = active[1]
-  if not lead or lead.level < 1 or lead.level > 99 or lead.hpMax == 0 then
-    return { screen = "title", ready = false, waiting = true, tab = { [page] = true }, ui = nav }
+  local ready = lead ~= nil and lead.level >= 1 and lead.level <= 99 and lead.hpMax > 0
+  local nav
+  local e = edge("battle", ready and flag == 0x01)
+  if e == "rose" then nav = { navigate = "battle" } elseif e == "fell" and ready then nav = { back = true } end
+  if not ready then
+    return { screen = "title", ready = false, waiting = true, tab = { [page] = true } } -- never switch pages here
   end
   local heroes, enemies = battle(active)
   local loc = u16(LOCATION)

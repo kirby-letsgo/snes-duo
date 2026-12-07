@@ -99,6 +99,16 @@ int main(int argc, char **argv) {
   j = fx_tick(8);
   CHECK_PATH(j, "screen", "demo");
   CHECK_PATH(j, "ready", "false");
+
+  /* Not playing: the pause page switches never happen. */
+  pf_w16(0x7E0998, 0x01);
+  CHECK_LEN(fx_tick(9), "ui", -1);
+  pf_w16(0x7E0998, 0x0F); /* paused while play ... */
+  CHECK_PATH(fx_tick(10), "ui.navigate", "items");
+  pf_w16(0x7E0998, 0x01); /* ... then straight to the title: no "back" from a waiting card */
+  j = fx_tick(11);
+  CHECK_PATH(j, "ready", "false");
+  CHECK_LEN(j, "ui", -1);
   sd_script_unload();
   TEST_EXIT("pack_super_metroid");
 }

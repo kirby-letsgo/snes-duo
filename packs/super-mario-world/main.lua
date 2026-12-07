@@ -59,7 +59,7 @@ function update(ui)
   if edge("level", ready and mode == 0x14) == "rose" then nav = { navigate = "level" } end
   if edge("map", ready and mode == 0x0E) == "rose" then nav = { navigate = "world" } end
   if not ready then
-    return { screen = screen, ready = false, waiting = true, tab = { [page] = true }, ui = nav }
+    return { screen = screen, ready = false, waiting = true, tab = { [page] = true } } -- never switch pages here
   end
   local level = u8(0x7E13BF)
   local time = u8(0x7E0F31) * 100 + u8(0x7E0F32) * 10 + u8(0x7E0F33)

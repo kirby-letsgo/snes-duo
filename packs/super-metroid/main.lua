@@ -83,8 +83,9 @@ function update(ui)
   local page = ui.page or "status"
   local s = u16(STATE) & 0xFF
   local screen = screen_of(s)
+  local ready = screen ~= "title" and screen ~= "demo"
   local nav
-  local paused = s == 0x0F -- the pause screen itself (0C-0E fade in, 10-12 fade out)
+  local paused = ready and s == 0x0F -- the pause screen itself (0C-0E fade in, 10-12 fade out)
   local e = edge("paused", paused)
   if e == "rose" then before_pause = page end
   if paused then
@@ -94,11 +95,11 @@ function update(ui)
       shown_for_pause = want
     end
   elseif e == "fell" then
-    nav = { navigate = before_pause }
+    if ready then nav = { navigate = before_pause } end
     shown_for_pause = nil
   end
-  if screen == "title" or screen == "demo" then
-    return { screen = screen, ready = false, waiting = true, tab = { [page] = true }, ui = nav }
+  if not ready then
+    return { screen = screen, ready = false, waiting = true, tab = { [page] = true } } -- never switch pages here
   end
   local energy, max = u16(0x7E09C2), u16(0x7E09C4)
   local total = math.max(0, (max - 99) // 100)

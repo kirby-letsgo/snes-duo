@@ -134,10 +134,36 @@ int main(int argc, char **argv) {
   j = fx_tick(6);
   CHECK_PATH(j, "ready", "false");
   CHECK_LEN(j, "ui", -1);
-  pf_w8(0x7EF36C, 0x18); /* three hearts: a real file */
+  pf_w8(0x7EF36C, 0x18); /* three hearts, two and a half full: a real file */
+  pf_w8(0x7EF36D, 0x14);
   j = fx_tick(7);
   CHECK_PATH(j, "ready", "true");
   CHECK_PATH(j, "ui.navigate", "dungeons");
+
+  /* Each other impossible value alone also means noise. Leaving the dungeon that way shows the
+   * waiting card but switches no page while not ready. */
+  static const struct {
+    uint32_t addr;
+    unsigned value;
+  } NOISE[] = {{0x7EF36D, 0x19}, {0x7EF36D, 0x00}, {0x7EF36B, 4}, {0x7EF36E, 0x81}, {0x7E0FFF, 2}};
+  for (size_t i = 0; i < sizeof(NOISE) / sizeof(NOISE[0]); i++) {
+    unsigned saved = fx_wram[NOISE[i].addr - 0x7E0000u];
+    pf_w8(NOISE[i].addr, NOISE[i].value);
+    j = fx_tick(8 + 2 * (int64_t)i);
+    CHECK_PATH(j, "ready", "false");
+    CHECK_LEN(j, "ui", -1);
+    pf_w8(NOISE[i].addr, saved);
+    j = fx_tick(9 + 2 * (int64_t)i);
+    CHECK_PATH(j, "ready", "true");
+    CHECK_PATH(j, "ui.navigate", "dungeons"); /* back in the dungeon: the edge rises again */
+  }
+
+  /* Game over keeps the file with no health left. */
+  pf_w8(0x7E0010, 0x12);
+  pf_w8(0x7EF36D, 0);
+  j = fx_tick(20);
+  CHECK_PATH(j, "screen", "gameover");
+  CHECK_PATH(j, "ready", "true");
   sd_script_unload();
   TEST_EXIT("pack_zelda_alttp");
 }
