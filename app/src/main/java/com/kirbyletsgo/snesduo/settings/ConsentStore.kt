@@ -23,6 +23,9 @@ class ConsentStore(private val dao: PackConsentDao, private val clock: () -> Lon
             .distinctUntilChanged()
     }
 
+    /** The stored row for this pack and game, whatever pack files it was given for. */
+    fun observeRow(crc32: Long, packId: String): Flow<PackConsentEntity?> = dao.observe(crc32, packId)
+
     fun observeForGame(crc32: Long): Flow<List<PackConsentEntity>> = dao.observeForGame(crc32)
 
     /** Stores the answer for the pack files [fingerprint] identifies (replacing any earlier answer). */

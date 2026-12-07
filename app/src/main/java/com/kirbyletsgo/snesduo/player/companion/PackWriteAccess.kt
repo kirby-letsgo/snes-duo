@@ -22,7 +22,8 @@ data class WriteTarget(val crc32: Long, val packId: String, val fingerprint: Str
  * ([hardcore]), combined by [WritePolicy].
  *
  * An answer is stored keyed by the copy's fingerprint, so it no longer applies once the pack's files change. When it
- * can't be stored (no fingerprint, or the write failed) it is kept here, for this game only.
+ * can't be stored (no fingerprint, or the write failed) it is kept here, for this game only, until the player
+ * revokes this pack's stored row in Game settings (the row disappears).
  */
 class PackWriteAccess(
     private val target: WriteTarget,
@@ -32,16 +33,19 @@ class PackWriteAccess(
 ) {
     private val local = MutableStateFlow<Boolean?>(null)
 
+    /** A stored row for this pack and game was seen; its disappearing means the player revoked it. */
+    private var hadRow = false
+
     val decisions: Flow<WriteDecision> = if (!target.canWrite) {
         flowOf(WriteDecision.Denied(WritePolicy.NO_PERMISSION))
     } else {
-        combine(
-            settingOn,
-            consents.observe(target.crc32, target.packId, target.fingerprint),
-            local,
-            hardcore
-        ) { on, stored, here, hc ->
-            WritePolicy.decide(canWrite = true, settingOn = on, consent = here ?: stored, hardcore = hc)
+        combine(settingOn, consents.observeRow(target.crc32, target.packId), local, hardcore) { on, row, here, hc ->
+            val revoked = row == null && hadRow
+            hadRow = row != null
+            if (revoked) local.value = null
+            val stored = row?.takeIf { ConsentStore.stillApplies(it, target.fingerprint) }?.allowed
+            val mine = if (revoked) null else here
+            WritePolicy.decide(canWrite = true, settingOn = on, consent = mine ?: stored, hardcore = hc)
         }.distinctUntilChanged()
     }
 

@@ -77,4 +77,23 @@ class PackWriteAccessTest {
         hardcore.value = true
         assertEquals(WriteDecision.Denied(WritePolicy.HARDCORE), a.decisions.first())
     }
+
+    @Test fun `revoking in Game settings also forgets an answer kept only for this game`() = runTest {
+        store.answer(1L, "p", "old", allowed = false) // listed in Game settings
+        val noPrint = access(fingerprint = null)
+        noPrint.answer(true)
+        assertEquals(WriteDecision.Allowed, noPrint.decisions.first())
+        store.forget(1L, "p")
+        assertEquals(WriteDecision.Ask, noPrint.decisions.first())
+    }
+
+    @Test fun `revoking forgets an answer whose write failed`() = runTest {
+        store.answer(1L, "p", "old", allowed = true)
+        dao.failWrites = true
+        val a = access()
+        a.answer(false)
+        assertEquals(WriteDecision.Denied(WritePolicy.NOT_ALLOWED), a.decisions.first())
+        store.forget(1L, "p")
+        assertEquals(WriteDecision.Ask, a.decisions.first())
+    }
 }
