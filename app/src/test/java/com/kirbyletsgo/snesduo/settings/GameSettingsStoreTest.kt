@@ -65,4 +65,12 @@ class GameSettingsStoreTest {
         testScheduler.advanceUntilIdle()
         assertEquals(GameSettingsEntity(5, "STRETCH", true), store.get(5))
     }
+
+    @Test fun `the chosen pack is stored without touching video overrides`() = runTest {
+        store.setAspect(9, AspectMode.STRETCH)
+        store.setPackId(9, "demo-pack")
+        assertEquals(GameSettingsEntity(9, "STRETCH", null, "demo-pack"), store.get(9))
+        store.setPackId(9, null)
+        assertNull(store.get(9)?.packId)
+    }
 }

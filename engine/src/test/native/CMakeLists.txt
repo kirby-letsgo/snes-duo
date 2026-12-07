@@ -75,6 +75,13 @@ sd_script_test(script_dos)
 sd_script_test(script_utf)
 set_tests_properties(script_dos PROPERTIES TIMEOUT 120)
 
+# The companion demo pack's main.lua, run as the app runs it (Plan 4c).
+add_executable(test_demo_pack test_demo_pack.c script_fixture.c)
+target_link_libraries(test_demo_pack PRIVATE sd_script)
+set_target_properties(test_demo_pack PROPERTIES C_STANDARD 11)
+add_test(NAME demo_pack
+  COMMAND test_demo_pack "${CMAKE_CURRENT_LIST_DIR}/../../../../companion/src/test/fixtures/demo-pack")
+
 # The JNI layers, compiled (never linked or run) so CI's clang-tidy can check them; needs a JDK's
 # jni.h (JAVA_HOME). Skipped when none is found.
 find_path(SD_JNI_INCLUDE jni.h HINTS "$ENV{JAVA_HOME}/include" NO_CACHE)

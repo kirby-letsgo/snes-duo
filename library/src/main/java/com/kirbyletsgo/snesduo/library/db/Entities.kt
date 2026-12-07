@@ -44,10 +44,30 @@ data class ScanErrorEntity(
     val lastModified: Long
 )
 
-/** Per-game overrides; a null field means "use the global setting". Kept when a game leaves the library. */
+/**
+ * Per-game overrides; a null field means "use the global setting". Kept when a game leaves the library.
+ * [packId]: the companion pack — null = automatic (the first installed pack made for this ROM), "" = none.
+ */
 @Entity(tableName = "game_settings")
 data class GameSettingsEntity(
     @PrimaryKey val crc32: Long,
     val aspect: String? = null,
-    val integerScale: Boolean? = null
+    val integerScale: Boolean? = null,
+    val packId: String? = null
 )
+
+/**
+ * The player's answer to "may this pack change this game?" (one per game and pack). [fingerprint] identifies the
+ * pack's files the answer was given for: when the installed pack's files differ (an update, a re-import), the
+ * answer no longer applies and the player is asked again ([appliesTo]).
+ */
+@Entity(tableName = "pack_consent", primaryKeys = ["crc32", "packId"])
+data class PackConsentEntity(
+    val crc32: Long,
+    val packId: String,
+    val fingerprint: String,
+    val allowed: Boolean,
+    val decidedAt: Long
+) {
+    fun appliesTo(currentFingerprint: String): Boolean = fingerprint == currentFingerprint
+}

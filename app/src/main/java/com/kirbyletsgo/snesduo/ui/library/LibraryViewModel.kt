@@ -24,6 +24,7 @@ class LibraryActions(
     val onRemoveFolder: (String) -> Unit,
     val onRescan: () -> Unit,
     val onGameSettings: (GameEntity) -> Unit,
+    val onCompanionPack: (GameEntity) -> Unit,
     val onSettings: () -> Unit
 )
 

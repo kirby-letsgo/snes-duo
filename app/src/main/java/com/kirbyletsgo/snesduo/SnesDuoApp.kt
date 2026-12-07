@@ -8,6 +8,7 @@ import com.kirbyletsgo.snesduo.library.db.LibraryDatabase
 import com.kirbyletsgo.snesduo.library.scan.LibraryScanner
 import com.kirbyletsgo.snesduo.library.scan.RomFolders
 import com.kirbyletsgo.snesduo.library.scan.SafRomSource
+import com.kirbyletsgo.snesduo.packs.PackLibrary
 import com.kirbyletsgo.snesduo.player.PlayerSessions
 import com.kirbyletsgo.snesduo.settings.GameSettingsStore
 import com.kirbyletsgo.snesduo.settings.SettingsRepository
@@ -16,9 +17,16 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class SnesDuoApp : Application() {
     val graph: AppGraph by lazy { AppGraph(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Pack copies left by the last run (no session exists yet). Off the main thread; a failure is only clutter.
+        graph.writes.launch(Dispatchers.IO) { runCatching { graph.packs.sweep() } }
+    }
 }
 
 /** The app's long-lived objects, each created on first use. */
@@ -44,6 +52,17 @@ class AppGraph(private val app: Application) {
         GameLauncher(romSource, File(app.cacheDir, "staged"), File(app.filesDir, "saves")) {
             sessions.running.value?.crc32
         }
+    }
+
+    /** Installed companion packs and their per-game data. Does file IO: call off the main thread. */
+    val packs: PackLibrary by lazy {
+        PackLibrary(
+            packsDir = File(app.filesDir, "packs"),
+            dataDir = File(app.filesDir, "pack-data"),
+            cacheDir = File(app.cacheDir, "pack-import"),
+            // Not in the cache: Android may clear that while a game runs from it.
+            runDir = File(app.noBackupFilesDir, "pack-run")
+        )
     }
 }
 

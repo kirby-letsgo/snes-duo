@@ -1,0 +1,253 @@
+package com.kirbyletsgo.snesduo.companion.runtime
+
+import com.kirbyletsgo.snesduo.companion.ScriptFailure
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
+
+/**
+ * The companion pack's script on the emulation thread. [afterFrame] after each emulated frame (ticks `update()` every
+ * `round(fps / tickHz)` frames), [whilePaused] while the game is paused (only work the UI asked for), [shutdown] when
+ * the game ends. UI-side calls ([attach], [setUi], [call], [retry], [writeAccessChanged]) are thread-safe and take
+ * effect between frames; a UI change or tap also ticks right away so the screen reacts quickly.
+ *
+ * Three failed `update()`s in a row (or a failed load) pause the script until [retry]; a later good update clears
+ * the failure card. Store changes are handed to the listener at most every [STORE_INTERVAL_MS] and when the pack
+ * goes away.
+ */
+class CompanionRuntime(
+    private val host: PackScriptHost,
+    private val listener: RuntimeListener,
+    private val fps: () -> Double,
+    private val clock: () -> Long = { System.nanoTime() / NANOS_PER_MILLI }
+) {
+    @Volatile private var wanted: RuntimePack? = null
+    private var loaded: RuntimePack? = null
+    private var loadOk = false
+    private var paused = false
+    private var showingFailure = false
+    private var streak = 0
+    private var framesSinceTick = 0
+    private var framesPerTick = 1
+    private var lastStoreCheck = 0L
+    private var consentAsked = false
+    private var lastUi: Map<String, Any?> = emptyMap()
+
+    private val calls = ConcurrentLinkedQueue<Pair<String, List<Any?>>>()
+    private val pendingUi = AtomicReference<Map<String, Any?>?>(null)
+
+    // Set by UI threads, consumed with getAndSet on the emulation thread so a request made meanwhile isn't lost.
+    private val tickRequested = AtomicBoolean(false)
+    private val retryRequested = AtomicBoolean(false)
+    private val accessChanged = AtomicBoolean(false)
+
+    /** Asked before each action; replace it from any thread (4d supplies the real decision). */
+    @Volatile var writeDecision: () -> WriteDecision = { WriteDecision.Denied(DEFAULT_DENY) }
+
+    @Volatile private var onScreen = true
+
+    /**
+     * Whether the companion can be seen. Off screen (no window, HOME, its window stopped) nothing runs: no load, no
+     * ticks, no actions; the loaded script and its state stay as they are, and taps queued meanwhile wait. Back on
+     * screen it ticks right away. Any thread.
+     */
+    fun setOnScreen(visible: Boolean) {
+        onScreen = visible
+        if (visible) tickRequested.set(true)
+    }
+
+    /** Runs [pack] from the next frame on (null: none). Any thread. */
+    fun attach(pack: RuntimePack?) {
+        wanted = pack
+        tickRequested.set(true)
+    }
+
+    /** The screen's UI state (`ui` in Lua) changed. Any thread. */
+    fun setUi(ui: Map<String, Any?>) {
+        pendingUi.set(ui)
+        tickRequested.set(true)
+    }
+
+    /** Queues `actions[name](args)`. Any thread. */
+    fun call(name: String, args: List<Any?>) {
+        if (calls.size < MAX_QUEUED_CALLS) calls.add(name to args)
+        tickRequested.set(true)
+    }
+
+    /** The player tapped Retry on a paused script. Any thread. */
+    fun retry() {
+        retryRequested.set(true)
+        tickRequested.set(true)
+    }
+
+    /** The write decision may have changed (an answer, the setting): held actions are looked at again. Any thread. */
+    fun writeAccessChanged() {
+        accessChanged.set(true)
+        tickRequested.set(true)
+    }
+
+    fun afterFrame(frame: Long) {
+        framesSinceTick++
+        service(frame, timed = true)
+    }
+
+    fun whilePaused(frame: Long) = service(frame, timed = false)
+
+    /**
+     * The game switched the companion off after it threw: show [message] as a paused failure card. Called on the
+     * emulation thread, after which nothing drives the runtime any more.
+     */
+    fun reportStopped(message: String) = report(message, paused = true)
+
+    fun shutdown() {
+        wanted = null
+        unloadCurrent()
+        listener.onShutdown()
+    }
+
+    private fun service(frame: Long, timed: Boolean) {
+        if (!onScreen) {
+            saveStore(force = false)
+            return
+        }
+        syncPack()
+        val pack = loaded
+        if (pack == null) {
+            calls.clear()
+            return
+        }
+        if (retryRequested.getAndSet(false)) retry(pack)
+        if (paused) {
+            calls.clear()
+            return
+        }
+        if (accessChanged.getAndSet(false)) consentAsked = false
+        val requested = tickRequested.getAndSet(false)
+        pendingUi.getAndSet(null)?.let { ui ->
+            lastUi = ui
+            host.setUi(ui)?.let { report("ui: $it", paused = false) }
+        }
+        runCalls(pack)
+        if (requested || (timed && framesSinceTick >= framesPerTick)) {
+            framesSinceTick = 0
+            tick(frame)
+        }
+        saveStore(force = false)
+    }
+
+    private fun syncPack() {
+        val want = wanted
+        if (want === loaded) return
+        unloadCurrent()
+        loaded = want
+        if (want != null) load(want)
+    }
+
+    private fun load(pack: RuntimePack) {
+        framesPerTick = (fps() / pack.tickHz).roundToInt().coerceAtLeast(1)
+        val error = host.load(pack.source, pack.dir, pack.cartMap, pack.store)
+        if (error != null) {
+            loadOk = false
+            paused = true
+            report(error, paused = true)
+            return
+        }
+        loadOk = true
+        if (lastUi.isNotEmpty()) host.setUi(lastUi)
+        tickRequested.set(true)
+        lastStoreCheck = clock()
+    }
+
+    private fun unloadCurrent() {
+        if (loaded == null) return
+        if (loadOk) saveStore(force = true)
+        host.unload()
+        loaded = null
+        loadOk = false
+        paused = false
+        streak = 0
+        consentAsked = false
+        framesSinceTick = 0
+        calls.clear()
+        if (showingFailure) {
+            showingFailure = false
+            listener.onFailure(null)
+        }
+    }
+
+    private fun retry(pack: RuntimePack) {
+        if (!paused) return
+        paused = false
+        streak = 0
+        if (showingFailure) {
+            showingFailure = false
+            listener.onFailure(null)
+        }
+        if (loadOk) {
+            tickRequested.set(true)
+        } else {
+            host.unload() // whatever the failed load left behind
+            load(pack)
+        }
+    }
+
+    private fun runCalls(pack: RuntimePack) {
+        while (calls.isNotEmpty()) {
+            val decision = writeDecision()
+            if (decision == WriteDecision.Ask) {
+                if (!consentAsked) {
+                    consentAsked = true
+                    listener.onConsentNeeded(pack.id)
+                }
+                return
+            }
+            val (name, args) = calls.poll() ?: return
+            val deny = (decision as? WriteDecision.Denied)?.reason
+            when (val result = host.action(name, args, deny)) {
+                is ScriptResult.Ok -> result.json?.let(listener::onActionResult)
+                is ScriptResult.Failed -> report("actions.$name: ${result.message}", paused = false)
+            }
+        }
+    }
+
+    private fun tick(frame: Long) {
+        when (val result = host.update(frame)) {
+            is ScriptResult.Ok -> {
+                streak = 0
+                if (showingFailure) {
+                    showingFailure = false
+                    listener.onFailure(null)
+                }
+                result.json?.let(listener::onSnapshot)
+            }
+            is ScriptResult.Failed -> {
+                streak++
+                paused = streak >= MAX_FAILURES
+                report(result.message, paused)
+            }
+        }
+    }
+
+    private fun report(message: String, paused: Boolean) {
+        showingFailure = true
+        listener.onFailure(ScriptFailure(message, paused))
+    }
+
+    private fun saveStore(force: Boolean) {
+        val pack = loaded ?: return
+        if (!loadOk) return
+        val now = clock()
+        if (!force && now - lastStoreCheck < STORE_INTERVAL_MS) return
+        lastStoreCheck = now
+        host.takeStore()?.let { listener.onStoreChanged(pack.id, it) }
+    }
+
+    companion object {
+        const val MAX_FAILURES = 3
+        const val MAX_QUEUED_CALLS = 32
+        const val STORE_INTERVAL_MS = 2_000L
+        const val DEFAULT_DENY = "This pack can't change games"
+        private const val NANOS_PER_MILLI = 1_000_000L
+    }
+}

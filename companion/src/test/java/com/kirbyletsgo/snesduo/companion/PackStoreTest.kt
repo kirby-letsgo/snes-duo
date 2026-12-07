@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PackStoreTest {
@@ -53,9 +54,30 @@ class PackStoreTest {
     }
 
     @Test
-    fun noAutomaticPackWithoutAnExactMatch() {
+    fun aSoleTitleMatchIsPickedAutomatically() {
+        // Another revision or region of the game the pack was made for (e.g. Yoshi's Island Rev 1 vs Rev 0).
         pack("titled", "Titled", """{"title":["SUPER GAME"]}""")
-        assertNull(PackStore(dir).forGame(1L, "SUPER GAME").automatic)
+        val choices = PackStore(dir).forGame(1L, "SUPER GAME")
+        assertEquals("titled", choices.automatic?.id)
+        assertTrue(choices.automaticByTitle)
+    }
+
+    @Test
+    fun severalTitleMatchesAreTooAmbiguousToPick() {
+        pack("titled", "Titled", """{"title":["SUPER GAME"]}""")
+        pack("titled2", "Titled 2", """{"title":["SUPER GAME"]}""")
+        val choices = PackStore(dir).forGame(1L, "SUPER GAME")
+        assertNull(choices.automatic)
+        assertEquals(false, choices.automaticByTitle)
+    }
+
+    @Test
+    fun aCrcMatchBeatsATitleMatch() {
+        pack("titled", "Titled", """{"title":["SUPER GAME"]}""")
+        pack("exact", "Exact", """{"crc32":["00000001"]}""")
+        val choices = PackStore(dir).forGame(1L, "SUPER GAME")
+        assertEquals("exact", choices.automatic?.id)
+        assertEquals(false, choices.automaticByTitle)
     }
 
     @Test

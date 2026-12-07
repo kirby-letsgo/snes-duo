@@ -1,6 +1,7 @@
 package com.kirbyletsgo.snesduo.player
 
 import android.util.Log
+import com.kirbyletsgo.snesduo.companion.runtime.CompanionRuntime
 import com.kirbyletsgo.snesduo.controls.InputMapper
 import com.kirbyletsgo.snesduo.engine.NativeCore
 import com.kirbyletsgo.snesduo.saves.SaveFolders
@@ -41,7 +42,9 @@ class EmuThread(
     private val input: InputMapper,
     private val frames: FrameExchange,
     private val events: EmuEvents,
-    private val rewindBufferMb: Int = 0
+    private val rewindBufferMb: Int = 0,
+    /** The companion pack's script, run between frames ([GameSession]); null without a companion. */
+    private val companion: CompanionRuntime? = null
 ) : Thread("emu") {
     @Volatile private var running = true
 
@@ -124,7 +127,9 @@ class EmuThread(
             StateSlots(File(saveDir, "states")),
             events::onNotice,
             rewind = startRewind(fps),
-            batterySave = SaveFolders.batterySave(saveDir, File(romPath))
+            batterySave = SaveFolders.batterySave(saveDir, File(romPath)),
+            companion = companion,
+            onCompanionError = events::onNotice
         )
         var created: AudioOut? = null
         try {
@@ -151,6 +156,7 @@ class EmuThread(
             // Unload first so the battery save is written even if releasing audio throws.
             try {
                 runPendingSaves(session)
+                session.close() // the script reads game memory: unload it before the game
                 session.prepareUnload()
                 NativeCore.unload()
             } finally {
@@ -178,6 +184,7 @@ class EmuThread(
         session.flushSramIfChanged()
         while (paused && running) {
             runCommands(session)
+            session.idle()
             sleep(PAUSE_POLL_MS)
         }
         if (running) {

@@ -37,6 +37,20 @@
             android:configChanges="keyboard|keyboardHidden|navigation"
             android:exported="false" />
 
+        <activity
+            android:name=".ui.companion.CompanionPackActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation"
+            android:exported="false" />
+
+        <!-- The companion on the main display when the game was opened on the second one. -->
+        <activity
+            android:name=".player.companion.CompanionActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="${applicationId}.companion" />
+
     </application>
 
 </manifest>

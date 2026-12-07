@@ -8,13 +8,16 @@ import java.io.IOException
 /** What's wrong with a pack, for the companion's problem card: the pack-relative [file] and a readable [message]. */
 data class PackProblem(val file: String, val message: String)
 
-/** A pack ready to show: parsed manifest, layout and stylesheets, and its script's source (null without one). */
+/**
+ * A pack ready to show: parsed manifest, layout and stylesheets, and its script's raw file bytes (null without one;
+ * not decoded: the Lua engine takes main.lua as bytes).
+ */
 class LoadedPack(
     val manifest: PackManifest,
     val dir: File,
     val layout: Widget,
     val styles: List<Stylesheet>,
-    val scriptSource: String?,
+    val script: ByteArray?,
     /** Layout/CSS problems that were skipped (logged for pack authors, not shown). */
     val warnings: List<String>
 )
@@ -68,7 +71,7 @@ object PackLoader {
             warnings += sheet.warnings.map { "$path: ${it.message}" }
             sheet
         }
-        val script = manifest.scriptFile?.let { path -> read(dir, path) }
+        val script = manifest.scriptFile?.let { path -> readBytes(dir, path) }
         return LoadedPack(manifest, dir, layout.root, styles, script, warnings)
     }
 
@@ -93,10 +96,12 @@ object PackLoader {
     private fun file(dir: File, path: String): File =
         CssParser.resolveUrl(path, dir, dir)?.takeIf { it.isFile } ?: fail(path, "missing")
 
-    private fun read(dir: File, path: String): String {
+    private fun read(dir: File, path: String): String = String(readBytes(dir, path), Charsets.UTF_8)
+
+    private fun readBytes(dir: File, path: String): ByteArray {
         val file = file(dir, path)
         return try {
-            file.readText()
+            file.readBytes()
         } catch (e: IOException) {
             fail(path, "unreadable (${e.message})")
         }

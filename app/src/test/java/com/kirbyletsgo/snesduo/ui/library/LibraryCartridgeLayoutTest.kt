@@ -90,7 +90,7 @@ class LibraryCartridgeLayoutTest {
             folders = listOf(RomFolderEntity("f", "ROMs", 1L)),
             loaded = true
         )
-        val actions = LibraryActions({}, {}, {}, {}, {}, {})
+        val actions = LibraryActions({}, {}, {}, {}, {}, {}, {})
         var view: View? = null
         compose.setContent {
             view = LocalView.current

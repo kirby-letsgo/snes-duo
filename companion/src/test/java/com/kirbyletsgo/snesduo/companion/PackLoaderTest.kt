@@ -28,7 +28,7 @@ class PackLoaderTest {
         assertEquals("p", pack.manifest.id)
         assertEquals(dir, pack.dir)
         assertEquals(1, pack.styles.size)
-        assertEquals("function update() return {} end", pack.scriptSource)
+        assertEquals("function update() return {} end", pack.script?.toString(Charsets.UTF_8))
     }
 
     @Test

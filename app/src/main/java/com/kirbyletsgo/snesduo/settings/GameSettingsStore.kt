@@ -29,6 +29,9 @@ class GameSettingsStore(private val dao: GameSettingsDao) {
 
     suspend fun setIntegerScale(crc32: Long, on: Boolean?) = update(crc32) { it.copy(integerScale = on) }
 
+    /** The game's companion pack: null = automatic, "" = none, else a pack id. */
+    suspend fun setPackId(crc32: Long, packId: String?) = update(crc32) { it.copy(packId = packId) }
+
     /** Read-modify-write under a lock so two quick changes to different fields can't overwrite each other. */
     private suspend fun update(crc32: Long, change: (GameSettingsEntity) -> GameSettingsEntity) = lock.withLock {
         dao.upsert(change(dao.get(crc32) ?: GameSettingsEntity(crc32)))

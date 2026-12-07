@@ -4,8 +4,15 @@ import java.io.File
 
 /** The installed packs for one game: CRC matches, header-title matches ("may work"), and the rest. */
 data class PackChoices(val exact: List<PackManifest>, val mayWork: List<PackManifest>, val others: List<PackManifest>) {
-    /** The pack shown when the player hasn't picked one: the first CRC match (by name), else none. */
-    val automatic: PackManifest? get() = exact.firstOrNull()
+    /**
+     * The pack shown when the player hasn't picked one: the first CRC match (by name); else the only header-title
+     * match, which is usually another revision or region of the game it was made for; else none (several title
+     * matches are too ambiguous: the player picks one).
+     */
+    val automatic: PackManifest? get() = exact.firstOrNull() ?: mayWork.singleOrNull()
+
+    /** [automatic] is a title match: made for another version of the game, so it may not be accurate. */
+    val automaticByTitle: Boolean get() = exact.isEmpty() && automatic != null
 }
 
 /**
