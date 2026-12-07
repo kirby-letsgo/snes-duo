@@ -29,7 +29,15 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
     // Robolectric tests start activities from the merged manifest.
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            // Re-record screenshot references with -PrecordScreenshots.
+            test.systemProperty("snesduo.recordScreenshots", project.findProperty("recordScreenshots") != null)
+            // A file tree, not inputs.dir: the folder may not exist yet before the first recording.
+            test.inputs.files(fileTree("src/test/screenshots")).withPropertyName("screenshots")
+        }
+    }
     // The instrumented NativePackScriptHost test reads the demo pack from its test APK's assets.
     sourceSets { getByName("androidTest").assets.srcDir("../companion/src/test/fixtures") }
 }
