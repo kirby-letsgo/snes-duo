@@ -39,6 +39,16 @@ class AndroidCompanionPlatformTest {
     }
 
     @Test
+    fun onlyExistingSpritesAreCached() {
+        // A script can bind any string as an image source: misses must not grow the cache.
+        repeat(1000) { assertNull(platform.loadImage("atlas:icons#miss-$it")) }
+        assertEquals(0, platform.cachedSprites)
+        platform.loadImage("atlas:icons#dot")
+        platform.loadImage("atlas:icons#dot")
+        assertEquals(1, platform.cachedSprites)
+    }
+
+    @Test
     fun rasterizesPixelImages() {
         val bitmap = platform.rasterize(PixelImage(3, 1, intArrayOf(0xFF00FF00.toInt(), 0, 0))).asAndroidBitmap()
         assertEquals(3, bitmap.width)

@@ -32,7 +32,9 @@ class AndroidCompanionPlatform(
 ) : CompanionPlatform {
     private val families = HashMap<List<String>, FontFamily>()
     private val bitmaps = HashMap<File, ImageBitmap?>()
-    private val sprites = HashMap<String, ImageBitmap?>()
+
+    /** Rasterized atlas sprites; only ones that exist, so it holds at most every sprite of [atlases]. */
+    private val sprites = HashMap<String, ImageBitmap>()
 
     override fun fontFamily(families: List<String>): FontFamily = this.families.getOrPut(families) {
         families.firstNotNullOfOrNull { family -> resolveFamily(family) } ?: FontFamily.Default
@@ -69,9 +71,14 @@ class AndroidCompanionPlatform(
     /** An `asset:` path (relative to the pack's `assets/`) or an `atlas:<name>#<sprite>`; null when missing. */
     fun loadImage(key: String): ImageBitmap? = when {
         key.startsWith("asset:") -> packFile("assets/" + key.removePrefix("asset:"))?.let { bitmap(it) }
-        key.startsWith(AtlasRef.PREFIX) -> sprites.getOrPut(key) { atlasSprite(key)?.let(::rasterize) }
+        key.startsWith(AtlasRef.PREFIX) -> sprites[key] ?: atlasSprite(key)?.let { sprite ->
+            rasterize(sprite).also { sprites[key] = it }
+        }
         else -> null
     }
+
+    /** Sprites rasterized so far (for tests). */
+    internal val cachedSprites: Int get() = sprites.size
 
     private fun atlasSprite(key: String): PixelImage? {
         val (atlas, sprite) = AtlasRef.parse(key) ?: return null
