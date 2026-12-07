@@ -15,6 +15,11 @@ import kotlin.math.roundToInt
  * Three failed `update()`s in a row (or a failed load) pause the script until [retry]; a later good update clears
  * the failure card. Store changes are handed to the listener at most every [STORE_INTERVAL_MS] and when the pack
  * goes away.
+ *
+ * Before each action the runtime asks [writeDecision]. On [WriteDecision.Ask] actions wait (the listener hears
+ * [RuntimeListener.onConsentNeeded] once per wait) until [writeAccessChanged] or [refuseWaiting]. Before the first
+ * action that may write after a pack loads, [beforeFirstWrite] runs (the app saves a safety state there); if it
+ * fails, that action's writes are refused with [SAFETY_SAVE_FAILED] and the next one tries again.
  */
 class CompanionRuntime(
     private val host: PackScriptHost,
@@ -32,6 +37,7 @@ class CompanionRuntime(
     private var framesPerTick = 1
     private var lastStoreCheck = 0L
     private var consentAsked = false
+    private var safetySaved = false
     private var lastUi: Map<String, Any?> = emptyMap()
 
     private val calls = ConcurrentLinkedQueue<Pair<String, List<Any?>>>()
@@ -41,9 +47,16 @@ class CompanionRuntime(
     private val tickRequested = AtomicBoolean(false)
     private val retryRequested = AtomicBoolean(false)
     private val accessChanged = AtomicBoolean(false)
+    private val refusal = AtomicReference<String?>(null)
 
     /** Asked before each action; replace it from any thread (4d supplies the real decision). */
     @Volatile var writeDecision: () -> WriteDecision = { WriteDecision.Denied(DEFAULT_DENY) }
+
+    /**
+     * Runs on the emulation thread, between frames, right before the first action allowed to write since the pack
+     * loaded; true when it worked (the app saves a safety state). Set it before the game starts.
+     */
+    @Volatile var beforeFirstWrite: () -> Boolean = { true }
 
     @Volatile private var onScreen = true
 
@@ -88,6 +101,16 @@ class CompanionRuntime(
     /** The write decision may have changed (an answer, the setting): held actions are looked at again. Any thread. */
     fun writeAccessChanged() {
         accessChanged.set(true)
+        tickRequested.set(true)
+    }
+
+    /**
+     * The player didn't answer (dismissed the question): the actions waiting now run with their writes refused with
+     * [reason], and the next action asks again. Does nothing once the decision is no longer [WriteDecision.Ask].
+     * Any thread.
+     */
+    fun refuseWaiting(reason: String) {
+        refusal.set(reason)
         tickRequested.set(true)
     }
 
@@ -147,6 +170,7 @@ class CompanionRuntime(
         if (retryRequested.getAndSet(false)) retry(pack)
         if (paused) {
             calls.clear()
+            refusal.set(null)
             return
         }
         if (accessChanged.getAndSet(false)) consentAsked = false
@@ -155,7 +179,7 @@ class CompanionRuntime(
             lastUi = ui
             host.setUi(ui)?.let { report("ui: $it", paused = false) }
         }
-        runCalls(pack)
+        runCalls(pack, refusal.getAndSet(null))
         if (requested || (timed && framesSinceTick >= framesPerTick)) {
             framesSinceTick = 0
             tick(frame)
@@ -204,8 +228,10 @@ class CompanionRuntime(
         paused = false
         streak = 0
         consentAsked = false
+        safetySaved = false
         framesSinceTick = 0
         calls.clear()
+        refusal.set(null)
         if (showingFailure) {
             showingFailure = false
             listener.onFailure(null)
@@ -228,9 +254,15 @@ class CompanionRuntime(
         }
     }
 
-    private fun runCalls(pack: RuntimePack) {
+    /** Runs the queued actions; [refusal]: the player dismissed the question, so waiting actions are refused. */
+    private fun runCalls(pack: RuntimePack, refusal: String?) {
+        var refused = false
         while (calls.isNotEmpty()) {
-            val decision = writeDecision()
+            var decision = writeDecision()
+            if (decision == WriteDecision.Ask && refusal != null) {
+                decision = WriteDecision.Denied(refusal)
+                refused = true
+            }
             if (decision == WriteDecision.Ask) {
                 if (!consentAsked) {
                     consentAsked = true
@@ -239,12 +271,20 @@ class CompanionRuntime(
                 return
             }
             val (name, args) = calls.poll() ?: return
-            val deny = (decision as? WriteDecision.Denied)?.reason
+            val deny = denyReason(decision)
             when (val result = host.action(name, args, deny)) {
                 is ScriptResult.Ok -> result.json?.let(listener::onActionResult)
                 is ScriptResult.Failed -> report("actions.$name: ${result.message}", paused = false)
             }
         }
+        if (refused) consentAsked = false // the next action asks again
+    }
+
+    /** Null when the action may write: the first such action since the pack loaded makes the safety save first. */
+    private fun denyReason(decision: WriteDecision): String? {
+        if (decision is WriteDecision.Denied) return decision.reason
+        if (!safetySaved) safetySaved = beforeFirstWrite()
+        return if (safetySaved) null else SAFETY_SAVE_FAILED
     }
 
     private fun tick(frame: Long) {
@@ -284,6 +324,7 @@ class CompanionRuntime(
         const val MAX_QUEUED_CALLS = 32
         const val STORE_INTERVAL_MS = 2_000L
         const val DEFAULT_DENY = "This pack can't change games"
+        const val SAFETY_SAVE_FAILED = "Couldn't make a safety save state first, so nothing was changed"
         private const val NANOS_PER_MILLI = 1_000_000L
     }
 }

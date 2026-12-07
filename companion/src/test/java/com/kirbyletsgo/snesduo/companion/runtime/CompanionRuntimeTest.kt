@@ -143,6 +143,95 @@ class CompanionRuntimeTest {
         assertTrue(host.log.contains("action:poke:[]:null"))
     }
 
+    @Test fun `an unanswered question refuses the waiting actions once and asks again on the next tap`() {
+        runtime.writeDecision = { WriteDecision.Ask }
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.call("poke", listOf(1L))
+        runtime.call("poke", listOf(2L))
+        frames(2L..2L)
+        assertEquals(1, events.log.count { it == "consent:demo" })
+        runtime.refuseWaiting("not now")
+        frames(3L..3L)
+        assertEquals(
+            listOf("action:poke:[1]:not now", "action:poke:[2]:not now"),
+            host.log.filter { it.startsWith("action:") }
+        )
+        runtime.call("poke", listOf(3L))
+        frames(4L..4L)
+        assertEquals(2, events.log.count { it == "consent:demo" })
+        assertEquals(2, host.log.count { it.startsWith("action:") })
+    }
+
+    @Test fun `a refusal that arrives after the answer changed does nothing`() {
+        var decision: WriteDecision = WriteDecision.Ask
+        runtime.writeDecision = { decision }
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.refuseWaiting("not now")
+        decision = WriteDecision.Allowed
+        runtime.call("poke", emptyList())
+        frames(2L..2L)
+        assertTrue(host.log.contains("action:poke:[]:null"))
+    }
+
+    @Test fun `the first allowed action makes a safety save first, once per loaded pack`() {
+        var saves = 0
+        runtime.writeDecision = { WriteDecision.Allowed }
+        runtime.beforeFirstWrite = {
+            host.log += "safety"
+            saves++
+            true
+        }
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.call("poke", emptyList())
+        runtime.call("poke", emptyList())
+        frames(2L..2L)
+        assertEquals(
+            listOf("safety", "action:poke:[]:null", "action:poke:[]:null"),
+            host.log.filter {
+                it != "update:2"
+            }.drop(2)
+        )
+        assertEquals(1, saves)
+        runtime.attach(pack(source = "other"))
+        frames(3L..3L)
+        runtime.call("poke", emptyList())
+        frames(4L..4L)
+        assertEquals(2, saves)
+    }
+
+    @Test fun `a failed safety save refuses the write and is tried again on the next action`() {
+        var ok = false
+        runtime.writeDecision = { WriteDecision.Allowed }
+        runtime.beforeFirstWrite = { ok }
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.call("poke", emptyList())
+        frames(2L..2L)
+        assertTrue(host.log.contains("action:poke:[]:${CompanionRuntime.SAFETY_SAVE_FAILED}"))
+        ok = true
+        runtime.call("poke", emptyList())
+        frames(3L..3L)
+        assertTrue(host.log.contains("action:poke:[]:null"))
+    }
+
+    @Test fun `refused actions make no safety save`() {
+        var saves = 0
+        runtime.writeDecision = { WriteDecision.Denied("no") }
+        runtime.beforeFirstWrite = {
+            saves++
+            true
+        }
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.call("poke", emptyList())
+        frames(2L..2L)
+        assertTrue(host.log.contains("action:poke:[]:no"))
+        assertEquals(0, saves)
+    }
+
     @Test fun `three failed updates pause the script until retry`() {
         host.update = { ScriptResult.Failed("boom") }
         runtime.attach(pack())
