@@ -13,7 +13,9 @@ object BundledPackCases {
         "super-metroid" to "items",
         "super-metroid" to "map",
         "super-mario-world" to "level",
-        "super-mario-world" to "world"
+        "super-mario-world" to "world",
+        "super-castlevania-4" to "status",
+        "super-castlevania-4" to "boss"
     )
 
     /** Each pack's first page. */

@@ -1,0 +1,45 @@
+/* Super Castlevania IV companion: stone frames on a dark red-black, gold numbers (after the board). No game art. */
+:root { background: #14060a; color: #f8f8f8; font-family: monospace; font-size: 12px; }
+.screen { padding: 12px 14px 0; gap: 8px; }
+.stone { background: #000000; border: 4px solid #6c6c74; padding: 8px 10px; }
+.waiting { flex: 1; justify-content: center; align-items: center; gap: 8px; margin-bottom: 12px; }
+.body { flex: 1; }
+.page { gap: 8px; }
+.gold { color: #f8c860; }
+.pink { color: #f85878; }
+.grey { color: #a8a8b8; }
+.big { font-size: 18px; }
+.small { font-size: 12px; }
+.tiny { font-size: 12px; text-align: right; }
+.grow { flex: 1; }
+.hud { font-size: 12px; line-height: 1.6; }
+.hud-cell { flex: 1; }
+.mid { align-items: center; }
+.end { align-items: flex-end; }
+.bars { gap: 8px; }
+.bar-row { align-items: center; gap: 10px; }
+.bar-label { width: 64px; font-size: 12px; }
+.hp, .foe { flex: 1; gap: 3px; flex-wrap: nowrap; }
+.hp pip, .foe pip { width: 18px; height: 22px; }
+.hp pip { background: #3c1808; }
+.hp pip.full { background: #f87800; }
+.foe pip { background: #3c0810; }
+.foe pip.full { background: #d80028; }
+.boxes { gap: 8px; }
+.sub { flex: 6; gap: 10px; align-items: center; }
+.sub-frame { width: 60px; height: 60px; border: 3px solid #f8c860; align-items: center; justify-content: center; }
+.sub-icon { width: 40px; height: 40px; }
+.shot { font-size: 20px; padding-top: 4px; }
+.count-box { flex: 5; align-items: center; gap: 6px; }
+.count { font-size: 30px; }
+.whip { align-items: center; gap: 10px; }
+.whip-pips { gap: 3px; }
+.whip-pips pip { width: 26px; height: 8px; background: #3c3c44; }
+.whip-pips pip.full { background: #c8a070; }
+.boss { align-items: center; gap: 8px; }
+.big-pips pip { width: 24px; height: 40px; }
+.nav { height: 46px; background: #000000; border-top: 4px solid #6c6c74; }
+.navbtn { flex: 1; border-radius: 0; background: #000000; padding: 0; }
+.navbtn .label { font-size: 12px; color: #f8f8f8; }
+.navbtn.on { background: #f8c860; }
+.navbtn.on .label { color: #000000; }

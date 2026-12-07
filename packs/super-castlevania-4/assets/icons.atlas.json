@@ -1,0 +1,10 @@
+{
+  "palette": { ".": "transparent", "w": "#f8f8f8", "g": "#f8c860", "b": "#5888f8" },
+  "sprites": {
+    "dagger": [".......w", "......ww", ".....ww.", "....ww..", ".g.ww...", "..gw....", ".ggg....", "g..g...."],
+    "axe": [".www....", "wwwwg...", "wwww.g..", ".ww...g.", "......g.", ".....g..", "....g...", "...g...."],
+    "holy-water": ["...gg...", "...ww...", "..wbbw..", ".wbbbbw.", "wbbbbbbw", "wbbbbbbw", ".wbbbbw.", "..wwww.."],
+    "cross": ["...gg...", "...gg...", "gggggggg", "gggggggg", "...gg...", "...gg...", "...gg...", "...gg..."],
+    "stopwatch": ["...gg...", "..wwww..", ".w....w.", "w..g...w", "w..g...w", "w..ggg.w", ".w....w.", "..wwww.."]
+  }
+}
