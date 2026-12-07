@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -41,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -48,6 +50,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +70,13 @@ import com.kirbyletsgo.snesduo.ui.NavButton
 import kotlinx.coroutines.flow.Flow
 
 private const val CARTRIDGE_ASPECT = 1.4f
+
+/** Inset of a cartridge's title and region line from its edges. */
+private val LabelPadding = 14.dp
+
+/** The slot in a cartridge's top-right corner for the ⋮ menu (its touch target) or the ! badge, and its inset. */
+private val CornerSlot = 48.dp
+private val CornerInset = 4.dp
 
 /** The library and its folders page. [busy] is true while a game is being prepared. */
 @Composable
@@ -208,8 +218,12 @@ private fun CartridgeGrid(
     val first = remember { FocusRequester() }
     val grid = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
-    // Give the grid focus when it appears, so the D-pad works without touching the screen first.
-    LaunchedEffect(Unit) { first.requestFocus() }
+    // Give the grid focus when it appears, so the D-pad works without touching the screen first. The grid composes its
+    // cartridges while it lays out, so wait a frame for the first one to exist.
+    LaunchedEffect(Unit) {
+        withFrameNanos {}
+        first.requestFocus()
+    }
     // Coming back from the player can leave nothing focused: put focus back on the first visible cartridge.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (!screenHasFocus()) {
@@ -276,49 +290,63 @@ private fun Cartridge(
                 true
             }
     ) {
-        Box(Modifier.fillMaxSize().padding(14.dp)) {
-            CartridgeLabel(item, error, Modifier.align(Alignment.BottomStart).padding(end = 8.dp))
-            if (error) {
+        Column(Modifier.fillMaxSize().padding(start = LabelPadding, bottom = LabelPadding)) {
+            // The title and the corner slot share a row, so a long title wraps short of the ⋮ instead of running
+            // under it, and every title starts at the same height.
+            Row(Modifier.fillMaxWidth().weight(1f)) {
                 Text(
-                    "!",
-                    color = colors.error,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.TopEnd)
+                    item.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(top = LabelPadding).testTag(CartridgeTags.TITLE)
                 )
-            } else {
-                Box(Modifier.align(Alignment.TopEnd)) { InfoMenu(onInfo, onGameSettings) }
+                Box(
+                    Modifier.padding(top = CornerInset, end = CornerInset).size(CornerSlot),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (error) {
+                        Text(
+                            "!",
+                            color = colors.error,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else {
+                        InfoMenu(onInfo, onGameSettings)
+                    }
+                }
             }
+            // The region line spans the full width along the bottom.
+            Text(
+                item.subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (error) colors.error else colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp, end = LabelPadding).testTag(CartridgeTags.SUBTITLE)
+            )
         }
     }
 }
 
-@Composable
-private fun CartridgeLabel(item: LibraryItem, error: Boolean, modifier: Modifier) {
-    Column(modifier) {
-        Text(
-            item.title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            item.subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+/** Test tags for the parts of a cartridge, so layout tests can check they don't overlap. */
+internal object CartridgeTags {
+    const val TITLE = "cartridge-title"
+    const val SUBTITLE = "cartridge-subtitle"
+    const val MENU = "cartridge-menu"
 }
 
-/** The touch-only ⋮ menu; the D-pad skips it (Y does the same thing). */
+/** The touch-only ⋮ menu, filling the cartridge's corner slot; the D-pad skips it (Y does the same thing). */
 @Composable
 private fun InfoMenu(onInfo: () -> Unit, onGameSettings: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = true }, modifier = Modifier.focusProperties { canFocus = false }) { Text("⋮") }
+    TextButton(
+        onClick = { open = true },
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier.fillMaxSize().focusProperties { canFocus = false }.testTag(CartridgeTags.MENU)
+    ) { Text("⋮") }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
         if (onGameSettings != null) {
             DropdownMenuItem(text = { Text("Game settings") }, onClick = {
