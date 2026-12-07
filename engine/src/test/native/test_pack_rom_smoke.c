@@ -33,6 +33,7 @@ static const struct rom_case CASES[] = {
     {"super-metroid", 0xD63ED5F8u, SD_CART_LOROM},
     {"super-mario-world", 0xB19ED489u, SD_CART_LOROM},
     {"super-castlevania-4", 0xB64FFB12u, SD_CART_LOROM},
+    {"super-mario-kart", 0xCD80DB86u, SD_CART_HIROM},
     /* Pack tasks add one row each, above this line. */
     {NULL, 0, 0},
 };

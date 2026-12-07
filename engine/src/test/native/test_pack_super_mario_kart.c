@@ -1,0 +1,126 @@
+#include "pack_fixture.h"
+
+int sd_test_failures = 0;
+
+static const unsigned DRIVERS[8] = {0x00, 0x08, 0x06, 0x0E, 0x0A, 0x0C, 0x02, 0x04};
+static const unsigned RANKS[8] = {0x1100, 0x1000, 0x1200, 0x1300, 0x1400, 0x1500, 0x1600, 0x1700};
+
+static void bcd3(uint32_t bus, unsigned h, unsigned s, unsigned m) {
+  pf_w8(bus, h);
+  pf_w8(bus + 1, s);
+  pf_w8(bus + 2, m);
+}
+
+static void racing(void) {
+  fx_reset(0x800, 0);
+  pf_w8(0x7E0036, 0x02);
+  pf_w8(0x7E002C, 0x00);
+  pf_w8(0x7E0030, 0x02);
+  pf_w8(0x7E0150, 0);
+  pf_w8(0x7E0152, 1);
+  pf_w8(0x7E0124, 0x13);
+  pf_w8(0x7E0154, 4);
+  pf_w8(0x7E1040, 0x02);
+  for (int slot = 0; slot < 8; slot++) {
+    uint32_t base = 0x7E1000u + 0x100u * (uint32_t)slot;
+    pf_w8(base + 0x12, DRIVERS[slot]);
+    pf_w8(base + 0xC1, slot < 4 ? 0x82 : 0x81);
+    pf_w16(0x7E010E + 2u * (uint32_t)slot, RANKS[slot]);
+  }
+  pf_w8(0x7E10F0, 6);
+  pf_w8(0x7E11F0, 9);
+  pf_w8(0x7E0E00, 7);
+  pf_w8(0x7E0D71, 0xC0);
+  pf_w8(0x7E0D70, 4);
+  pf_w8(0x7E0101, 0x99);
+  pf_w8(0x7E0102, 0x45);
+  pf_w8(0x7E0104, 0x00);
+  bcd3(0x7E1D20, 0x38, 0x24, 0x00);
+  bcd3(0x7E1D24, 0x45, 0x17, 0x00);
+}
+
+int main(int argc, char **argv) {
+  if (argc < 2) return 2;
+  racing();
+  CHECK(pf_load(argv[1], "super-mario-kart", SD_CART_HIROM));
+  const char *j = fx_tick(1);
+  CHECK_PATH(j, "screen", "race");
+  CHECK_PATH(j, "ui.navigate", "race");
+  CHECK_PATH(j, "cup", "MUSHROOM CUP");
+  CHECK_PATH(j, "cc", "100cc");
+  CHECK_PATH(j, "course", "DONUT PLAINS 1");
+  CHECK_PATH(j, "round", "ROUND 2");
+  CHECK_PATH(j, "lives", "3");
+  CHECK_PATH(j, "place", "2");
+  CHECK_PATH(j, "suffix", "nd");
+  CHECK_PATH(j, "lap", "3/5");
+  CHECK_PATH(j, "coins", "07");
+  CHECK_PATH(j, "item", "GREEN SHELL");
+  CHECK_PATH(j, "time", "0'45\\\"99");
+  CHECK_LEN(j, "laps", 2);
+  CHECK_PATH(j, "laps[0].time", "0'24\\\"38");
+  CHECK_PATH(j, "laps[1].best", "true");
+  CHECK_LEN(j, "standings", 8);
+  CHECK_PATH(j, "standings[0].name", "DK JR");
+  CHECK_PATH(j, "standings[0].pos", "1");
+  CHECK_PATH(j, "standings[1].name", "MARIO");
+  CHECK_PATH(j, "standings[1].you", "true");
+  CHECK_PATH(j, "standings[1].lap", "3");
+  CHECK_PATH(j, "standings[3].top", "true");
+  CHECK_PATH(j, "standings[4].top", "false");
+  CHECK_PATH(j, "isGP", "true");
+  CHECK_PATH(j, "isRace", "true");
+  CHECK_PATH(j, "totalShown", "0'45\\\"99");
+  CHECK_PATH(j, "cupStandings[0].name", "DK JR");
+  CHECK_PATH(j, "cupStandings[0].points", "9");
+  CHECK_PATH(j, "cupStandings[1].name", "MARIO");
+  CHECK_PATH(j, "cupStandings[2].name", "PEACH");
+
+  /* Finished: total time, and the first records for this course. */
+  pf_w8(0x7E10C1, 0x85);
+  bcd3(0x7E1D28, 0x76, 0x18, 0x00);
+  bcd3(0x7E1D2C, 0x22, 0x18, 0x00);
+  bcd3(0x7E1D30, 0x09, 0x19, 0x00);
+  bcd3(0x7E1D34, 0x90, 0x37, 0x01);
+  j = fx_tick(2);
+  CHECK_PATH(j, "finished", "true");
+  CHECK_LEN(j, "laps", 5);
+  CHECK_PATH(j, "total", "1'37\\\"90");
+  CHECK_PATH(j, "recordLap", "0'17\\\"45");
+  CHECK_PATH(j, "recordRace", "1'37\\\"90");
+  CHECK_PATH(j, "newRecord", "true");
+  CHECK_LEN(j, "records", 1);
+  CHECK_PATH(j, "records[0].course", "DONUT PLAINS 1");
+
+  CHECK_PATH(j, "totalShown", "1'37\\\"90");
+
+  /* The results screen opens the cup page in Grand Prix only. */
+  pf_w8(0x7E0036, 0x0A);
+  j = fx_tick(3);
+  CHECK_PATH(j, "screen", "results");
+  CHECK_PATH(j, "ui.navigate", "cup");
+  pf_w8(0x7E0036, 0x02);
+  fx_tick(20);
+  pf_w8(0x7E002C, 0x04); /* Time Trial: no cup page */
+  pf_w8(0x7E0036, 0x0A);
+  j = fx_tick(21);
+  CHECK_PATH(j, "isGP", "false");
+  CHECK_PATH(j, "isRace", "false"); /* Time Trial: no standings, place or laps */
+  CHECK_LEN(j, "ui", -1);
+
+  /* Battle mode: also hidden. */
+  pf_w8(0x7E002C, 0x06);
+  pf_w8(0x7E0036, 0x0E);
+  j = fx_tick(22);
+  CHECK_PATH(j, "screen", "battle");
+  CHECK_PATH(j, "isRace", "false");
+  pf_w8(0x7E002C, 0x02); /* Match Race shows them */
+  pf_w8(0x7E0036, 0x02);
+  CHECK_PATH(fx_tick(23), "isRace", "true");
+
+  pf_w8(0x7E0036, 0x04);
+  j = fx_tick(4);
+  CHECK_PATH(j, "ready", "false");
+  sd_script_unload();
+  TEST_EXIT("pack_super_mario_kart");
+}

@@ -15,7 +15,10 @@ object BundledPackCases {
         "super-mario-world" to "level",
         "super-mario-world" to "world",
         "super-castlevania-4" to "status",
-        "super-castlevania-4" to "boss"
+        "super-castlevania-4" to "boss",
+        "super-mario-kart" to "race",
+        "super-mario-kart" to "cup",
+        "super-mario-kart" to "records"
     )
 
     /** Each pack's first page. */
