@@ -54,4 +54,14 @@ class LayoutWidgetsTest {
         assertTrue(refused("""$cells"palette":{"ab":"#000"}}""").contains("one character"))
         assertTrue(refused("""$cells"palette":{"a":"nope"}}""").contains("colour"))
     }
+
+    fun parsesListKeys() {
+        val keyed = LayoutParser.parse(
+            """{"type":"list","items":"${'$'}xs","key":"${'$'}id","template":{"type":"text","text":"{id}"}}"""
+        ) as Widget.ItemList
+        assertEquals("id", keyed.key)
+        val plain =
+            LayoutParser.parse("""{"type":"list","items":"${'$'}xs","template":{"type":"text"}}""") as Widget.ItemList
+        assertNull(plain.key)
+    }
 }

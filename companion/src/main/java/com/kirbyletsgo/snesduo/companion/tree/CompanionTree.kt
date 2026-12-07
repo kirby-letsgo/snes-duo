@@ -505,8 +505,8 @@ class CompanionTree(
     // ---- list -----------------------------------------------------------------------
 
     /**
-     * Data-driven repeat: rebuilds item nodes only when the resolved list's length
-     * changes; otherwise just re-binds each existing item with its new values.
+     * Data-driven repeat. Unkeyed: rebuilds item nodes only when the list's length changes, otherwise re-binds each
+     * by index. Keyed (`key`): nodes are matched to items by key and moved, so reordering keeps each row's node.
      */
     private fun buildList(node: CompanionNode, widget: Widget.ItemList) {
         node.managesChildren = true
@@ -514,12 +514,16 @@ class CompanionTree(
         empty.text = widget.emptyText.orEmpty()
         empty.hiddenByBinding = true // the binding below decides on the first update
         val items = mutableListOf<CompanionNode>()
+        val byKey = HashMap<String, CompanionNode>()
         node.bindings += { ctx ->
             // Items resolve against the current list item first, then the snapshot root,
             // so a nested list can iterate its parent item's own list (e.g. `$moves`).
             val snapshotRoot = if (ctx is ScopedValues) ctx.root else ctx
             val values = Binding.asList(Binding.resolve(widget.itemsPath, ctx))
-            if (values.size != items.size) {
+            val keyPath = widget.key
+            if (keyPath != null) {
+                syncKeyed(node, widget, keyPath, values, snapshotRoot, byKey, items)
+            } else if (values.size != items.size) {
                 for (item in items) remove(item)
                 items.clear()
                 repeat(values.size) { items += inflate(widget.template, node) }
@@ -530,6 +534,37 @@ class CompanionTree(
                 updateNode(item, ScopedValues(item = values.getOrNull(index), index = index, root = snapshotRoot))
             }
         }
+    }
+
+    /** Puts [items] in the order of [values]' keys: reuses nodes by key, inflates new keys, removes vanished ones. */
+    private fun syncKeyed(
+        node: CompanionNode,
+        widget: Widget.ItemList,
+        keyPath: String,
+        values: List<Any?>,
+        root: Any?,
+        byKey: MutableMap<String, CompanionNode>,
+        items: MutableList<CompanionNode>
+    ) {
+        val keys = LinkedHashSet<String>()
+        values.forEachIndexed { index, value ->
+            val raw = Binding.interpolate("{$keyPath}", ScopedValues(item = value, index = index, root = root))
+            keys += if (raw.isEmpty() || raw in keys) "$INDEX_KEY$index" else raw
+        }
+        for (key in byKey.keys - keys) byKey.remove(key)?.let { remove(it) }
+        val ordered = keys.map { key -> byKey.getOrPut(key) { inflate(widget.template, node) } }
+        if (ordered == items) return
+        for (item in ordered) {
+            node.children.remove(item)
+            node.style.remove(item.style)
+        }
+        for (item in ordered) {
+            node.children += item
+            node.style.add(item.style)
+        }
+        items.clear()
+        items += ordered
+        markDirty(node)
     }
 
     private fun remove(node: CompanionNode) {
@@ -628,6 +663,9 @@ class CompanionTree(
         private const val MAX_HELD_SCRIPT_UI = 8
         private val PIP_FULL = setOf("full")
         private val PIP_EMPTY = setOf("empty")
+
+        /** Prefix of index fallback keys; a NUL can't come from a binding's text. */
+        private const val INDEX_KEY = "\u0000#"
 
         /** The bitmap for a `cells` string, or null when it's empty. */
         internal fun cellsImage(cells: String, columns: Int, palette: Map<Char, Int>): PixelImage? {

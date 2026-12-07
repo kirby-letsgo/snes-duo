@@ -178,7 +178,9 @@ sealed class Widget {
         val template: Widget,
         val emptyText: String?,
         override val visibleIf: String?,
-        override val meta: WidgetMeta = WidgetMeta.NONE
+        override val meta: WidgetMeta = WidgetMeta.NONE,
+        /** Binding path naming each item (`"key": "id"`): nodes follow their item when the list reorders. */
+        val key: String? = null
     ) : Widget()
 
     /**
@@ -341,7 +343,8 @@ object LayoutParser {
                     itemsPath = bindingKey(obj.optString("items", "")),
                     template = parseWidget(templateObj, warnings),
                     emptyText = if (obj.has("empty")) obj.getString("empty") else null,
-                    visibleIf = visibleIf
+                    visibleIf = visibleIf,
+                    key = if (obj.has("key")) bindingKey(obj.getString("key")) else null
                 )
             }
             "box" -> {
