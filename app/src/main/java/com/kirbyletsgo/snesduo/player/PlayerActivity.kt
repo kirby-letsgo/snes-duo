@@ -35,8 +35,8 @@ import com.kirbyletsgo.snesduo.launch.LaunchTarget
 import com.kirbyletsgo.snesduo.packs.CompanionGame
 import com.kirbyletsgo.snesduo.player.companion.CompanionInput
 import com.kirbyletsgo.snesduo.player.companion.CompanionSession
-import com.kirbyletsgo.snesduo.player.companion.ConsentAnswer
 import com.kirbyletsgo.snesduo.player.companion.ConsentDialog
+import com.kirbyletsgo.snesduo.player.companion.ConsentPrompt
 import com.kirbyletsgo.snesduo.player.companion.ConsentRequest
 import com.kirbyletsgo.snesduo.player.companion.ConsentSources
 import com.kirbyletsgo.snesduo.player.companion.FocusReclaim
@@ -103,8 +103,9 @@ class PlayerActivity : ComponentActivity() {
     private var menu: QuickMenuModel? = null
     private var menuState by mutableStateOf<QuickMenuState?>(null)
 
-    /** The consent question on screen (the game is paused meanwhile); null when none. */
+    /** The consent question on screen (the game is paused meanwhile); null when none. Set by [consentPrompt]. */
     private var consentRequest by mutableStateOf<ConsentRequest?>(null)
+    private val consentPrompt = ConsentPrompt(ConsentHost())
 
     /** A save/load the menu is waiting for; menu input is ignored until it answers (or times out). */
     private var commandPending = false
@@ -227,7 +228,7 @@ class PlayerActivity : ComponentActivity() {
             companion = session.runtime
         ).also {
             it.ffSpeed = global.ffSpeed
-            it.paused = !isStarted() || menu != null
+            it.paused = GamePause.paused(isStarted(), menu != null, consentRequest != null)
             it.start()
         }
         session.start(companionGame, started = isStarted()) // settings may finish loading in the background
@@ -266,7 +267,7 @@ class PlayerActivity : ComponentActivity() {
     // display must not pause the game.
     override fun onStart() {
         super.onStart()
-        emu?.paused = menu != null || consentRequest != null
+        emu?.paused = GamePause.paused(started = true, menuOpen = menu != null, asking = consentRequest != null)
         gameView?.onResume()
         companion?.onStart()
     }
@@ -301,8 +302,8 @@ class PlayerActivity : ComponentActivity() {
 
     private val reclaimFocus = Runnable {
         val editing = companion?.controller?.isEditingText == true
-        val overlay = menu != null || consentRequest != null
-        if (FocusReclaim.shouldReclaim(isStarted(), isFinishing, topResumed, overlay, editing)) {
+        val asking = consentRequest != null
+        if (FocusReclaim.shouldReclaim(isStarted(), isFinishing, topResumed, menu != null, editing, asking)) {
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(display?.displayId ?: Display.DEFAULT_DISPLAY)
             startActivity(bringForward(this), options.toBundle())
         }
@@ -437,7 +438,7 @@ class PlayerActivity : ComponentActivity() {
         menuState = null
         commandPending = false
         joystick.onMenuClosed()
-        emu?.paused = !isStarted() || consentRequest != null
+        emu?.paused = GamePause.paused(isStarted(), menuOpen = false, asking = consentRequest != null)
     }
 
     private fun refreshMenu() {
@@ -482,25 +483,26 @@ class PlayerActivity : ComponentActivity() {
     // Companion pack consent
 
     /**
-     * Asks whether a pack may change the game: pauses it and shows [request] over it until the player answers. The
-     * tap that needs the answer waits meanwhile and runs once it's stored. A second question while one is showing is
-     * the same pack's (one pack per game) and is answered by the one on screen.
+     * Asks whether a pack may change the game ([ConsentPrompt]): the game pauses and [request] shows over it until
+     * the player answers. The tap that needs the answer waits meanwhile and runs once it's stored.
      */
-    private fun askConsent(request: ConsentRequest) {
-        if (isFinishing || isDestroyed) {
-            request.answer(ConsentAnswer.NOT_NOW)
-            return
-        }
-        if (consentRequest != null) return
-        mapper?.releaseAll()
-        emu?.paused = true
-        consentRequest = request.copy(answer = { answer ->
-            if (consentRequest != null) {
-                consentRequest = null
-                emu?.paused = !isStarted() || menu != null
+    private fun askConsent(request: ConsentRequest) = consentPrompt.ask(request)
+
+    private inner class ConsentHost : ConsentPrompt.Host {
+        override val finishing: Boolean get() = isFinishing || isDestroyed
+
+        override fun showing(request: ConsentRequest?) {
+            consentRequest = request
+            if (request != null) {
+                mapper?.releaseAll()
+                emu?.paused = true
+                // With the companion activity on top (Thor, game on the bottom screen), controller focus must come
+                // back to this window, or nothing can answer the dialog.
+                keepFocusOnGame()
+            } else {
+                emu?.paused = GamePause.paused(isStarted(), menu != null, asking = false)
             }
-            request.answer(answer)
-        })
+        }
     }
 
     // Actions
