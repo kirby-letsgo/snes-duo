@@ -49,7 +49,13 @@ class AppGraph(private val app: Application) {
 
     /** Installed companion packs and their per-game data. Does file IO: call off the main thread. */
     val packs: PackLibrary by lazy {
-        PackLibrary(File(app.filesDir, "packs"), File(app.filesDir, "pack-data"), File(app.cacheDir, "pack-import"))
+        PackLibrary(
+            packsDir = File(app.filesDir, "packs"),
+            dataDir = File(app.filesDir, "pack-data"),
+            cacheDir = File(app.cacheDir, "pack-import"),
+            // Not in the cache: Android may clear that while a game runs from it.
+            runDir = File(app.noBackupFilesDir, "pack-run")
+        )
     }
 }
 

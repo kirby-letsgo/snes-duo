@@ -167,6 +167,46 @@ class PackLibraryTest {
         assertEquals(false, library.delete("exact"))
     }
 
+    @Test fun `a running game uses its own copy of the pack, fixed when it was prepared`() {
+        pack("exact", """{"crc32":["0000ABCD"]}""", script = "local m = pack.require('mod')")
+        File(tmp.root, "packs/exact/mod.lua").writeText("return 1")
+        val ready = library.prepare(game(null)) as PreparedPack.Ready
+        val copy = ready.runtime!!.dir
+        assertTrue(copy.path.startsWith(File(tmp.root, "cache/running").path))
+        assertEquals(copy, ready.pack.dir)
+        File(tmp.root, "packs/exact/mod.lua").writeText("return 2") // changed after prepare
+        assertEquals("return 1", File(copy, "mod.lua").readText())
+        assertEquals(PackLibrary.fingerprintDir(copy), ready.fingerprint)
+        assertTrue(ready.fingerprint != library.fingerprint("exact"))
+        // The next game's prepare replaces the previous copy.
+        val next = library.prepare(game(null)) as PreparedPack.Ready
+        assertTrue(!copy.exists())
+        assertEquals("return 2", File(next.runtime!!.dir, "mod.lua").readText())
+    }
+
+    @Test fun `the copy skips symlinks`() {
+        pack("exact", """{"crc32":["0000ABCD"]}""")
+        val outside = File(tmp.root, "secret.txt").apply { writeText("x") }
+        Files.createSymbolicLink(File(tmp.root, "packs/exact/link.txt").toPath(), outside.toPath())
+        val ready = library.prepare(game(null)) as PreparedPack.Ready
+        assertTrue(!File(ready.pack.dir, "link.txt").exists())
+    }
+
+    @Test fun `a chosen pack that exists but is broken shows its problem instead of falling back`() {
+        pack("exact", """{"crc32":["0000ABCD"]}""")
+        File(tmp.root, "packs/chosen").mkdirs()
+        File(tmp.root, "packs/chosen/manifest.json").writeText("{ not json")
+        val problem = library.prepare(game("chosen")) as PreparedPack.Problem
+        assertEquals("chosen", problem.packName)
+        assertEquals("manifest.json", problem.problem.file)
+        // Truly gone: automatic.
+        assertEquals("exact", (library.prepare(game("gone")) as PreparedPack.Ready).pack.manifest.id)
+    }
+
+    @Test fun `a pack folder that is gone when copied is no pack, not a problem card`() {
+        assertNull(library.snapshot("missing"))
+    }
+
     @Test fun `problem type is the loader's`() {
         assertEquals(PackProblem("a", "b"), PreparedPack.Problem("n", PackProblem("a", "b")).problem)
     }

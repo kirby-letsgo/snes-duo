@@ -18,6 +18,7 @@ import java.nio.file.Files
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.UUID
 
 /** game_settings.packId value for "no companion for this game" (null means automatic). */
 const val PACK_NONE = ""
@@ -28,19 +29,25 @@ sealed interface PreparedPack {
 
     data class Problem(val packName: String, val problem: PackProblem) : PreparedPack
 
-    /** [runtime] is null for a pack without a script (a static layout). */
-    class Ready(val pack: LoadedPack, val runtime: RuntimePack?) : PreparedPack
+    /**
+     * [runtime] is null for a pack without a script (a static layout). [pack] and [runtime] read the session's own
+     * copy of the pack, whose [fingerprint] (see [PackLibrary.fingerprintDir]) is exactly the code that runs.
+     */
+    class Ready(val pack: LoadedPack, val runtime: RuntimePack?, val fingerprint: String? = null) : PreparedPack
 }
 
 /**
  * Installed packs ([packsDir]/<id>), their per-game store data ([dataDir]/<id>/<CRC32>.json), and imports (copied
- * through [cacheDir]). Does file IO: call off the main thread.
+ * through [cacheDir]). A game runs its own copy of its pack ([runDir]), taken when it's prepared, so importing or
+ * deleting packs while it plays can't change the code, modules or images it uses. Does file IO: call off the main
+ * thread.
  */
 class PackLibrary(
     private val packsDir: File,
     private val dataDir: File,
     private val cacheDir: File,
-    private val maxZipBytes: Long = 32L * 1024 * 1024
+    private val maxZipBytes: Long = 32L * 1024 * 1024,
+    private val runDir: File = File(cacheDir, "running")
 ) {
     val store = PackStore(packsDir)
 
@@ -51,9 +58,16 @@ class PackLibrary(
         else -> store.byId(choice) ?: store.forGame(crc32, headerTitle).automatic
     }
 
+    /**
+     * The pack [game] shows, read from a fresh copy (the previous game's copy is removed). A chosen pack that exists
+     * but can't be read is a [PreparedPack.Problem]; one that's gone falls back to automatic; a pack that vanishes
+     * while being copied is [PreparedPack.None].
+     */
     fun prepare(game: CompanionGame): PreparedPack {
+        brokenChoice(game.packChoice)?.let { return it }
         val manifest = resolve(game.packChoice, game.crc32, game.headerTitle) ?: return PreparedPack.None
-        return when (val result = PackLoader.load(store.dir(manifest.id))) {
+        val copy = snapshot(manifest.id) ?: return PreparedPack.None
+        return when (val result = PackLoader.load(copy)) {
             is PackLoader.Result.Failed -> PreparedPack.Problem(manifest.name, result.problem)
             is PackLoader.Result.Ok -> {
                 val pack = result.pack
@@ -67,9 +81,47 @@ class PackLibrary(
                         readStore(manifest.id, game.crc32)
                     )
                 }
-                PreparedPack.Ready(pack, runtime)
+                PreparedPack.Ready(pack, runtime, fingerprintDir(copy))
             }
         }
+    }
+
+    /** A chosen pack whose folder is there but whose manifest can't be read: its problem, not a silent fallback. */
+    private fun brokenChoice(choice: String?): PreparedPack.Problem? {
+        if (choice == null || choice == PACK_NONE || !PackManifest.isValidId(choice)) return null
+        if (store.byId(choice) != null || !store.dir(choice).isDirectory) return null
+        val failed = PackLoader.load(store.dir(choice)) as? PackLoader.Result.Failed ?: return null
+        return PreparedPack.Problem(choice, failed.problem)
+    }
+
+    /**
+     * Copies installed pack [packId] to a new folder under [runDir] (regular files only; symlinks are skipped),
+     * removing earlier copies first. Runs under the install lock, so the pack can't change mid-copy. Null when the
+     * pack is gone or can't be copied. Internal for tests.
+     */
+    internal fun snapshot(packId: String): File? = PackInstaller.locked {
+        val source = store.dir(packId)
+        if (!PackManifest.isValidId(packId) || !source.isDirectory) {
+            null
+        } else {
+            runDir.listFiles()?.forEach { it.deleteRecursively() }
+            val target = File(runDir, "$packId-${UUID.randomUUID()}")
+            try {
+                copyRegularFiles(source, target)
+                target
+            } catch (ignored: IOException) {
+                target.deleteRecursively()
+                null
+            }
+        }
+    }
+
+    private fun copyRegularFiles(source: File, target: File) {
+        target.mkdirs()
+        source.walkTopDown()
+            .onEnter { it == source || !Files.isSymbolicLink(it.toPath()) }
+            .filter { !Files.isSymbolicLink(it.toPath()) && it.isFile }
+            .forEach { file -> file.copyTo(File(target, file.relativeTo(source).path)) }
     }
 
     /** Copies the zip [open] provides (at most [maxZipBytes]) and installs it; throws InstallException with why. */
