@@ -19,7 +19,9 @@ class LoadedPack(
     val styles: List<Stylesheet>,
     val script: ByteArray?,
     /** Layout/CSS problems that were skipped (logged for pack authors, not shown). */
-    val warnings: List<String>
+    val warnings: List<String>,
+    /** The pack's `assets/<name>.atlas.json` sheets by name. */
+    val atlases: Map<String, PixelAtlas> = emptyMap()
 )
 
 /**
@@ -35,6 +37,7 @@ object PackLoader {
     }
 
     private const val MANIFEST = "manifest.json"
+    private const val ASSETS = "assets"
 
     /** Carries the first problem out of [loadOrFail]. */
     private class ProblemException(val problem: PackProblem, cause: Throwable? = null) :
@@ -72,7 +75,25 @@ object PackLoader {
             sheet
         }
         val script = manifest.scriptFile?.let { path -> readBytes(dir, path) }
-        return LoadedPack(manifest, dir, layout.root, styles, script, warnings)
+        return LoadedPack(manifest, dir, layout.root, styles, script, warnings, loadAtlases(dir))
+    }
+
+    /** Every `assets/<name>.atlas.json`, parsed; a bad name or sheet is a problem naming the file. */
+    private fun loadAtlases(dir: File): Map<String, PixelAtlas> {
+        val files = File(dir, ASSETS).listFiles { f -> f.isFile && f.name.endsWith(PixelAtlas.SUFFIX) }.orEmpty()
+        return files.sortedBy { it.name }.associate { file ->
+            val path = "$ASSETS/${file.name}"
+            val name = file.name.removeSuffix(PixelAtlas.SUFFIX)
+            if (!PixelAtlas.isValidName(name)) fail(path, "atlas names are 1-32 of a-z, 0-9 and '-'")
+            val text = read(dir, path)
+            name to parsing(path) {
+                try {
+                    PixelAtlas.parse(text)
+                } catch (e: PixelAtlas.InvalidAtlasException) {
+                    fail(path, e.message ?: "invalid")
+                }
+            }
+        }
     }
 
     /**
