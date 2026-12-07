@@ -14,7 +14,7 @@ local GEAR = {
 }
 -- The six rows the board's status page shows (indices into GEAR).
 local SHORT = { 1, 2, 3, 4, 7, 9 }
-local RESERVE = { [0] = "", "AUTO", "MANUAL" }
+local RESERVE = { [0] = "", "AUTO", "MANUAL ?" } -- 2 (manual) is unverified
 
 -- Only Crateria (0) and Ceres (6) were seen in the research run; the rest carry a "?".
 local function area_name(a)
@@ -49,15 +49,14 @@ local function ammo(label, cur_addr, max_addr)
 end
 
 -- 64 x 32 cells: '1' explored, '2' Samus, '0' unexplored. Rebuilt only when the bits or Samus's cell change.
-local map_key, map_cells = nil, ""
+local map_raw, map_sx, map_sy, map_cells = nil, nil, nil, ""
 
 local function explored_map()
   local raw = mem.bytes(MAP, 256)
   if not raw then return "" end
   local sx = u16(0x7E07A1) + (u16(0x7E0AF6) >> 8)
   local sy = u16(0x7E07A3) + (u16(0x7E0AFA) >> 8) + 1 -- the explored map's first row is padding
-  local key = raw .. sx .. "," .. sy
-  if key == map_key then return map_cells end
+  if raw == map_raw and sx == map_sx and sy == map_sy then return map_cells end
   local b = { string.byte(raw, 1, 256) }
   local cells, n = {}, 0
   for r = 0, 31 do
@@ -71,7 +70,7 @@ local function explored_map()
       end
     end
   end
-  map_key, map_cells = key, table.concat(cells)
+  map_raw, map_sx, map_sy, map_cells = raw, sx, sy, table.concat(cells)
   return map_cells
 end
 

@@ -109,6 +109,19 @@ int main(int argc, char **argv) {
   j = fx_tick(11);
   CHECK_PATH(j, "ready", "false");
   CHECK_LEN(j, "ui", -1);
+
+  /* Back in play: manual reserve (unverified) carries a "?", and moving Samus one cell right
+   * rebuilds the cached map. */
+  pf_w16(0x7E0998, 0x08);
+  pf_w16(0x7E09C0, 2);
+  pf_w16(0x7E0AF6, 0x0500);
+  j = fx_tick(12);
+  CHECK_PATH(j, "reserve", "40/100 MANUAL ?");
+  CHECK(pf_json_get(j, "map", map, sizeof(map)));
+  CHECK(map[2 * 64 + 28] == '2' && map[2 * 64 + 27] != '2');
+  pf_w16(0x7E0AF6, 0x0400);
+  CHECK(pf_json_get(fx_tick(13), "map", map, sizeof(map)));
+  CHECK(map[2 * 64 + 27] == '2' && map[2 * 64 + 28] != '2');
   sd_script_unload();
   TEST_EXIT("pack_super_metroid");
 }

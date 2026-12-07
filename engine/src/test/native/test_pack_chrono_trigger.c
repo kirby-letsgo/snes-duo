@@ -81,6 +81,17 @@ int main(int argc, char **argv) {
   CHECK_PATH(j, "items[2].slot", "2");
   CHECK_LEN(j, "ui", -1);
 
+  /* The cached inventory follows a changed count and a new item. */
+  pf_w8(0x7E2500, 4);
+  pf_w8(0x7E2403, 0xBD);
+  pf_w8(0x7E2503, 1);
+  j = fx_tick(2);
+  CHECK_LEN(j, "items", 4);
+  CHECK_PATH(j, "items[0].count", "4");
+  CHECK_PATH(j, "items[3].slot", "3");
+  pf_w8(0x7E2403, 0);
+  pf_w8(0x7E2500, 5);
+
   /* A battle: party HP comes from the battle block, one live enemy in slot 6. */
   pf_w8(0x7E0117, 0x01);
   pf_w8(0x7E5E2D, 0x00);
@@ -92,7 +103,7 @@ int main(int argc, char **argv) {
   pf_w8(0x7E612D, 0x92);
   pf_w16(0x7E6130, 59);
   pf_w16(0x7E6132, 76);
-  j = fx_tick(2);
+  j = fx_tick(3);
   CHECK_PATH(j, "screen", "battle");
   CHECK_PATH(j, "ui.navigate", "battle");
   CHECK_PATH(j, "heroes[0].hp", "61");
@@ -101,33 +112,33 @@ int main(int argc, char **argv) {
   CHECK_PATH(j, "enemies[0].hp", "59");
   CHECK_PATH(j, "enemies[0].hpMax", "76");
   pf_w8(0x7E0117, 0x00);
-  j = fx_tick(3);
+  j = fx_tick(4);
   CHECK_PATH(j, "ui.back", "true");
 
   /* A leader whose record isn't plausible (level 0: zeroed WRAM before a game is loaded) means no
    * game. */
   pf_w8(0x7E2600 + 0x12, 0);
-  j = fx_tick(4);
+  j = fx_tick(5);
   CHECK_PATH(j, "ready", "false");
   CHECK_PATH(j, "screen", "title");
   pf_w8(0x7E2600 + 0x12, 11);
   pf_w16(0x7E2600 + 0x05, 0); /* max HP 0: also implausible */
-  j = fx_tick(5);
+  j = fx_tick(6);
   CHECK_PATH(j, "ready", "false");
   pf_w16(0x7E2600 + 0x05, 232);
 
   /* An empty party shows the waiting card too. */
   pf_w8(0x7E2980, 0x80);
   pf_w8(0x7E2981, 0x80);
-  j = fx_tick(6);
+  j = fx_tick(7);
   CHECK_PATH(j, "ready", "false");
   CHECK_PATH(j, "waiting", "true");
 
   /* No game loaded: the battle flag (noise) switches no page, rising or falling. */
   pf_w8(0x7E0117, 0x01);
-  CHECK_LEN(fx_tick(7), "ui", -1);
-  pf_w8(0x7E0117, 0x00);
   CHECK_LEN(fx_tick(8), "ui", -1);
+  pf_w8(0x7E0117, 0x00);
+  CHECK_LEN(fx_tick(9), "ui", -1);
   sd_script_unload();
   TEST_EXIT("pack_chrono_trigger");
 }

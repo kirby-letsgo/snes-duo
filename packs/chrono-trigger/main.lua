@@ -82,9 +82,13 @@ local function battle(active)
   return heroes, enemies
 end
 
+-- The inventory list, rebuilt only when the id or count bytes change (most ticks they don't).
+local inv_ids, inv_counts, inv_list = nil, nil, {}
+
 local function inventory()
   local ids, counts = mem.bytes(INV_IDS, 256), mem.bytes(INV_COUNTS, 256)
   if not ids or not counts then return {} end
+  if ids == inv_ids and counts == inv_counts then return inv_list end
   local idv, countv = { string.byte(ids, 1, 256) }, { string.byte(counts, 1, 256) }
   local out = {}
   for slot = 1, 256 do
@@ -92,6 +96,7 @@ local function inventory()
       out[#out + 1] = { slot = slot - 1, name = Items.name(idv[slot]), count = countv[slot] }
     end
   end
+  inv_ids, inv_counts, inv_list = ids, counts, out
   return out
 end
 
