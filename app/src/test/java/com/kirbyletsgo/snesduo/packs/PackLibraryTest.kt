@@ -267,6 +267,8 @@ class PackLibraryTest {
         assertTrue(ready.byTitle)
         // Chosen by the player, it's their call: no note.
         assertEquals(false, (library.prepare(game("titled")) as PreparedPack.Ready).byTitle)
+        // A chosen pack that's gone falls back to the automatic title match: the note shows.
+        assertTrue((library.prepare(game("gone")) as PreparedPack.Ready).byTitle)
         pack("titled2", """{"title":["SUPER GAME"]}""")
         assertEquals(PreparedPack.None, library.prepare(game(null)))
     }

@@ -10,9 +10,11 @@ import com.kirbyletsgo.snesduo.companion.runtime.ScriptResult
 import com.kirbyletsgo.snesduo.packs.CompanionGame
 import com.kirbyletsgo.snesduo.packs.PackLibrary
 import java.io.File
+import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -59,6 +61,10 @@ class CompanionSessionTest {
 
     private val game = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** Like lifecycleScope but resuming through the looper, so a test can cancel between IO and the result. */
+    private val screenScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val host = FakeHost()
     private val library by lazy {
         val packs = File(tmp.root, "packs")
@@ -158,5 +164,69 @@ class CompanionSessionTest {
         idle()
         library.sweep()
         assertEquals(0, copies.list()!!.size)
+    }
+
+    private fun copies() = File(tmp.root, "cache/running").list().orEmpty().size
+
+    @Test fun `a game that never ran a frame releases its copy when the screen closes`() {
+        // ROM load failure or core-lock timeout: GameSession.close never runs, so no shutdown comes.
+        ShadowDisplayManager.addDisplay("w480dp-h640dp")
+        session.start(demo)
+        idle()
+        assertEquals(1, copies())
+        session.close()
+        idle()
+        library.sweep()
+        assertEquals(0, copies())
+        frames(1L..3L) // a late frame must not load the released copy
+        assertTrue(host.log.isEmpty())
+    }
+
+    @Test fun `a prepare whose coroutine was cancelled still hands its copy over for release`() {
+        ShadowDisplayManager.addDisplay("w480dp-h640dp")
+        val queued = ArrayDeque<Runnable>()
+        val held = CompanionSession(
+            game,
+            screenScope,
+            library,
+            appScope, // graph.writes outlives the screen
+            CompanionInput(onKey = { false }, onMotion = { false }, onBecameTop = {}),
+            fps = { 60.0 },
+            host = host,
+            io = Executor { queued.addLast(it) }.asCoroutineDispatcher()
+        )
+        held.start(demo)
+        idle()
+        while (queued.isNotEmpty()) queued.removeFirst().run() // the IO work finishes...
+        screenScope.cancel() // ...but lifecycleScope is cancelled (before onDestroy) before the result is handled
+        idle()
+        assertEquals(1, copies())
+        assertTrue(held.controller.content !is CompanionController.Content.Pack)
+        held.close()
+        while (queued.isNotEmpty()) queued.removeFirst().run()
+        library.sweep()
+        assertEquals(0, copies())
+    }
+
+    @Test fun `a copy prepared after the screen closed is released at once`() {
+        ShadowDisplayManager.addDisplay("w480dp-h640dp")
+        val queued = ArrayDeque<Runnable>()
+        val held = CompanionSession(
+            game,
+            screenScope,
+            library,
+            appScope, // graph.writes outlives the screen
+            CompanionInput(onKey = { false }, onMotion = { false }, onBecameTop = {}),
+            fps = { 60.0 },
+            host = host,
+            io = Executor { queued.addLast(it) }.asCoroutineDispatcher()
+        )
+        held.start(demo)
+        idle()
+        held.close()
+        while (queued.isNotEmpty()) queued.removeFirst().run()
+        idle()
+        library.sweep()
+        assertEquals(0, copies())
     }
 }

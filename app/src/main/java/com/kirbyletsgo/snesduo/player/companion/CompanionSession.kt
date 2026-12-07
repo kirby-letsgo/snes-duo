@@ -57,11 +57,14 @@ class CompanionSession(
     private var windows: CompanionWindows? = null
     private var game: CompanionGame? = null
     private var prepared = false
-    private var closed = false
 
-    /** The pack copy this session shows (and its script reads); released when neither needs it any more. */
+    /**
+     * The pack copy this session shows (and its script reads), and whether the session closed. Guarded by
+     * [copyLock]: a copy is adopted on the IO thread, so a prepare whose coroutine was cancelled still hands it over.
+     */
+    private val copyLock = Any()
     private var copy: File? = null
-    private var scriptAttached = false
+    private var closed = false
 
     /**
      * Opens the companion for [game] if there's another display (now or later); on one display nothing runs. While
@@ -85,11 +88,13 @@ class CompanionSession(
 
     /** The player is going away. The emulation thread shuts the runtime down itself when the game unloads. */
     fun close() {
-        closed = true
+        synchronized(copyLock) { closed = true }
         windows?.close()
         windows = null
-        // A running script still reads its copy until the emulation thread shuts it down (Listener.onShutdown).
-        if (!scriptAttached) releaseCopy()
+        // A loaded script still reads its copy until the emulation thread shuts it down (Listener.onShutdown);
+        // otherwise nothing will load it any more (retired), so it goes now. This covers a prepare that was
+        // cancelled, and a game that never ran a frame (ROM load failure, core-lock timeout).
+        if (!runtime.retire()) releaseCopy()
         runtime.setOnScreen(false)
         worker.shutdown()
     }
@@ -109,12 +114,9 @@ class CompanionSession(
                 runCatching { library.prepare(game) }
                     .onFailure { Log.w(TAG, "Couldn't prepare the companion pack", it) }
                     .getOrDefault(PreparedPack.None)
+                    .also { if (it is PreparedPack.Ready) adopt(it.copy) }
             }
-            if (result is PreparedPack.Ready) copy = result.copy
-            if (closed) {
-                releaseCopy()
-                return@launch
-            }
+            if (synchronized(copyLock) { closed }) return@launch
             when (result) {
                 PreparedPack.None -> controller.showMessage(
                     "No companion pack",
@@ -127,7 +129,6 @@ class CompanionSession(
                         controller.showNotice("Picked automatically: ${PackChoiceRows.ANOTHER_VERSION}.")
                     }
                     result.runtime?.let {
-                        scriptAttached = true
                         runtime.setUi(controller.uiState)
                         runtime.attach(it)
                     }
@@ -136,9 +137,17 @@ class CompanionSession(
         }
     }
 
+    /** Takes [dir] as this session's copy, or releases it at once when the session already closed. IO thread. */
+    private fun adopt(dir: File) {
+        val keep = synchronized(copyLock) {
+            if (!closed) copy = dir
+            !closed
+        }
+        if (!keep) runCatching { library.release(dir) }
+    }
+
     private fun releaseCopy() {
-        val dir = copy ?: return
-        copy = null
+        val dir = synchronized(copyLock) { copy.also { copy = null } } ?: return
         writes.launch(io) { runCatching { library.release(dir) } }
     }
 
@@ -164,10 +173,8 @@ class CompanionSession(
 
         override fun onConsentNeeded(packId: String) = Unit // Plan 4d asks the player
 
-        // Emulation thread: hop to the main thread (the copy field), then release off it (the install lock).
-        override fun onShutdown() {
-            main.post(::releaseCopy)
-        }
+        // Emulation thread: the release itself runs off it (it takes the install lock).
+        override fun onShutdown() = releaseCopy()
     }
 
     private companion object {

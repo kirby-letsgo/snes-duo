@@ -274,4 +274,30 @@ class CompanionRuntimeTest {
         assertEquals(listOf("store:demo:{}", "shutdown"), events.log.takeLast(2))
         assertEquals("unload", host.log.last())
     }
+
+    @Test fun `retired before the first frame, nothing ever loads`() {
+        runtime.attach(pack())
+        assertEquals(false, runtime.retire())
+        frames(1L..3L)
+        assertTrue(host.log.isEmpty())
+    }
+
+    @Test fun `retired with a script loaded, it says so and the shutdown still reports`() {
+        runtime.attach(pack())
+        frames(1L..1L)
+        assertEquals(true, runtime.retire())
+        runtime.shutdown()
+        assertEquals("shutdown", events.log.last())
+        assertEquals(false, runtime.retire())
+    }
+
+    @Test fun `abandoning reports a shutdown without calling the host`() {
+        runtime.attach(pack())
+        frames(1L..1L)
+        host.log.clear()
+        runtime.abandon()
+        assertTrue(host.log.isEmpty())
+        assertEquals("shutdown", events.log.last())
+        assertEquals(false, runtime.retire())
+    }
 }

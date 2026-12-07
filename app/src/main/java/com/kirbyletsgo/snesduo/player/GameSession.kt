@@ -97,7 +97,7 @@ class GameSession(
     private fun switchOff(c: CompanionRuntime, e: Throwable, nativeWorks: Boolean) {
         companion = null
         val message = "Companion stopped: ${e.message}"
-        if (nativeWorks) runCatching { c.shutdown() }
+        if (nativeWorks) runCatching { c.shutdown() } else runCatching { c.abandon() }
         runCatching { c.reportStopped(message) }
         onCompanionError(message)
     }
