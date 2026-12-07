@@ -55,6 +55,7 @@ import com.kirbyletsgo.snesduo.saves.StateSlots
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.settings.VideoSettings
 import com.kirbyletsgo.snesduo.ui.ControllerNav
+import com.kirbyletsgo.snesduo.ui.library.shelf.ShowsGame
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
@@ -75,7 +76,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * reach the companion's windows are handled here as if they reached the game. When a pack's tap first wants to
  * change the game, the game pauses and a controller dialog asks the player here, on the game's screen.
  */
-class PlayerActivity : ComponentActivity() {
+class PlayerActivity :
+    ComponentActivity(),
+    ShowsGame {
     private val frames = FrameExchange()
     private val hotkeys = HotkeyActions(HotkeyHost())
     private val dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)

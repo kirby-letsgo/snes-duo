@@ -26,6 +26,13 @@ interface HostsShelf {
     val drivesChooser: Boolean get() = false
 }
 
+/**
+ * An activity showing a running game or its companion (PlayerActivity, CompanionActivity). While one exists the shelf
+ * stays closed, even when no session is running (a start that failed after the player opened), so the shelf and the
+ * companion never share a screen.
+ */
+interface ShowsGame
+
 /** A game's installed packs and its stored choice (game_settings.packId). */
 data class PackSetup(val choices: PackChoices, val packId: String?)
 
@@ -85,9 +92,15 @@ class LibraryShelf(
     private val held = HashSet<Int>()
     private var current: Hosting? = null
     private var sessionRunning = false
+
+    /** [ShowsGame] activities created and not yet destroyed. */
+    private val gameScreens = HashSet<Activity>()
     private var starting = false
     private var detailsJob: Job? = null
     private var chooserJob: Job? = null
+
+    /** Robolectric can't put a host on a secondary display; tests name a host's display here. */
+    internal var ownerDisplayForTest: ((Activity) -> Int?)? = null
 
     /** Serialises pack-choice writes (a Mutex is fair, so they run in the order they were asked for). */
     private val choosing = Mutex()
@@ -106,6 +119,7 @@ class LibraryShelf(
     }
 
     override fun onActivityDestroyed(activity: Activity) {
+        if (activity in gameScreens) closeForGame { gameScreens.remove(activity) }
         started.remove(activity)
         leaving.filter { it.activity === activity }.forEach(::finishLeaving)
         val host = current?.takeIf { it.activity === activity } ?: return
@@ -115,7 +129,9 @@ class LibraryShelf(
         ui.onScreen = false
     }
 
-    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+        if (activity is ShowsGame) closeForGame { gameScreens += activity }
+    }
 
     override fun onActivityResumed(activity: Activity) = Unit
 
@@ -150,7 +166,7 @@ class LibraryShelf(
         }
     }
 
-    private val closedForGame: Boolean get() = sessionRunning || starting
+    private val closedForGame: Boolean get() = sessionRunning || starting || gameScreens.isNotEmpty()
 
     /** Applies [change]; closing for a game closes every window at once, reopening shows the latest started host. */
     private fun closeForGame(change: () -> Unit) {
@@ -235,6 +251,7 @@ class LibraryShelf(
             return
         }
         leaveChooser() // the chooser is driven by the library's keys; another host can't drive it
+        held.clear() // keys held on the previous host are released there
         val windows = SecondScreenWindows(
             activity,
             SecondScreenWindows.Labels(TAG, owner = activity.javaClass.simpleName, window = "shelf"),
@@ -243,7 +260,10 @@ class LibraryShelf(
         )
         val next = Hosting(activity, windows, (activity as? HostsShelf)?.drivesChooser == true)
         current = next
+        ownerDisplayForTest?.invoke(activity)?.let { windows.ownerDisplayForTest = it }
         windows.open(started = true)
+        // Not the previous host's value: this host may get no window (it's on the other display, or refused).
+        ui.onScreen = windows.isShowing
         if (old != null) {
             leaving += old
             windows.afterFirstFrame(HANDOFF_TIMEOUT_MS) { finishLeaving(old) }
@@ -312,7 +332,11 @@ class LibraryShelf(
             val stored = choosing.withLock {
                 withContext(io) { attempt("store the pack choice") { data.choose(crc32, packId) } } != null
             }
-            if (!stored) note(crc32, "Couldn't save the choice")
+            if (!stored) {
+                note(crc32, "Couldn't save the choice")
+                // The radio moved when A was pressed: put it back on what's really stored.
+                selectedGame()?.takeIf { it.crc32 == crc32 }?.let(::loadChoices)
+            }
             refreshDetails()
         }
     }
@@ -359,7 +383,8 @@ class LibraryShelf(
         if (current?.windows?.isShowing != true) return // onAvailable(true) reads them once there is a window
         detailsJob = scope.launch {
             val details = withContext(io) { attempt("read details of ${game.title}") { data.details(game) } }
-            // The selection may have moved on while this was read.
+            // The selection may have moved on while this was read. Its cancel normally stops a stale read here
+            // already; this check is the second line.
             if (details != null && selectedGame()?.crc32 == game.crc32) ui.details = details
         }
     }

@@ -15,7 +15,9 @@ import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,6 +54,11 @@ class LibraryShelfTest {
 
     class Player : Activity()
 
+    /** PlayerActivity or CompanionActivity as the shelf sees them. */
+    class GameScreen :
+        Activity(),
+        ShowsGame
+
     private class FakeData : ShelfData {
         val gates = HashMap<Long, CompletableDeferred<Unit>>()
         val loads = mutableListOf<Long>()
@@ -64,9 +71,10 @@ class LibraryShelfTest {
 
         fun detailsFor(crc: Long) = ShelfDetails(null, null, PackStatus.Chosen("Pack $crc"))
 
+        /** Blocking IO ignores cancellation: a gated read finishes even after the shelf gave up on it. */
         override suspend fun details(game: GameEntity): ShelfDetails {
             loads += game.crc32
-            gates[game.crc32]?.await()
+            gates[game.crc32]?.let { gate -> withContext(NonCancellable) { gate.await() } }
             return detailsFor(game.crc32)
         }
 
@@ -74,7 +82,16 @@ class LibraryShelfTest {
         override suspend fun packSetup(game: GameEntity) =
             PackSetup(PackChoices(listOf(demo), emptyList(), emptyList()), packId)
 
+        /** Held until completed, for the next choose only. */
+        var chooseGate: CompletableDeferred<Unit>? = null
+        var failChoose = false
+
         override suspend fun choose(crc32: Long, packId: String?) {
+            chooseGate?.let { gate ->
+                chooseGate = null
+                gate.await()
+            }
+            check(!failChoose) { "disk full" }
             chosen += crc32 to packId
             this.packId = packId
         }
@@ -144,6 +161,11 @@ class LibraryShelfTest {
         assertEquals(listOf(1L, 2L), data.loads)
     }
 
+    /**
+     * Two things drop a stale read: the shelf cancels it, and a result for a game that's no longer selected is
+     * ignored. The fake's read ignores cancellation, like blocking file IO, so the old game's read really finishes
+     * after the new one's; with either mechanism removed this still passes, with both removed it fails.
+     */
     @Test fun `a slow result for a game no longer selected is dropped`() {
         ShadowDisplayManager.addDisplay("w640dp-h480dp")
         val slow = CompletableDeferred<Unit>()
@@ -154,8 +176,10 @@ class LibraryShelfTest {
         assertNull(shelf.ui.details)
         shelf.select(game(2))
         idle()
-        slow.complete(Unit)
+        assertEquals(data.detailsFor(2), shelf.ui.details)
+        slow.complete(Unit) // game 1's read finishes now, after game 2's
         idle()
+        assertEquals(listOf(1L, 2L), data.loads)
         assertEquals(game(2), shelf.ui.selection)
         assertEquals(data.detailsFor(2), shelf.ui.details)
     }
@@ -391,5 +415,64 @@ class LibraryShelfTest {
         shelf.closeChooser()
         assertNull(shelf.ui.chooser)
         assertFalse(press(KeyEvent.KEYCODE_DPAD_DOWN))
+    }
+
+    @Test fun `a host that gets no window of its own isn't on screen`() {
+        val id = ShadowDisplayManager.addDisplay("w640dp-h480dp")
+        shelf.ownerDisplayForTest = { if (it is Settings) id else null } // Settings opened on the second screen
+        val lib = library()
+        assertTrue(shelf.ui.onScreen)
+        lib.pause()
+        Robolectric.buildActivity(Settings::class.java).setup()
+        assertFalse(shelf.ui.onScreen) // taps on the one visible screen play again
+        assertTrue(shown().isEmpty())
+    }
+
+    @Test fun `a game screen that's open keeps the shelf closed even without a session`() {
+        ShadowDisplayManager.addDisplay("w640dp-h480dp")
+        library()
+        assertEquals(1, shown().size)
+        val player = Robolectric.buildActivity(GameScreen::class.java).setup() // e.g. a start that failed later
+        assertTrue(shown().isEmpty())
+        assertFalse(shelf.ui.onScreen)
+        shelf.setGameRunning(false) // no session ever ran
+        assertTrue(shown().isEmpty())
+        player.pause().stop().destroy()
+        assertEquals(1, shown().size)
+        assertTrue(shelf.ui.onScreen)
+    }
+
+    @Test fun `quick A presses store their choices in order, even when the first write is slow`() {
+        chooserOnTwoScreens()
+        val slow = CompletableDeferred<Unit>()
+        data.chooseGate = slow
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_BUTTON_A) // No companion: held up
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        press(KeyEvent.KEYCODE_BUTTON_A) // Automatic: must wait for the first
+        assertTrue(data.chosen.isEmpty())
+        slow.complete(Unit)
+        idle()
+        assertEquals(listOf(1L to PACK_NONE, 1L to null), data.chosen)
+        assertEquals(null, data.packId)
+    }
+
+    @Test fun `a choice that couldn't be stored puts the radio back on the stored one`() {
+        chooserOnTwoScreens()
+        data.failChoose = true
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        val chooser = shelf.ui.chooser!!
+        assertNull(chooser.selected) // still automatic, as stored
+        assertEquals("Couldn't save the choice", chooser.message)
+    }
+
+    @Test fun `a key held when the chooser closes is still swallowed on release`() {
+        chooserOnTwoScreens()
+        assertTrue(shelf.onKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A)))
+        shelf.setGameRunning(true)
+        assertNull(shelf.ui.chooser)
+        assertTrue(shelf.onKey(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_A)))
+        assertTrue(data.chosen.isEmpty()) // the release didn't apply anything
     }
 }
