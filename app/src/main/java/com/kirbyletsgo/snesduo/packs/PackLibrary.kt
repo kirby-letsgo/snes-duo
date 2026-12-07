@@ -82,7 +82,9 @@ class PackLibrary(
     fun prepare(game: CompanionGame): PreparedPack {
         brokenChoice(game.packChoice)?.let { return it }
         val chosen = resolve(game.packChoice, game.crc32, game.headerTitle) ?: return PreparedPack.None
-        val byTitle = game.packChoice == null && chosen.match(game.crc32, game.headerTitle) == PackMatch.TITLE
+        // A pick the player didn't make (automatic, or a chosen pack that's gone) that only matches by title.
+        val pickedByPlayer = game.packChoice?.let { it != PACK_NONE && store.byId(it) != null } == true
+        val byTitle = !pickedByPlayer && chosen.match(game.crc32, game.headerTitle) == PackMatch.TITLE
         return when (val snapshot = snapshot(chosen.id)) {
             Snapshot.Gone -> PreparedPack.None
             is Snapshot.Failed ->

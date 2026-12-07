@@ -539,6 +539,20 @@ class GameSessionTest {
         assertEquals(listOf(ScriptFailure("Companion stopped: jni broke", paused = true)), failures)
     }
 
+    @Test fun `a missing native library still reports the companion shut down`() {
+        var shutdowns = 0
+        val listener = object : RuntimeListener by Quiet {
+            override fun onShutdown() {
+                shutdowns++
+            }
+        }
+        val host = CountingHost(UnsatisfiedLinkError("no snesduo"))
+        val s = companionSession(host, listener)
+        s.runFrame(0)
+        assertEquals(1, shutdowns)
+        assertEquals(0, host.unloads) // the host isn't called again
+    }
+
     @Test fun `a missing native library switches the companion off too`() {
         val s = companionSession(CountingHost(UnsatisfiedLinkError("no snesduo")))
         s.runFrame(0)

@@ -47,6 +47,10 @@ class CompanionRuntime(
 
     @Volatile private var onScreen = true
 
+    private val loadLock = Any()
+    private var retired = false // guarded by loadLock
+    private var hostLoaded = false // guarded by loadLock
+
     /**
      * Whether the companion can be seen. Off screen (no window, HOME, its window stopped) nothing runs: no load, no
      * ticks, no actions; the loaded script and its state stay as they are, and taps queued meanwhile wait. Back on
@@ -106,6 +110,29 @@ class CompanionRuntime(
         listener.onShutdown()
     }
 
+    /**
+     * The game is going away (its screen closed): no script loads from now on. True when one is loaded, so its pack
+     * files are still read until the emulation thread shuts it down ([RuntimeListener.onShutdown] follows); false
+     * when nothing is loaded and nothing will be. Any thread.
+     */
+    fun retire(): Boolean = synchronized(loadLock) {
+        retired = true
+        hostLoaded
+    }
+
+    /**
+     * The game switched the runtime off without [shutdown] (its native library is missing, so the host can't be
+     * called): nothing is loaded any more as far as the app is concerned. Reports [RuntimeListener.onShutdown].
+     * Emulation thread.
+     */
+    fun abandon() {
+        synchronized(loadLock) {
+            retired = true
+            hostLoaded = false
+        }
+        listener.onShutdown()
+    }
+
     private fun service(frame: Long, timed: Boolean) {
         if (!onScreen) {
             saveStore(force = false)
@@ -140,8 +167,16 @@ class CompanionRuntime(
         val want = wanted
         if (want === loaded) return
         unloadCurrent()
+        if (want == null || !claimLoad()) return
         loaded = want
-        if (want != null) load(want)
+        load(want)
+    }
+
+    /** Marks a script as loaded unless [retire]d; checked and set together so [retire]'s answer holds. */
+    private fun claimLoad(): Boolean = synchronized(loadLock) {
+        if (retired) return false
+        hostLoaded = true
+        true
     }
 
     private fun load(pack: RuntimePack) {
@@ -163,6 +198,7 @@ class CompanionRuntime(
         if (loaded == null) return
         if (loadOk) saveStore(force = true)
         host.unload()
+        synchronized(loadLock) { hostLoaded = false }
         loaded = null
         loadOk = false
         paused = false
