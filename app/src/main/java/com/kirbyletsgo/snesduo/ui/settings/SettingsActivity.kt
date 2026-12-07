@@ -24,13 +24,16 @@ import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.player.AspectMode
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.ui.ControllerNav
+import com.kirbyletsgo.snesduo.ui.library.shelf.HostsShelf
 import kotlinx.coroutines.launch
 
 /**
  * Settings: global video defaults, fast-forward speed, rewind, the way to the Controls page, and whether companion
  * packs may change games.
  */
-class SettingsActivity : ComponentActivity() {
+class SettingsActivity :
+    ComponentActivity(),
+    HostsShelf {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val repo = graph.settings

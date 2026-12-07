@@ -61,3 +61,12 @@ object LibraryItems {
         else -> "${game.sramBytes / 1024} KiB"
     }
 }
+
+/**
+ * What a tap on a cartridge does. While the shelf is on a second screen ([selectsFirst]) a tap on another card selects
+ * it (the shelf shows it) and a tap on the selected card, or on the card with controller focus (gamepad A arrives as a
+ * click on it), plays; on one screen every tap plays.
+ */
+data class TapMode(val selectsFirst: Boolean = false, val selectedKey: String? = null) {
+    fun plays(key: String, focused: Boolean): Boolean = !selectsFirst || focused || key == selectedKey
+}

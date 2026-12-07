@@ -40,6 +40,7 @@ import com.kirbyletsgo.snesduo.ui.ControllerDialog
 import com.kirbyletsgo.snesduo.ui.ControllerNav
 import com.kirbyletsgo.snesduo.ui.DialogButton
 import com.kirbyletsgo.snesduo.ui.NavButton
+import com.kirbyletsgo.snesduo.ui.library.shelf.HostsShelf
 import com.kirbyletsgo.snesduo.ui.settings.LinkRow
 import com.kirbyletsgo.snesduo.ui.settings.NEXT_LAUNCH_NOTE
 import com.kirbyletsgo.snesduo.ui.settings.NoteText
@@ -50,11 +51,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** The import entry, in this screen and in the second-screen chooser. */
+internal const val IMPORT_PACK_LABEL = "Import pack (.zip)…"
+
+/** What deleting a pack means, in this screen's dialog and the second-screen confirm box. */
+internal const val DELETE_PACK_NOTE =
+    "The pack is removed from SNES Duo. What it saved for your games stays, and comes back if you import " +
+        "the pack again."
+
 /**
  * ⋮ › Companion pack (or Y › Game settings › Companion pack): pick this game's pack (or none), import a pack `.zip`,
  * or delete an installed pack. Every pack-library call runs off the main thread.
  */
-class CompanionPackActivity : ComponentActivity() {
+class CompanionPackActivity :
+    ComponentActivity(),
+    HostsShelf {
     private val snackbar = SnackbarHostState()
     private var refresh by mutableIntStateOf(0)
     private val pickZip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -81,19 +92,21 @@ class CompanionPackActivity : ComponentActivity() {
                     snackbar = snackbar,
                     actions = CompanionPackActions(
                         onSelect = { id -> graph.writes.launch { graph.gameSettings.setPackId(crc, id) } },
-                        onImport = { pickZip.launch(arrayOf("application/zip", "application/octet-stream")) },
+                        onImport = { pickZip.launch(ZIP_TYPES) },
                         onDelete = ::delete,
                         onBack = ::finish
                     )
                 )
             }
         }
+        // From the second-screen chooser's import line: straight to the file picker.
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_IMPORT, false)) pickZip.launch(ZIP_TYPES)
     }
 
     /** Off the main thread: the installed packs, grouped for this game. */
     private suspend fun loadChoices(crc: Long): PackChoices = runCatching {
         val header = graph.database.library().game(crc)?.headerTitle.orEmpty()
-        graph.packs.store.forGame(crc, header)
+        graph.packs.choicesFor(crc, header)
     }.getOrDefault(PackChoices(emptyList(), emptyList(), emptyList()))
 
     private fun import(uri: Uri) {
@@ -124,9 +137,15 @@ class CompanionPackActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_CRC = "crc32"
         private const val EXTRA_TITLE = "title"
+        private const val EXTRA_IMPORT = "import"
+        private val ZIP_TYPES = arrayOf("application/zip", "application/octet-stream")
 
-        fun intent(context: Context, crc32: Long, title: String): Intent =
-            Intent(context, CompanionPackActivity::class.java).putExtra(EXTRA_CRC, crc32).putExtra(EXTRA_TITLE, title)
+        /** [startImport]: open the zip picker at once (the second-screen chooser's import line). */
+        fun intent(context: Context, crc32: Long, title: String, startImport: Boolean = false): Intent =
+            Intent(context, CompanionPackActivity::class.java)
+                .putExtra(EXTRA_CRC, crc32)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_IMPORT, startImport)
     }
 }
 
@@ -149,7 +168,7 @@ fun CompanionPackScreen(
     SettingsScaffold("Companion pack · $title", actions.onBack, snackbar = snackbar) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
             item { NoteText(NEXT_LAUNCH_NOTE) }
-            item { LinkRow("Import pack (.zip)…", onClick = actions.onImport) }
+            item { LinkRow(IMPORT_PACK_LABEL, onClick = actions.onImport) }
             if (choices != null) {
                 val rows = PackChoiceRows.build(choices)
                 val selected = PackChoiceRows.selected(rows, packId)
@@ -201,10 +220,6 @@ private fun DeletePackDialog(row: PackChoiceRow, onConfirm: () -> Unit, onDismis
         focusDismiss = true,
         onDismiss = onDismiss
     ) {
-        Text(
-            "The pack is removed from SNES Duo. What it saved for your games stays, and comes back if you import " +
-                "the pack again.",
-            style = MaterialTheme.typography.bodyLarge
-        )
+        Text(DELETE_PACK_NOTE, style = MaterialTheme.typography.bodyLarge)
     }
 }

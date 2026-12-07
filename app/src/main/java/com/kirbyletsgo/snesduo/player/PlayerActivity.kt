@@ -49,11 +49,13 @@ import com.kirbyletsgo.snesduo.player.menu.QuickMenuModel
 import com.kirbyletsgo.snesduo.player.menu.QuickMenuOverlay
 import com.kirbyletsgo.snesduo.player.menu.QuickMenuState
 import com.kirbyletsgo.snesduo.player.menu.SettingChange
+import com.kirbyletsgo.snesduo.saves.SaveFolders
 import com.kirbyletsgo.snesduo.saves.SlotInfo
 import com.kirbyletsgo.snesduo.saves.StateSlots
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.settings.VideoSettings
 import com.kirbyletsgo.snesduo.ui.ControllerNav
+import com.kirbyletsgo.snesduo.ui.library.shelf.ShowsGame
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
@@ -74,7 +76,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * reach the companion's windows are handled here as if they reached the game. When a pack's tap first wants to
  * change the game, the game pauses and a controller dialog asks the player here, on the game's screen.
  */
-class PlayerActivity : ComponentActivity() {
+class PlayerActivity :
+    ComponentActivity(),
+    ShowsGame {
     private val frames = FrameExchange()
     private val hotkeys = HotkeyActions(HotkeyHost())
     private val dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
@@ -143,7 +147,7 @@ class PlayerActivity : ComponentActivity() {
         }
         sessionToken = token
         crc32 = intent.getLongExtra(EXTRA_CRC, 0L)
-        slots = StateSlots(File(saveDir, "states"))
+        slots = StateSlots(SaveFolders.statesDir(File(saveDir)))
         refreshSlots()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(buildViews())
@@ -302,8 +306,7 @@ class PlayerActivity : ComponentActivity() {
 
     private val reclaimFocus = Runnable {
         val editing = companion?.controller?.isEditingText == true
-        val asking = consentRequest != null
-        if (FocusReclaim.shouldReclaim(isStarted(), isFinishing, topResumed, menu != null, editing, asking)) {
+        if (FocusReclaim.shouldReclaim(isStarted(), isFinishing, topResumed, menu != null, editing)) {
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(display?.displayId ?: Display.DEFAULT_DISPLAY)
             startActivity(bringForward(this), options.toBundle())
         }

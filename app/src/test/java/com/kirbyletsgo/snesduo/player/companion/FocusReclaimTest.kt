@@ -10,9 +10,8 @@ class FocusReclaimTest {
         finishing: Boolean = false,
         topResumed: Boolean = false,
         menuOpen: Boolean = false,
-        editingText: Boolean = false,
-        asking: Boolean = false
-    ) = FocusReclaim.shouldReclaim(started, finishing, topResumed, menuOpen, editingText, asking)
+        editingText: Boolean = false
+    ) = FocusReclaim.shouldReclaim(started, finishing, topResumed, menuOpen, editingText)
 
     @Test fun `the running game takes focus back from the companion`() = assertTrue(reclaim())
 
@@ -23,10 +22,5 @@ class FocusReclaimTest {
         assertFalse(reclaim(started = false))
         assertFalse(reclaim(finishing = true))
         assertFalse(reclaim(menuOpen = true))
-    }
-
-    @Test fun `a consent question on the game's screen still takes focus back, so the controller can answer it`() {
-        assertTrue(reclaim(asking = true))
-        assertFalse(reclaim(asking = true, menuOpen = true))
     }
 }

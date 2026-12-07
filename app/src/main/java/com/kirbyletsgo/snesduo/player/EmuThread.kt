@@ -125,7 +125,7 @@ class EmuThread(
         val fps = NativeCore.fps()
         val session = GameSession(
             NativeCoreAdapter,
-            StateSlots(File(saveDir, "states")),
+            StateSlots(SaveFolders.statesDir(saveDir)),
             events::onNotice,
             rewind = startRewind(fps),
             batterySave = SaveFolders.batterySave(saveDir, File(romPath)),
