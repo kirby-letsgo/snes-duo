@@ -83,6 +83,31 @@ int main(int argc, char **argv) {
   pf_w8(0x7E0100, 0x02);
   j = fx_tick(4);
   CHECK_PATH(j, "ready", "false");
+
+  /* Power-on noise (seen in the ROM smoke run): each implausible byte alone keeps the waiting
+   * card up, even with the level mode set, and never switches pages. */
+  pf_w8(0x7E0100, 0x14);
+  pf_w8(0x7E0F31, 0);
+  pf_w8(0x7E0F32, 0);
+  pf_w8(0x7E0F33, 0);
+  pf_w8(0x7E0DBE, 4);
+  CHECK_PATH(fx_tick(5), "ready", "true"); /* the baseline is a plausible level */
+  pf_w8(0x7E0100, 0x0D);
+  CHECK_PATH(fx_tick(6), "ready", "true");
+  static const struct {
+    uint32_t addr;
+    unsigned value;
+  } NOISE[] = {{0x7E0100, 0x8A}, {0x7E0DBE, 99}, {0x7E0DC2, 5}, {0x7E0F32, 0x0A}};
+  for (size_t i = 0; i < sizeof(NOISE) / sizeof(NOISE[0]); i++) {
+    CHECK(pf_load(argv[1], "super-mario-world", SD_CART_LOROM));
+    pf_w8(0x7E0100, 0x14);
+    unsigned saved = fx_wram[NOISE[i].addr - 0x7E0000u];
+    pf_w8(NOISE[i].addr, NOISE[i].value);
+    j = fx_tick(7);
+    CHECK_PATH(j, "ready", "false");
+    CHECK_LEN(j, "ui", -1);
+    pf_w8(NOISE[i].addr, saved);
+  }
   sd_script_unload();
   TEST_EXIT("pack_super_mario_world");
 }

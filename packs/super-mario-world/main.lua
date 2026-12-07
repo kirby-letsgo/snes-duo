@@ -20,7 +20,19 @@ local PALACES = {
 
 local function u8(a) return mem.u8(a) or 0 end
 
+-- WRAM holds power-on noise until the game clears it (the ROM smoke test saw "ready" at frames 1-13). A game is
+-- running only when the mode is a known one ($00-$29), lives (stored minus 1) are at most 99, the timer bytes are
+-- digits and the reserve item is 0-4.
+local function plausible(mode)
+  if mode > 0x29 or u8(0x7E0DBE) > 98 or u8(0x7E0DC2) > 4 then return false end
+  for a = 0x7E0F31, 0x7E0F33 do
+    if u8(a) > 9 then return false end
+  end
+  return true
+end
+
 local function screen_of(mode)
+  if not plausible(mode) then return "title" end
   if mode == 0x14 then return "level" end
   if mode == 0x0D or mode == 0x0E then return "overworld" end
   if mode <= 0x0A then return "title" end
@@ -42,10 +54,11 @@ function update(ui)
   local page = ui.page or "level"
   local mode = u8(MODE)
   local screen = screen_of(mode)
+  local ready = screen ~= "title"
   local nav
-  if edge("level", mode == 0x14) == "rose" then nav = { navigate = "level" } end
-  if edge("map", mode == 0x0E) == "rose" then nav = { navigate = "world" } end
-  if screen == "title" then
+  if edge("level", ready and mode == 0x14) == "rose" then nav = { navigate = "level" } end
+  if edge("map", ready and mode == 0x0E) == "rose" then nav = { navigate = "world" } end
+  if not ready then
     return { screen = screen, ready = false, waiting = true, tab = { [page] = true }, ui = nav }
   end
   local level = u8(0x7E13BF)
