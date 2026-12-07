@@ -26,7 +26,10 @@ import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.ui.ControllerNav
 import kotlinx.coroutines.launch
 
-/** Settings: global video defaults, fast-forward speed, rewind, and the way to the Controls page. */
+/**
+ * Settings: global video defaults, fast-forward speed, rewind, the way to the Controls page, and whether companion
+ * packs may change games.
+ */
 class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +42,7 @@ class SettingsActivity : ComponentActivity() {
             onRewind = { graph.writes.launch { repo.setRewind(it) } },
             onRewindBuffer = { graph.writes.launch { repo.setRewindBufferMb(it) } },
             onControls = { startActivity(Intent(this, ControlsActivity::class.java)) },
+            onPacksCanWrite = { graph.writes.launch { repo.setPacksCanWrite(it) } },
             onBack = ::finish
         )
         setContent {
@@ -57,6 +61,7 @@ class SettingsActivity : ComponentActivity() {
         ControllerNav.dispatch(event) { super.dispatchKeyEvent(it) }
 }
 
+@Suppress("LongParameterList") // one callback per setting
 class SettingsActions(
     val onAspect: (AspectMode) -> Unit,
     val onIntegerScale: (Boolean) -> Unit,
@@ -64,6 +69,7 @@ class SettingsActions(
     val onRewind: (Boolean) -> Unit,
     val onRewindBuffer: (Int) -> Unit,
     val onControls: () -> Unit,
+    val onPacksCanWrite: (Boolean) -> Unit,
     val onBack: () -> Unit
 )
 
@@ -96,6 +102,9 @@ fun SettingsScreen(settings: GlobalSettings, actions: SettingsActions) {
             }
             item { SectionHeader("Controller") }
             item { LinkRow("Button mapping and hotkeys", onClick = actions.onControls) }
+            item { SectionHeader("Companion packs") }
+            item { SwitchRow("Packs can change games", settings.packsCanWrite, actions.onPacksCanWrite) }
+            item { NoteText(PACKS_CAN_WRITE_NOTE) }
         }
     }
 }
@@ -110,6 +119,11 @@ internal fun rewindBufferNote(mb: Int): String {
     return "Hold the rewind button (L2 unless remapped) to go back in time. " +
         "$mb MB of history keeps roughly $low to $high minutes, depending on the game."
 }
+
+internal const val PACKS_CAN_WRITE_NOTE =
+    "Lets packs that ask for it change game memory from a tap (for example, to equip an item). " +
+        "You're asked once per pack and game, and a safety save state is made before a pack first changes the " +
+        "game. Change your answer in the game's settings."
 
 private const val REWIND_BASE_MB = 64
 private const val REWIND_MINUTES_LOW_64 = 7

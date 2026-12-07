@@ -31,7 +31,9 @@ data class GlobalSettings(
     val ffSpeed: Int = DEFAULT_FF_SPEED,
     val controls: ControlScheme = ControlScheme.DEFAULT,
     val rewind: Boolean = true,
-    val rewindBufferMb: Int = DEFAULT_REWIND_BUFFER_MB
+    val rewindBufferMb: Int = DEFAULT_REWIND_BUFFER_MB,
+    /** "Packs can change games": packs that ask may change game memory once the player allows them (default off). */
+    val packsCanWrite: Boolean = false
 ) {
     /** The rewind memory budget a game starts with: 0 when rewind is off. */
     val rewindBudgetMb: Int get() = if (rewind) rewindBufferMb else 0
@@ -69,6 +71,10 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { it[CONTROLS] = ControlSchemeCodec.encode(scheme) }
     }
 
+    suspend fun setPacksCanWrite(on: Boolean) {
+        store.edit { it[PACKS_CAN_WRITE] = on }
+    }
+
     suspend fun setRewind(on: Boolean) {
         store.edit { it[REWIND] = on }
     }
@@ -85,7 +91,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         controls = ControlSchemeCodec.decode(p[CONTROLS]),
         rewind = p[REWIND] ?: true,
         rewindBufferMb = p[REWIND_BUFFER_MB]?.takeIf { it in GlobalSettings.REWIND_BUFFER_SIZES_MB }
-            ?: GlobalSettings.DEFAULT_REWIND_BUFFER_MB
+            ?: GlobalSettings.DEFAULT_REWIND_BUFFER_MB,
+        packsCanWrite = p[PACKS_CAN_WRITE] ?: false
     )
 
     companion object {
@@ -95,6 +102,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         private val CONTROLS = stringPreferencesKey("controls")
         private val REWIND = booleanPreferencesKey("rewind")
         private val REWIND_BUFFER_MB = intPreferencesKey("rewind_buffer_mb")
+        private val PACKS_CAN_WRITE = booleanPreferencesKey("packs_can_write")
 
         /** A corrupt settings file is replaced by defaults instead of crashing every read. */
         fun createStore(scope: CoroutineScope, produceFile: () -> File): DataStore<Preferences> =
