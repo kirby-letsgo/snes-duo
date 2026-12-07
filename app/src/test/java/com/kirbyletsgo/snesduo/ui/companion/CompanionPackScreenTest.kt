@@ -3,6 +3,9 @@ package com.kirbyletsgo.snesduo.ui.companion
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.filterToOne
@@ -12,6 +15,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import com.kirbyletsgo.snesduo.companion.PackChoices
 import com.kirbyletsgo.snesduo.companion.PackManifest
 import com.kirbyletsgo.snesduo.packs.PACK_NONE
@@ -80,5 +86,27 @@ class CompanionPackScreenTest {
         compose.onNodeWithText("Automatic (Demo)").performClick()
         compose.onNodeWithText("Import pack (.zip)…").performClick()
         assertEquals(listOf("select:$PACK_NONE", "select:demo", "select:null", "import"), log)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `the D-pad reaches Delete beside a row, and A on the dialog cancels`() {
+        show()
+        val row = compose.onNodeWithText("Demo 1.0")
+        row.performSemanticsAction(SemanticsActions.RequestFocus)
+        row.assertIsFocused()
+        row.performKeyInput { pressKey(Key.DirectionRight) }
+        val delete = compose.onNodeWithContentDescription("Delete Demo 1.0")
+        delete.assertIsFocused()
+        delete.performKeyInput { pressKey(Key.DirectionLeft) }
+        row.assertIsFocused()
+        row.performKeyInput { pressKey(Key.DirectionRight) }
+        delete.performKeyInput { pressKey(Key.Enter) }
+        compose.onNodeWithText("Delete Demo 1.0?").assertExists()
+        val cancel = compose.onNodeWithText("Cancel")
+        cancel.assertIsFocused()
+        cancel.performKeyInput { pressKey(Key.ButtonA) }
+        compose.onNodeWithText("Delete Demo 1.0?").assertDoesNotExist()
+        assertEquals(emptyList<String>(), log)
     }
 }
