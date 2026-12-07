@@ -3,6 +3,7 @@ project(snesduo_native_tests C CXX)
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/bsnes.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/lz4.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/lua.cmake")
 # Test-only accessors in bsnes_libretro.cpp (never defined for the Android build).
 target_compile_definitions(bsnes_core PUBLIC SD_TEST_HOOKS)
 set(ENGINE_SRC "${CMAKE_CURRENT_LIST_DIR}/../../main/cpp")
@@ -14,6 +15,10 @@ target_include_directories(test_bridge PRIVATE "${ENGINE_SRC}")
 target_link_libraries(test_bridge PRIVATE bsnes_core)
 set_target_properties(test_bridge PROPERTIES LINKER_LANGUAGE CXX CXX_STANDARD 17)
 add_test(NAME bridge COMMAND test_bridge)
+
+add_executable(test_bus test_bus.c "${ENGINE_SRC}/sd_bus.c")
+target_include_directories(test_bus PRIVATE "${ENGINE_SRC}")
+add_test(NAME bus COMMAND test_bus)
 
 add_executable(test_resampler test_resampler.c "${ENGINE_SRC}/resampler.c")
 target_include_directories(test_resampler PRIVATE "${ENGINE_SRC}")
@@ -46,3 +51,42 @@ add_executable(test_rewind test_rewind.c rom_builder.c rom_builder_handshake.c)
 target_link_libraries(test_rewind PRIVATE sd_host m)
 set_target_properties(test_rewind PROPERTIES LINKER_LANGUAGE CXX)
 add_test(NAME rewind COMMAND test_rewind "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+
+add_library(sd_script STATIC
+  "${ENGINE_SRC}/sd_bus.c" "${ENGINE_SRC}/pack_script.c" "${ENGINE_SRC}/pack_helpers.c"
+  "${ENGINE_SRC}/sd_utf.c")
+target_include_directories(sd_script PUBLIC "${ENGINE_SRC}")
+target_link_libraries(sd_script PUBLIC sd_lua m)
+set_target_properties(sd_script PROPERTIES C_STANDARD 11)
+
+function(sd_script_test name)
+  add_executable(test_${name} test_${name}.c script_fixture.c)
+  target_link_libraries(test_${name} PRIVATE sd_script)
+  set_target_properties(test_${name} PROPERTIES C_STANDARD 11)
+  add_test(NAME ${name} COMMAND test_${name} WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+endfunction()
+
+sd_script_test(script_sandbox)
+sd_script_test(script_mem)
+sd_script_test(script_write)
+sd_script_test(script_helpers)
+sd_script_test(script_store)
+sd_script_test(script_dos)
+sd_script_test(script_utf)
+set_tests_properties(script_dos PROPERTIES TIMEOUT 120)
+
+# The JNI layers, compiled (never linked or run) so CI's clang-tidy can check them; needs a JDK's
+# jni.h (JAVA_HOME). Skipped when none is found.
+find_path(SD_JNI_INCLUDE jni.h HINTS "$ENV{JAVA_HOME}/include" NO_CACHE)
+find_path(SD_JNI_MD_INCLUDE jni_md.h
+  HINTS "$ENV{JAVA_HOME}/include/linux" "$ENV{JAVA_HOME}/include/darwin" NO_CACHE)
+if(SD_JNI_INCLUDE AND SD_JNI_MD_INCLUDE)
+  add_library(sd_jni_check OBJECT "${ENGINE_SRC}/jni_core.c" "${ENGINE_SRC}/jni_script.c")
+  target_include_directories(sd_jni_check SYSTEM PRIVATE "${SD_JNI_INCLUDE}" "${SD_JNI_MD_INCLUDE}")
+  target_include_directories(sd_jni_check PRIVATE "${ENGINE_SRC}")
+  target_link_libraries(sd_jni_check PRIVATE sd_lua sd_lz4)
+  set_target_properties(sd_jni_check PROPERTIES C_STANDARD 11)
+  target_compile_options(sd_jni_check PRIVATE -Wall -Wextra)
+else()
+  message(STATUS "jni.h not found (set JAVA_HOME): the JNI sources aren't compiled for clang-tidy")
+endif()

@@ -1,0 +1,62 @@
+
+This is Lua 5.4.7, released on 13 Jun 2024.
+
+For installation instructions, license details, and
+further information about Lua, see doc/readme.html.
+
+
+--- SNES Duo local patches -------------------------------------------------------------
+
+This copy runs untrusted companion-pack scripts (engine/src/main/cpp/pack_script.c). The
+embedder's budgets (count hook, wall clock, 16 MiB allocator) can't see work done inside C,
+so these patches keep such work metered or linear:
+
+1. lstrlib.c: pattern matching calls LUA_PATTERN_STEP_HOOK (sd_lua_pattern_step, a clock
+   check) on every match() step and on every iteration of the inner scanning loops of
+   max_expand, matchbalance (%b) and matchbracketclass (sets), and of gsub's add_s walking
+   the replacement string, so no single step does unmetered O(n) or O(n*m) work. (The
+   embedder also caps patterns at 4 KiB and charges gsub replacement strings.)
+
+2. ltable.c, ltable.h, lstate.c: integer keys and all 64 bits of float keys are mixed with a
+   random 64-bit seed (luaH_sdseed, set by lua_newstate from LUA_HASH_SEED_HOOK, the OS
+   random source, falling back to g->seed) before indexing the hash part. Stock Lua hashes
+   integers as n % ((size-1)|1) and floats from the exponent plus 31 mantissa bits, so chosen
+   keys (i*131071, 1+i*2^-45) share one chain and building the table is O(n^2) in C. The seed
+   is process-wide (one state at a time here).
+
+3. lgc.c (traversetable): weak keys are ignored ('k' in __mode has no effect; keys are
+   always strong). Ephemeron tables make the atomic GC phase quadratic
+   (convergeephemerons), stalling the thread inside the collector (a 60k-entry chain:
+   ~10 s). Weak values ('v') still work: their traversal is linear.
+
+4. lauxlib.c (luaL_tolstring): tables, functions and userdata print as "<type>: <name>",
+   where the embedder supplies the name (LUAL_OBJECT_NAME, a keyed hash in pack_script.c)
+   instead of "%p", so scripts can't read heap addresses through tostring or %s.
+
+5. lvm.c (luaV_finishget/luaV_finishset): every hop through an __index/__newindex table
+   chain calls LUA_TAGLOOP_HOOK, which charges it to the script's budget. A ~2000-table chain
+   otherwise multiplies the cost of each lookup made from C (table.unpack/move/sort, gsub
+   table replacements, ...) 2000-fold where no budget check runs.
+
+6. ltm.c (luaT_callTM/luaT_callTMres): every metamethod call first calls LUA_TMCALL_HOOK,
+   which charges it to the script's budget (budget checked every 256 calls). A C function as
+   metamethod (__lt = rawequal, __index = getmetatable) called from a C loop (table.sort,
+   table.unpack, ...) never executes a VM instruction, so the count hook never fires. (The
+   embedder also pre-charges table.sort n*ceil(log2 n) when it has no Lua comparator.)
+
+7. ldo.c (tryfuncTM, luaD_precall, luaD_pretailcall): each '__call' hop is charged to the
+   budget for the stack slots it shifts (LUA_CHARGE_HOOK, one instruction per 4 slots) and a
+   chain is capped at 2000 hops ("'__call' chain too long"). A self-referential __call (mt.__call = t) otherwise looped in precall,
+   shifting the arguments every hop (O(k^2)) with no hook, for minutes before "stack
+   overflow". Both raise before the stack is modified, where stock Lua raises its own
+   "attempt to call" error.
+
+8. lobject.c (luaO_str2num) and lbaselib.c (tonumber with a base): strings longer than 256
+   bytes are not numbers. l_str2int, strtod and b_str2int scan the whole string in C (a 7 MiB
+   numeral: ~1 s per conversion, no hook). luaO_str2num is the single path for arithmetic
+   coercion, lua_stringtonumber, lua_tointegerx/luaL_check* and the lexer.
+
+9. lstring.c (luaS_eqlngstr) and lvm.c (l_strcmp): comparing strings longer than 4 KiB
+   (==, <, <=, equal-key lookups) is charged to the budget, one instruction per 64 bytes,
+   through LUA_QUIET_CHARGE_HOOK. That hook never raises (it runs inside table lookups); once
+   the budget is gone it makes the count hook fire on the next VM instruction.
