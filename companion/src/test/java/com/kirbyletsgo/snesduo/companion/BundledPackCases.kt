@@ -5,7 +5,10 @@ object BundledPackCases {
     val PAGES: List<Pair<String, String>> = listOf(
         "zelda-alttp" to "items",
         "zelda-alttp" to "status",
-        "zelda-alttp" to "dungeons"
+        "zelda-alttp" to "dungeons",
+        "chrono-trigger" to "party",
+        "chrono-trigger" to "battle",
+        "chrono-trigger" to "items"
     )
 
     /** Each pack's first page. */

@@ -1,0 +1,12 @@
+{
+  "id": "chrono-trigger",
+  "name": "Chrono Trigger",
+  "version": "1.0.0",
+  "author": "SNES Duo",
+  "formatVersion": 3,
+  "match": { "crc32": ["2D206BF7"], "title": ["CHRONO TRIGGER"] },
+  "tickHz": 10,
+  "layout": "layout.json",
+  "styles": ["style.css"],
+  "script": "main.lua"
+}

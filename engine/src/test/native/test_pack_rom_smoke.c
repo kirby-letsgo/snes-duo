@@ -29,6 +29,7 @@ struct rom_case {
 
 static const struct rom_case CASES[] = {
     {"zelda-alttp", 0x777AAC2Fu, SD_CART_LOROM},
+    {"chrono-trigger", 0x2D206BF7u, SD_CART_HIROM},
     /* Pack tasks add one row each, above this line. */
     {NULL, 0, 0},
 };
