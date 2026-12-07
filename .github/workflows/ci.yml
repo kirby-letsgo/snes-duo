@@ -14,11 +14,15 @@ jobs:
     name: Native host tests
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
       - name: Install tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build clang-format-18 clang-tidy-18
+      - uses: actions/setup-java@v5 # jni.h, so the JNI sources are compiled for clang-tidy
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: clang-format
         # bsnes_libretro.cpp wraps third-party code and is intentionally not formatted.
         run: >
@@ -36,12 +40,14 @@ jobs:
         run: >
           clang-tidy-18 -p build/native
           engine/src/main/cpp/host.c engine/src/main/cpp/resampler.c engine/src/main/cpp/rewind.c
+          engine/src/main/cpp/sd_bus.c engine/src/main/cpp/pack_script.c engine/src/main/cpp/pack_helpers.c
+          engine/src/main/cpp/sd_utf.c engine/src/main/cpp/jni_core.c engine/src/main/cpp/jni_script.c
 
   android:
     name: Android build, lint and unit tests
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
       - uses: actions/setup-java@v5
