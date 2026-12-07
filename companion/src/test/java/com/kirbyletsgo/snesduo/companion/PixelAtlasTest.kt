@@ -41,6 +41,24 @@ class PixelAtlasTest {
     }
 
     @Test
+    fun refusesTooManySpritesOrRows() {
+        val many = (0..PixelAtlas.MAX_SPRITES).joinToString(",") { "\"s$it\":[\"x\"]" }
+        assertTrue(refused("""{"palette":{"x":"#000"},"sprites":{$many}}""").contains("at most"))
+        val tall = (0..PixelAtlas.MAX_SIDE).joinToString(",") { "\"x\"" } // 65 rows
+        assertTrue(refused("""{"palette":{"x":"#000"},"sprites":{"a":[$tall]}}""").contains("1-64 rows"))
+    }
+
+    @Test
+    fun refusesSpritesPastThePixelBudget() {
+        val sheet = """{"palette":{"x":"#000"},"sprites":{"a":["xx","xx"],"b":["xx"]}}"""
+        assertEquals(6, PixelAtlas.parse(sheet, pixelBudget = 6).pixels)
+        assertTrue(
+            assertThrows(PixelAtlas.InvalidAtlasException::class.java) { PixelAtlas.parse(sheet, pixelBudget = 5) }
+                .message!!.contains("pixels")
+        )
+    }
+
+    @Test
     fun parsesAtlasReferences() {
         assertEquals("icons" to "heart-half", AtlasRef.parse("atlas:icons#heart-half"))
         assertNull(AtlasRef.parse("asset:icons.png"))

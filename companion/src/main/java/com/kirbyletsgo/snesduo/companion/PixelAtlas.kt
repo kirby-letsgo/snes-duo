@@ -15,21 +15,30 @@ import org.json.JSONObject
  * ```
  *
  * Palette keys are single characters mapped to CSS colours. A sprite is a list of equally long rows, 1-64 pixels
- * each way, using only palette characters. Layouts show one with `atlas:<name>#<sprite>`. Pure, no Android.
+ * each way, using only palette characters. Layouts show one with `atlas:<name>#<sprite>`. A pack has at most
+ * [MAX_ATLASES] sheets of at most [MAX_FILE_BYTES] each, with at most [MAX_PIXELS] sprite pixels in all, so a
+ * hostile pack is a problem card, never an out-of-memory crash. Pure, no Android.
  */
 class PixelAtlas private constructor(val sprites: Map<String, PixelImage>) {
+    /** Sprite pixels in this sheet (counted against [MAX_PIXELS]). */
+    val pixels: Int = sprites.values.sumOf { it.width * it.height }
+
     class InvalidAtlasException(message: String) : Exception(message)
 
     companion object {
         const val SUFFIX = ".atlas.json"
         const val MAX_SIDE = 64
         const val MAX_SPRITES = 256
+        const val MAX_ATLASES = 8
+        const val MAX_FILE_BYTES = 256 * 1024
+        const val MAX_PIXELS = 256 * 1024
         private val NAME = Regex("^[a-z0-9-]{1,32}$")
 
         /** Atlas and sprite names: 1-32 of a-z, 0-9 and '-'. */
         fun isValidName(name: String): Boolean = NAME.matches(name)
 
-        fun parse(json: String): PixelAtlas {
+        /** Parses a sheet whose sprites may use at most [pixelBudget] pixels in all. */
+        fun parse(json: String, pixelBudget: Int = MAX_PIXELS): PixelAtlas {
             val root = try {
                 JSONObject(json)
             } catch (e: JSONException) {
@@ -40,9 +49,13 @@ class PixelAtlas private constructor(val sprites: Map<String, PixelImage>) {
             if (sprites.length() == 0) invalid("'sprites' is empty")
             if (sprites.length() > MAX_SPRITES) invalid("at most $MAX_SPRITES sprites")
             val parsed = LinkedHashMap<String, PixelImage>()
+            var left = pixelBudget
             for (name in sprites.keys().asSequence().sorted()) {
                 if (!isValidName(name)) invalid("sprite name '$name' must be 1-32 of a-z, 0-9 and '-'")
-                parsed[name] = sprite(name, sprites.get(name), palette)
+                val sprite = sprite(name, sprites.get(name), palette)
+                left -= sprite.width * sprite.height
+                if (left < 0) invalid("sprites use more than $MAX_PIXELS pixels in all (atlases together)")
+                parsed[name] = sprite
             }
             return PixelAtlas(parsed)
         }
