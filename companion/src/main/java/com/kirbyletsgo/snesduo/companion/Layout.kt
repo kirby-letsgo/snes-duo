@@ -109,6 +109,29 @@ sealed class Widget {
         override val visibleIf: String?,
         override val meta: WidgetMeta = WidgetMeta.NONE
     ) : Widget()
+
+    /**
+     * [max] / [per] pips (rounded up, at most [MAX_PIPS]; [maxKey] overrides [max]) showing [valueKey]. Each pip is a
+     * `pip` part with class `full`, `empty`, or `part` plus `q1`-`q3` (quarters filled). With [icon] the pips are
+     * images ([iconPart] / [iconEmpty] for the other states); without, CSS draws them.
+     */
+    data class Pips(
+        val valueKey: String,
+        val maxKey: String?,
+        val max: Int,
+        val per: Int,
+        val icon: String?,
+        val iconPart: String?,
+        val iconEmpty: String?,
+        override val visibleIf: String?,
+        override val meta: WidgetMeta = WidgetMeta.NONE
+    ) : Widget() {
+        companion object {
+            const val MAX_PIPS = 64
+            const val MAX_PER = 64
+        }
+    }
+
     data class Image(
         val src: String,
         val size: Int,
@@ -336,6 +359,7 @@ object LayoutParser {
                     legacyChild = childObj != null
                 )
             }
+            "pips" -> parsePips(obj, visibleIf)
             else -> throw InvalidLayoutException("Unknown widget type '$type'")
         }
         return widget.withMeta(parseMeta(obj, type, legacy, warnings))
@@ -431,6 +455,7 @@ object LayoutParser {
         is Widget.Button -> copy(meta = meta)
         is Widget.Text -> copy(meta = meta)
         is Widget.Bar -> copy(meta = meta)
+        is Widget.Pips -> copy(meta = meta)
         is Widget.Image -> copy(meta = meta)
         is Widget.Spacer -> copy(meta = meta)
         is Widget.ItemList -> copy(meta = meta)
@@ -441,5 +466,34 @@ object LayoutParser {
     private fun parseChildren(obj: JSONObject, warnings: MutableList<CssWarning>): List<Widget> {
         val array = obj.optJSONArray("children") ?: return emptyList()
         return (0 until array.length()).map { parseWidget(array.getJSONObject(it), warnings) }
+    }
+
+    private fun layoutError(message: String): Nothing = throw InvalidLayoutException(message)
+
+    private fun parsePips(obj: JSONObject, visibleIf: String?): Widget.Pips {
+        val value = bindingKey(obj.optString("value", ""))
+        if (value.isEmpty()) layoutError("pips needs a 'value'")
+        val per = obj.optInt("per", 1)
+        if (per !in 1..Widget.Pips.MAX_PER) layoutError("pips: 'per' must be 1-${Widget.Pips.MAX_PER}")
+        return Widget.Pips(
+            valueKey = value,
+            maxKey = if (obj.has("maxKey")) bindingKey(obj.getString("maxKey")) else null,
+            max = obj.optInt("max", 0).coerceAtLeast(0),
+            per = per,
+            icon = pipIcon(obj, "icon"),
+            iconPart = pipIcon(obj, "iconPart"),
+            iconEmpty = pipIcon(obj, "iconEmpty"),
+            visibleIf = visibleIf
+        )
+    }
+
+    /** An optional pip icon: an `asset:` file or an `atlas:<name>#<sprite>`. */
+    private fun pipIcon(obj: JSONObject, key: String): String? {
+        if (!obj.has(key)) return null
+        val src = obj.getString(key)
+        if (!src.startsWith("asset:") && AtlasRef.parse(src) == null) {
+            layoutError("pips: '$key' must be an asset: path or an atlas:<name>#<sprite>")
+        }
+        return src
     }
 }

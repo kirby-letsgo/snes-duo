@@ -136,3 +136,19 @@ button {
 button:pressed {
     opacity: 0.7;
 }
+
+/* pips: n of max as a row of `pip` parts (class full / part q1-q3 / empty). */
+pips {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 2px;
+}
+
+pip {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    object-fit: contain;
+    image-rendering: pixelated;
+}

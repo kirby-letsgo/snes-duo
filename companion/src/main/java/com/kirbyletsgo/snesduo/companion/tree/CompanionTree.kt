@@ -211,6 +211,7 @@ class CompanionTree(
         is Widget.Button -> "button"
         is Widget.Text -> "text"
         is Widget.Bar -> "bar"
+        is Widget.Pips -> "pips"
         is Widget.Image -> "image"
         is Widget.Spacer -> "spacer"
         is Widget.ItemList -> "list"
@@ -267,6 +268,7 @@ class CompanionTree(
             is Widget.Image -> bindImage(node, widget.src)
             is Widget.Spacer -> Unit
             is Widget.Bar -> buildBar(node, widget)
+            is Widget.Pips -> buildPips(node, widget)
             is Widget.ItemList -> buildList(node, widget)
             is Widget.Input -> buildInput(node, widget)
             is Widget.Tabs -> buildTabs(node, widget)
@@ -439,6 +441,49 @@ class CompanionTree(
         }
     }
 
+    // ---- pips -------------------------------------------------------------------------
+
+    /** One part per pip, rebuilt only when the count changes; each update switches classes and icons. */
+    private fun buildPips(node: CompanionNode, widget: Widget.Pips) {
+        node.managesChildren = true
+        val pips = mutableListOf<CompanionNode>()
+        node.bindings += { ctx ->
+            val value = Binding.asLong(Binding.resolve(widget.valueKey, ctx))
+            val max = widget.maxKey?.let { Binding.asLong(Binding.resolve(it, ctx)) } ?: widget.max.toLong()
+            val count = ((max.coerceAtLeast(0) + widget.per - 1) / widget.per)
+                .coerceAtMost(Widget.Pips.MAX_PIPS.toLong()).toInt()
+            if (count != pips.size) {
+                pips.forEach { remove(it) }
+                pips.clear()
+                repeat(count) {
+                    pips += part(node, "pip", CompanionNode.Kind.PIP).also { it.drawsImage = widget.icon != null }
+                }
+                markDirty(node)
+            }
+            pips.forEachIndexed { i, pip -> showPip(pip, widget, value - i.toLong() * widget.per) }
+        }
+    }
+
+    private fun showPip(pip: CompanionNode, widget: Widget.Pips, filled: Long) {
+        val classes = when {
+            filled >= widget.per -> PIP_FULL
+            filled <= 0 -> PIP_EMPTY
+            else -> setOf("part", "q${(filled * 4 / widget.per).coerceIn(1, 3)}")
+        }
+        if (classes != pip.style.dynamicClasses) {
+            pip.style.dynamicClasses = classes
+            markDirty(pip)
+        }
+        if (widget.icon != null) {
+            val icon = when {
+                filled >= widget.per -> widget.icon
+                filled <= 0 -> widget.iconEmpty
+                else -> widget.iconPart ?: widget.icon
+            }
+            showImage(pip, icon)
+        }
+    }
+
     // ---- list -----------------------------------------------------------------------
 
     /**
@@ -563,6 +608,8 @@ class CompanionTree(
 
         /** Script `ui` entries kept while waiting (oldest dropped). */
         private const val MAX_HELD_SCRIPT_UI = 8
+        private val PIP_FULL = setOf("full")
+        private val PIP_EMPTY = setOf("empty")
         private const val NANOS_PER_MILLI = 1_000_000L
         private val WHOLE_BINDING = Regex("^\\{([^{}]+)\\}$")
 

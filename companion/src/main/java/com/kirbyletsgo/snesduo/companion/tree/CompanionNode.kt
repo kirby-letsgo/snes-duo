@@ -17,7 +17,7 @@ import com.kirbyletsgo.snesduo.companion.style.StyleNode
  * so a change only recomposes the nodes that read it.
  */
 class CompanionNode internal constructor(val style: StyleNode, val kind: Kind, val widget: Widget?) {
-    enum class Kind { WIDGET, FILL, LABEL, TAB_BAR, TAB, TAB_CONTENT, EMPTY }
+    enum class Kind { WIDGET, FILL, LABEL, TAB_BAR, TAB, TAB_CONTENT, EMPTY, PIP }
 
     var parent: CompanionNode? = null
         internal set
@@ -67,11 +67,14 @@ class CompanionNode internal constructor(val style: StyleNode, val kind: Kind, v
         internal set
 
     val hidden: Boolean get() = hiddenByBinding || hiddenBySwitch
-    val isImage: Boolean get() = widget is Widget.Image
+    val isImage: Boolean get() = widget is Widget.Image || drawsImage
 
     internal val bindings = mutableListOf<(Any?) -> Unit>()
     internal var managesChildren = false
     internal var imageKey: String? = null
+
+    /** Set on nodes drawn as their [image] that aren't `image` widgets: pips with icons, `cells`. */
+    internal var drawsImage = false
 }
 
 /** What a text field needs from the tree. */
