@@ -18,7 +18,22 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    // One debug key for local and CI builds, so a newer debug APK installs over an older one without wiping saves.
+    // The keystore is gitignored; CI writes it from the DEBUG_KEYSTORE_B64 secret. Without it, the per-machine key is used.
+    val sharedDebugKeystore = rootProject.file("app/debug-shared.keystore")
+    signingConfigs {
+        if (sharedDebugKeystore.exists()) {
+            create("sharedDebug") {
+                storeFile = sharedDebugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
+        debug { signingConfigs.findByName("sharedDebug")?.let { signingConfig = it } }
         release { isMinifyEnabled = false }
     }
 
