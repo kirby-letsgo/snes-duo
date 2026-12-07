@@ -97,3 +97,29 @@ if(SD_JNI_INCLUDE AND SD_JNI_MD_INCLUDE)
 else()
   message(STATUS "jni.h not found (set JAVA_HOME): the JNI sources aren't compiled for clang-tidy")
 endif()
+
+# Bundled companion packs (packs/<id>/main.lua) against fake memory, one test per pack (Plan 5).
+set(SD_PACKS_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../packs")
+set(SD_ROMS_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../app/roms")
+
+add_executable(test_pack_fixture test_pack_fixture.c pack_fixture.c script_fixture.c)
+target_link_libraries(test_pack_fixture PRIVATE sd_script)
+set_target_properties(test_pack_fixture PROPERTIES C_STANDARD 11)
+add_test(NAME pack_fixture COMMAND test_pack_fixture)
+
+function(sd_pack_test name)
+  add_executable(test_pack_${name} test_pack_${name}.c pack_fixture.c script_fixture.c)
+  target_link_libraries(test_pack_${name} PRIVATE sd_script)
+  set_target_properties(test_pack_${name} PROPERTIES C_STANDARD 11)
+  add_test(NAME pack_${name} COMMAND test_pack_${name} "${SD_PACKS_DIR}")
+endfunction()
+
+# Optional: boots each real game whose ROM is extracted in app/roms; exit 77 = skipped (CI has no ROMs).
+add_executable(test_pack_rom_smoke test_pack_rom_smoke.c pack_fixture.c script_fixture.c)
+target_link_libraries(test_pack_rom_smoke PRIVATE sd_host sd_script m)
+set_target_properties(test_pack_rom_smoke PROPERTIES LINKER_LANGUAGE CXX C_STANDARD 11)
+add_test(NAME pack_rom_smoke
+  COMMAND test_pack_rom_smoke "${SD_PACKS_DIR}" "${SD_ROMS_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/rom-smoke")
+set_tests_properties(pack_rom_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+
+# Pack tests (one line per pack task):
