@@ -1,5 +1,6 @@
 package com.kirbyletsgo.snesduo.player
 
+import com.kirbyletsgo.snesduo.companion.runtime.CompanionRuntime
 import com.kirbyletsgo.snesduo.saves.AtomicFiles
 import com.kirbyletsgo.snesduo.saves.StateSlots
 import java.io.File
@@ -17,6 +18,9 @@ import java.io.IOException
  * replacing any older backup: the progress the player just rewound past is one file rename away. A rewind or load
  * that brought back the same battery RAM arms nothing, so a later ordinary in-game save keeps the existing backup.
  * Best effort: a failed copy doesn't stop the flush.
+ *
+ * The [companion] pack's script runs after each emulated frame (and every [idle] while paused); one that throws is
+ * switched off for the rest of the game ([onCompanionError]) and the game goes on. [close] before unloading the game.
  */
 @Suppress("LongParameterList") // all but the first three have defaults; tests inject the clocks and files
 class GameSession(
@@ -27,7 +31,9 @@ class GameSession(
     private val clock: () -> Long = System::currentTimeMillis,
     private val rewind: RewindPolicy? = null,
     private val nanoClock: () -> Long = System::nanoTime,
-    private val batterySave: File? = null
+    private val batterySave: File? = null,
+    private var companion: CompanionRuntime? = null,
+    private val onCompanionError: (String) -> Unit = {}
 ) {
     private var failing = false
 
@@ -41,6 +47,10 @@ class GameSession(
             policy.speed = value
         }
 
+    /** Emulated frames run so far (the companion's `emu.frame()`). */
+    var frame = 0L
+        private set
+
     /** True when this game keeps a rewind history. */
     val canRewind: Boolean get() = rewind != null
 
@@ -53,6 +63,36 @@ class GameSession(
         val r = rewind
         if (r != null && r.shouldCapture() && core.rewindCapture()) r.recordCapture(nanoClock() - start, speed)
         if (policy.onFrame(core::sramChanged)) flushSram()
+        frame++
+        withCompanion { it.afterFrame(frame) }
+    }
+
+    /** Called about every 16 ms while paused: the companion still answers taps. */
+    fun idle() = withCompanion { it.whilePaused(frame) }
+
+    /** The game is ending: the companion saves its store and unloads its script. Never throws. */
+    fun close() {
+        withCompanion { it.shutdown() }
+        companion = null
+    }
+
+    /** A companion that throws (or whose native library is missing) is switched off; the game keeps running. */
+    private fun withCompanion(block: (CompanionRuntime) -> Unit) {
+        val c = companion ?: return
+        try {
+            block(c)
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: RuntimeException
+        ) {
+            switchOff(e)
+        } catch (e: LinkageError) {
+            switchOff(e)
+        }
+    }
+
+    private fun switchOff(e: Throwable) {
+        companion = null
+        onCompanionError("Companion stopped: ${e.message}")
     }
 
     /**

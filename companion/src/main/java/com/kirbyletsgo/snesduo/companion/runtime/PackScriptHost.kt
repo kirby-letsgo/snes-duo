@@ -15,8 +15,8 @@ sealed interface ScriptResult {
 
 /** The pack's Lua VM as the runtime sees it (NativeScript in the app, a fake in tests). Emulation thread only. */
 interface PackScriptHost {
-    /** Loads main.lua and seeds `store.*` with [store]; null when it worked, else why not. */
-    fun load(source: String, packDir: File, cartMap: CartMap, store: Map<String, Any?>): String?
+    /** Loads main.lua from its raw bytes [source], seeds `store.*` with [store]; null when it worked, else why. */
+    fun load(source: ByteArray, packDir: File, cartMap: CartMap, store: Map<String, Any?>): String?
 
     /** Replaces the script's `ui`; null or why it failed. */
     fun setUi(ui: Map<String, Any?>): String?
@@ -50,7 +50,8 @@ sealed interface WriteDecision {
 class RuntimePack(
     val id: String,
     val dir: File,
-    val source: String,
+    /** main.lua's raw bytes. */
+    val source: ByteArray,
     val tickHz: Int,
     val cartMap: CartMap,
     val store: Map<String, Any?>

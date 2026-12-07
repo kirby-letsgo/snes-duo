@@ -1,5 +1,12 @@
 package com.kirbyletsgo.snesduo.player
 
+import com.kirbyletsgo.snesduo.companion.ScriptFailure
+import com.kirbyletsgo.snesduo.companion.runtime.CartMap
+import com.kirbyletsgo.snesduo.companion.runtime.CompanionRuntime
+import com.kirbyletsgo.snesduo.companion.runtime.PackScriptHost
+import com.kirbyletsgo.snesduo.companion.runtime.RuntimeListener
+import com.kirbyletsgo.snesduo.companion.runtime.RuntimePack
+import com.kirbyletsgo.snesduo.companion.runtime.ScriptResult
 import com.kirbyletsgo.snesduo.saves.StateSlots
 import java.io.File
 import org.junit.Assert.assertArrayEquals
@@ -451,5 +458,83 @@ class GameSessionTest {
         core.sramDirty = true
         s.flushSramIfChanged()
         assertEquals("progress", bak.readText())
+    }
+
+    private class CountingHost(private val fail: Throwable? = null) : PackScriptHost {
+        val frames = mutableListOf<Long>()
+
+        override fun load(source: ByteArray, packDir: File, cartMap: CartMap, store: Map<String, Any?>): String? = null
+
+        override fun setUi(ui: Map<String, Any?>): String? = null
+
+        override fun update(frame: Long): ScriptResult {
+            fail?.let { throw it }
+            frames += frame
+            return ScriptResult.Ok(null)
+        }
+
+        override fun action(name: String, args: List<Any?>, denyReason: String?) = ScriptResult.Ok(null)
+
+        override fun takeStore(): String? = null
+
+        override fun unload() = Unit
+    }
+
+    private object Quiet : RuntimeListener {
+        override fun onSnapshot(json: String) = Unit
+
+        override fun onActionResult(json: String) = Unit
+
+        override fun onFailure(failure: ScriptFailure?) = Unit
+
+        override fun onStoreChanged(packId: String, json: String) = Unit
+
+        override fun onConsentNeeded(packId: String) = Unit
+    }
+
+    private fun companionSession(host: PackScriptHost): GameSession {
+        val runtime = CompanionRuntime(host, Quiet, fps = { 60.0 })
+        runtime.attach(RuntimePack("p", tmp.root, "src".toByteArray(), 30, CartMap.NONE, emptyMap()))
+        return GameSession(
+            core,
+            StateSlots(statesDir),
+            { errors += it },
+            companion = runtime,
+            onCompanionError = { errors += it }
+        )
+    }
+
+    @Test fun `frames drive the companion with a running frame counter`() {
+        val host = CountingHost()
+        val s = companionSession(host)
+        repeat(5) { s.runFrame(0) }
+        assertEquals(listOf(1L, 3L, 5L), host.frames) // 60 fps / 30 Hz = every 2 frames
+        assertEquals(5L, s.frame)
+    }
+
+    @Test fun `a companion that throws is switched off and the game goes on`() {
+        val s = companionSession(CountingHost(IllegalStateException("jni broke")))
+        s.runFrame(0)
+        s.runFrame(0)
+        s.idle()
+        s.close()
+        assertEquals(listOf("Companion stopped: jni broke"), errors)
+        assertEquals(2L, s.frame)
+    }
+
+    @Test fun `a missing native library switches the companion off too`() {
+        val s = companionSession(CountingHost(UnsatisfiedLinkError("no snesduo")))
+        s.runFrame(0)
+        s.runFrame(0)
+        assertEquals(listOf("Companion stopped: no snesduo"), errors)
+    }
+
+    @Test fun `without a companion idle and close do nothing`() {
+        val s = GameSession(core, StateSlots(statesDir), { errors += it })
+        s.runFrame(0)
+        s.idle()
+        s.close()
+        assertEquals(1L, s.frame)
+        assertTrue(errors.isEmpty())
     }
 }

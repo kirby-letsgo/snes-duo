@@ -14,8 +14,8 @@ class CompanionRuntimeTest {
         var actionResult: ScriptResult = ScriptResult.Ok(null)
         var store: String? = null
 
-        override fun load(source: String, packDir: File, cartMap: CartMap, store: Map<String, Any?>): String? {
-            log += "load:$source:${cartMap.name}:${store.keys.sorted()}"
+        override fun load(source: ByteArray, packDir: File, cartMap: CartMap, store: Map<String, Any?>): String? {
+            log += "load:${String(source)}:${cartMap.name}:${store.keys.sorted()}"
             return loadError
         }
 
@@ -67,7 +67,7 @@ class CompanionRuntimeTest {
     private val runtime = CompanionRuntime(host, events, fps = { fps }, clock = { now })
 
     private fun pack(source: String = "src", tickHz: Int = 10, store: Map<String, Any?> = emptyMap()) =
-        RuntimePack("demo", File("."), source, tickHz, CartMap.LOROM, store)
+        RuntimePack("demo", File("."), source.toByteArray(), tickHz, CartMap.LOROM, store)
 
     private fun frames(range: LongRange) = range.forEach { runtime.afterFrame(it) }
     private fun updates() = host.log.filter { it.startsWith("update:") }

@@ -56,7 +56,7 @@ class PackLibrary(
             is PackLoader.Result.Failed -> PreparedPack.Problem(manifest.name, result.problem)
             is PackLoader.Result.Ok -> {
                 val pack = result.pack
-                val runtime = pack.scriptSource?.let { source ->
+                val runtime = pack.script?.let { source ->
                     RuntimePack(
                         manifest.id,
                         pack.dir,

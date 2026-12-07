@@ -61,7 +61,7 @@ class PackLibraryTest {
         assertEquals(5, runtime.tickHz)
         assertEquals(CartMap.HIROM, runtime.cartMap)
         assertEquals(mapOf("best" to 7L), runtime.store)
-        assertEquals("function update() return {} end", runtime.source)
+        assertEquals("function update() return {} end", String(runtime.source))
     }
 
     @Test fun `a pack without a script has no runtime`() {
