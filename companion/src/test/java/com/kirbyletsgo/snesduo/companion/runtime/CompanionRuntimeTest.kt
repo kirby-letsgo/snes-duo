@@ -179,6 +179,28 @@ class CompanionRuntimeTest {
         assertTrue(host.log.contains("action:poke:[]:null"))
     }
 
+    @Test fun `a late refusal kept while off screen doesn't refuse a later question`() {
+        var decision: WriteDecision = WriteDecision.Ask
+        runtime.writeDecision = { decision }
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.call("poke", emptyList())
+        frames(2L..2L) // asked
+        decision = WriteDecision.Allowed
+        runtime.writeAccessChanged()
+        frames(3L..3L) // the wait ended: poke ran
+        runtime.setOnScreen(false)
+        runtime.refuseWaiting("late") // the old question's "not now", after all
+        frames(4L..4L)
+        decision = WriteDecision.Ask // revoked
+        runtime.writeAccessChanged()
+        runtime.setOnScreen(true)
+        runtime.call("poke", emptyList())
+        frames(5L..5L)
+        assertEquals(2, events.log.count { it == "consent:demo" })
+        assertTrue(host.log.none { it.endsWith(":late") })
+    }
+
     @Test fun `the first allowed action makes a safety save first, once per loaded pack`() {
         var saves = 0
         runtime.writeDecision = { WriteDecision.Allowed }

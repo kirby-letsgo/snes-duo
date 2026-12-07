@@ -49,7 +49,13 @@ class CompanionRuntime(
     private val tickRequested = AtomicBoolean(false)
     private val retryRequested = AtomicBoolean(false)
     private val accessChanged = AtomicBoolean(false)
-    private val refusal = AtomicReference<String?>(null)
+    private val refusal = AtomicReference<Refusal?>(null)
+
+    /** Questions asked so far ([RuntimeListener.onConsentNeeded]); a refusal answers the one current when made. */
+    @Volatile private var questions = 0
+
+    /** "Not now" for question number [question]. */
+    private class Refusal(val reason: String, val question: Int)
 
     /** Asked before each action; replace it from any thread (4d supplies the real decision). */
     @Volatile var writeDecision: () -> WriteDecision = { WriteDecision.Denied(DEFAULT_DENY) }
@@ -108,11 +114,12 @@ class CompanionRuntime(
 
     /**
      * The player didn't answer (dismissed the question): the actions waiting now run with their writes refused with
-     * [reason], and the next action asks again. Does nothing once the decision is no longer [WriteDecision.Ask].
-     * Any thread.
+     * [reason], and the next action asks again. Applies only to the question last asked, while its actions still
+     * wait for it: once the decision is no longer [WriteDecision.Ask], or a newer question was asked, it does
+     * nothing. Any thread.
      */
     fun refuseWaiting(reason: String) {
-        refusal.set(reason)
+        refusal.set(Refusal(reason, questions))
         tickRequested.set(true)
     }
 
@@ -181,7 +188,8 @@ class CompanionRuntime(
             lastUi = ui
             host.setUi(ui)?.let { report("ui: $it", paused = false) }
         }
-        runCalls(pack, refusal.getAndSet(null))
+        val dismissed = refusal.getAndSet(null)?.takeIf { consentAsked && it.question == questions }?.reason
+        runCalls(pack, dismissed)
         if (requested || (timed && framesSinceTick >= framesPerTick)) {
             framesSinceTick = 0
             tick(frame)
@@ -270,6 +278,7 @@ class CompanionRuntime(
             if (decision == WriteDecision.Ask) {
                 if (!consentAsked) {
                     consentAsked = true
+                    questions++
                     listener.onConsentNeeded(pack.id)
                 }
                 return
