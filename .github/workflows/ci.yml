@@ -66,6 +66,16 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ hashFiles('**/robolectric.properties', '**/build.gradle.kts') }}
           restore-keys: robolectric-
+      - name: Shared debug signing key
+        # So every CI debug APK installs over the previous one (same key) instead of needing an uninstall.
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            echo "$DEBUG_KEYSTORE_B64" | base64 -d > app/debug-shared.keystore
+          else
+            echo "::warning::DEBUG_KEYSTORE_B64 not set; using a throwaway debug key"
+          fi
       - name: Check, test, build
         # Robolectric downloads its android-all jar on first use; a network hiccup
         # fails every Robolectric test, so retry the unit tests once.
