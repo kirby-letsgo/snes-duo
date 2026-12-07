@@ -58,6 +58,7 @@ import com.kirbyletsgo.snesduo.controls.KeyCapture
 import com.kirbyletsgo.snesduo.controls.KeyNames
 import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.ui.ControllerNav
+import com.kirbyletsgo.snesduo.ui.library.shelf.HostsShelf
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -72,7 +73,9 @@ import kotlinx.coroutines.launch
  * or hat are ignored during a capture (a real D-pad button can still be assigned). Analog-only triggers can't be
  * assigned here; they still act as L2 / R2 in game.
  */
-class ControlsActivity : ComponentActivity() {
+class ControlsActivity :
+    ComponentActivity(),
+    HostsShelf {
     private class Capture(val target: CaptureTarget, val keys: KeyCapture)
 
     /** null until the saved scheme has loaded (the screen waits, so focus lands on real rows). */

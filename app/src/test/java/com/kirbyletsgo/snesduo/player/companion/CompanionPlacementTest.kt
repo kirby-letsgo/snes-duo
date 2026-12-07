@@ -105,4 +105,10 @@ class CompanionPlacementTest {
         // Main display refused (failed): no activity anywhere else.
         assertEquals(Target.None, CompanionPlacement.choose(2, listOf(2), failed = setOf(Target.Activity(0))))
     }
+
+    @Test fun `without the activity fallback an owner on a secondary display gets only other presentations`() {
+        assertEquals(Target.None, CompanionPlacement.choose(2, listOf(2), activityFallback = false))
+        assertEquals(Target.Presentation(3), CompanionPlacement.choose(2, listOf(2, 3), activityFallback = false))
+        assertEquals(Target.Presentation(2), CompanionPlacement.choose(0, listOf(2), activityFallback = false))
+    }
 }

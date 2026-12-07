@@ -48,23 +48,26 @@ object CompanionPlacement {
         displays.filter { !it.private }.sortedBy { !it.presentation }.map { it.id }
 
     /**
-     * [presentationDisplayIds]: from [candidates] (may include the game's own and the main display). [current] is
+     * [ownerDisplayId]: the display of the activity owning the window (the game's, or the library's for its shelf).
+     * [presentationDisplayIds]: from [candidates] (may include the owner's own and the main display). [current] is
      * kept while it's still valid so a new display doesn't move the companion; [failed] targets (Android refused
-     * them) are skipped.
+     * them) are skipped. Without [activityFallback] (a window that can only be a Presentation, like the library's
+     * second screen) an owner on a secondary display gets [Target.None] rather than [Target.Activity].
      */
     fun choose(
-        gameDisplayId: Int,
+        ownerDisplayId: Int,
         presentationDisplayIds: List<Int>,
         mainDisplayId: Int = MAIN_DISPLAY,
         current: Target = Target.None,
-        failed: Set<Target> = emptySet()
+        failed: Set<Target> = emptySet(),
+        activityFallback: Boolean = true
     ): Target {
-        val usable = presentationDisplayIds.filter { it != gameDisplayId && it != mainDisplayId }
+        val usable = presentationDisplayIds.filter { it != ownerDisplayId && it != mainDisplayId }
             .map { Target.Presentation(it) }
             .filter { it !in failed }
         if (current is Target.Presentation && current in usable) return current
         usable.firstOrNull()?.let { return it }
-        if (gameDisplayId != mainDisplayId) {
+        if (activityFallback && ownerDisplayId != mainDisplayId) {
             Target.Activity(mainDisplayId).takeIf { it !in failed }?.let { return it }
         }
         return Target.None

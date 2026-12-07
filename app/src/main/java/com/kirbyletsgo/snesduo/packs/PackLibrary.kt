@@ -2,6 +2,7 @@ package com.kirbyletsgo.snesduo.packs
 
 import com.kirbyletsgo.snesduo.companion.JsonTree
 import com.kirbyletsgo.snesduo.companion.LoadedPack
+import com.kirbyletsgo.snesduo.companion.PackChoices
 import com.kirbyletsgo.snesduo.companion.PackInstaller
 import com.kirbyletsgo.snesduo.companion.PackLoader
 import com.kirbyletsgo.snesduo.companion.PackManifest
@@ -64,7 +65,13 @@ class PackLibrary(
     /** Copies sessions still use; [sweep] leaves them alone. Guarded by the install lock. */
     private val live = HashSet<File>()
 
-    val store = PackStore(packsDir)
+    private val store = PackStore(packsDir)
+
+    /** The installed packs for a game (CRC matches, "may work", the rest). Plan 5 adds its bundled-install wait. */
+    fun choicesFor(crc32: Long, headerTitle: String): PackChoices = store.forGame(crc32, headerTitle)
+
+    /** An installed pack's manifest; null when it isn't installed. Plan 5 adds its bundled-install wait. */
+    fun byId(id: String): PackManifest? = store.byId(id)
 
     fun resolve(choice: String?, crc32: Long, headerTitle: String): PackManifest? = when (choice) {
         null -> store.forGame(crc32, headerTitle).automatic

@@ -40,16 +40,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -80,9 +84,16 @@ private val CornerInset = 4.dp
 
 /** The library and its folders page. [busy] is true while a game is being prepared. */
 @Composable
-fun LibraryApp(state: LibraryUiState, messages: Flow<String>, busy: Boolean, actions: LibraryActions) {
+fun LibraryApp(
+    state: LibraryUiState,
+    messages: Flow<String>,
+    busy: Boolean,
+    actions: LibraryActions,
+    tapMode: TapMode = TapMode()
+) {
     var showFolders by rememberSaveable { mutableStateOf(false) }
     if (showFolders) {
+        LaunchedEffect(Unit) { actions.onFolders() }
         BackHandler { showFolders = false }
         FoldersScreen(
             folders = state.folders,
@@ -91,7 +102,7 @@ fun LibraryApp(state: LibraryUiState, messages: Flow<String>, busy: Boolean, act
             onBack = { showFolders = false }
         )
     } else {
-        LibraryScreen(state, messages, busy, actions, onShowFolders = { showFolders = true })
+        LibraryScreen(state, messages, busy, actions, tapMode, onShowFolders = { showFolders = true })
     }
 }
 
@@ -102,6 +113,7 @@ private fun LibraryScreen(
     messages: Flow<String>,
     busy: Boolean,
     actions: LibraryActions,
+    tapMode: TapMode,
     onShowFolders: () -> Unit
 ) {
     // Saved by key, so an open dialog survives recreation and closes if its game leaves the library.
@@ -133,6 +145,7 @@ private fun LibraryScreen(
             LibraryContent(
                 state,
                 actions,
+                tapMode,
                 onInfo = { infoCrc = it.crc32 },
                 onProblem = { problemUri = it.fileUri },
                 screenHasFocus = { hasFocus }
@@ -162,6 +175,7 @@ private fun HintBar() {
     ) {
         ButtonHint("A", "Play")
         ButtonHint("Y", "Game info and settings")
+        ButtonHint("X", "Companion pack")
     }
 }
 
@@ -169,10 +183,13 @@ private fun HintBar() {
 private fun LibraryContent(
     state: LibraryUiState,
     actions: LibraryActions,
+    tapMode: TapMode,
     onInfo: (GameEntity) -> Unit,
     onProblem: (ScanErrorEntity) -> Unit,
     screenHasFocus: () -> Boolean
 ) {
+    val showsGrid = state.loaded && state.folders.isNotEmpty() && state.items.isNotEmpty()
+    if (!showsGrid) LaunchedEffect(Unit) { actions.onSelect(null) }
     when {
         !state.loaded -> Unit
         state.folders.isEmpty() -> EmptyLibrary(
@@ -186,7 +203,7 @@ private fun LibraryContent(
             button = "Rescan",
             onClick = actions.onRescan
         )
-        else -> CartridgeGrid(state.items, actions, onInfo, onProblem, screenHasFocus)
+        else -> CartridgeGrid(state.items, actions, tapMode, onInfo, onProblem, screenHasFocus)
     }
 }
 
@@ -211,6 +228,7 @@ private fun EmptyLibrary(text: String, button: String?, onClick: () -> Unit) {
 private fun CartridgeGrid(
     items: List<LibraryItem>,
     actions: LibraryActions,
+    tapMode: TapMode,
     onInfo: (GameEntity) -> Unit,
     onProblem: (ScanErrorEntity) -> Unit,
     screenHasFocus: () -> Boolean
@@ -241,50 +259,85 @@ private fun CartridgeGrid(
     ) {
         itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
             val modifier = if (index == 0) Modifier.focusRequester(first) else Modifier
-            when (item) {
-                is LibraryItem.Game -> Cartridge(
-                    item,
-                    onClick = { actions.onPlay(item.game) },
-                    onInfo = { onInfo(item.game) },
-                    onGameSettings = { actions.onGameSettings(item.game) },
-                    onCompanionPack = { actions.onCompanionPack(item.game) },
-                    modifier = modifier
-                )
-                is LibraryItem.Unreadable -> {
-                    val show = { onProblem(item.error) }
-                    Cartridge(
-                        item,
-                        onClick = show,
-                        onInfo = show,
-                        onGameSettings = null,
-                        onCompanionPack = null,
-                        modifier = modifier
-                    )
-                }
-            }
+            GridCartridge(item, actions, tapMode, onInfo, onProblem, modifier)
         }
     }
 }
 
 /**
- * A cartridge label: title and region. A (or a tap) plays; Y, or the ⋮ menu on touch, shows details. Unreadable files
- * get a ! badge and explain themselves instead. The focused cartridge gets a thick ring.
+ * One grid cell. A tap that selects (two screens, [TapMode]) also moves focus here, so the focus ring, the second
+ * screen and what A plays always agree. A touch click doesn't move focus by itself, and a clickable only takes focus
+ * in keyboard mode, so the grid switches to keyboard mode first.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun GridCartridge(
+    item: LibraryItem,
+    actions: LibraryActions,
+    tapMode: TapMode,
+    onInfo: (GameEntity) -> Unit,
+    onProblem: (ScanErrorEntity) -> Unit,
+    modifier: Modifier
+) {
+    val requester = remember(item.key) { FocusRequester() }
+    val inputMode = LocalInputModeManager.current
+    fun select() {
+        actions.onSelect(item)
+        inputMode.requestInputMode(InputMode.Keyboard)
+        runCatching { requester.requestFocus() }
+    }
+    val tap: (Boolean, () -> Unit) -> Unit = { focused, play ->
+        if (tapMode.plays(item.key, focused)) play() else select()
+    }
+    val cell = modifier.focusRequester(requester)
+    when (item) {
+        is LibraryItem.Game -> Cartridge(
+            item,
+            onTap = { focused -> tap(focused) { actions.onPlay(item.game) } },
+            onInfo = { onInfo(item.game) },
+            onGameSettings = { actions.onGameSettings(item.game) },
+            onCompanionPack = { actions.onCompanionPack(item.game) },
+            onSelected = { actions.onSelect(item) },
+            modifier = cell
+        )
+        is LibraryItem.Unreadable -> {
+            val show = { onProblem(item.error) }
+            Cartridge(
+                item,
+                onTap = { focused -> tap(focused, show) },
+                onInfo = show,
+                onGameSettings = null,
+                onCompanionPack = null,
+                onSelected = { actions.onSelect(item) },
+                modifier = cell
+            )
+        }
+    }
+}
+
+/**
+ * A cartridge label: title and region. A plays; a tap plays too, or on two screens first selects ([onTap] decides);
+ * Y, or the ⋮ menu on touch, shows details; X opens the companion pack. The focused cartridge is the library's
+ * selection ([onSelected]) and gets a thick ring. Unreadable files get a ! badge and explain themselves instead.
  */
 @Composable
 private fun Cartridge(
     item: LibraryItem,
-    onClick: () -> Unit,
+    onTap: (focused: Boolean) -> Unit,
     onInfo: () -> Unit,
     onGameSettings: (() -> Unit)?,
     onCompanionPack: (() -> Unit)?,
+    onSelected: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val error = item is LibraryItem.Unreadable
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val select by rememberUpdatedState(onSelected)
+    LaunchedEffect(focused, item) { if (focused) select() }
     val colors = MaterialTheme.colorScheme
     Surface(
-        onClick = onClick,
+        onClick = { onTap(focused) },
         shape = MaterialTheme.shapes.medium,
         color = if (focused) colors.surfaceContainerHighest else colors.surfaceContainer,
         border = if (focused) BorderStroke(FocusRingWidth, colors.onSurface) else null,
@@ -292,12 +345,7 @@ private fun Cartridge(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(CARTRIDGE_ASPECT)
-            .onPreviewKeyEvent { event ->
-                val native = event.nativeKeyEvent
-                if (native.keyCode != KeyEvent.KEYCODE_BUTTON_Y) return@onPreviewKeyEvent false
-                if (native.action == KeyEvent.ACTION_UP && !native.isCanceled) onInfo()
-                true
-            }
+            .onPreviewKeyEvent { event -> cartridgeKey(event.nativeKeyEvent, onInfo, onCompanionPack) }
     ) {
         Column(Modifier.fillMaxSize().padding(start = LabelPadding, bottom = LabelPadding)) {
             // The title and the corner slot share a row, so a long title wraps short of the ⋮ instead of running
@@ -340,6 +388,17 @@ private fun Cartridge(
     }
 }
 
+/** Y shows the game's info and X its companion pack, both on release like A. Other keys go on. */
+private fun cartridgeKey(native: KeyEvent, onInfo: () -> Unit, onCompanionPack: (() -> Unit)?): Boolean {
+    val action = when (native.keyCode) {
+        KeyEvent.KEYCODE_BUTTON_Y -> onInfo
+        KeyEvent.KEYCODE_BUTTON_X -> onCompanionPack ?: {}
+        else -> return false
+    }
+    if (native.action == KeyEvent.ACTION_UP && !native.isCanceled) action()
+    return true
+}
+
 /** Test tags for the parts of a cartridge, so layout tests can check they don't overlap. */
 internal object CartridgeTags {
     const val TITLE = "cartridge-title"
@@ -347,7 +406,7 @@ internal object CartridgeTags {
     const val MENU = "cartridge-menu"
 }
 
-/** The touch-only ⋮ menu, filling the cartridge's corner slot; the D-pad skips it (Y does the same thing). */
+/** The touch-only ⋮ menu, filling the cartridge's corner slot; the D-pad skips it (Y and X open the same choices). */
 @Composable
 private fun InfoMenu(onInfo: () -> Unit, onGameSettings: (() -> Unit)?, onCompanionPack: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }

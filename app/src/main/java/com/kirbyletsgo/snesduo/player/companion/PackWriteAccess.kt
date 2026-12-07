@@ -36,6 +36,11 @@ class PackWriteAccess(
     /** A stored row for this pack and game was seen; its disappearing means the player revoked it. */
     private var hadRow = false
 
+    /**
+     * The live decision. Collect it once per instance ([CompanionSession] does): [hadRow] is state kept inside the
+     * `combine` transform and shared by every collection, so a second, concurrent collector would see the other's row
+     * history and could miss or invent a revoke.
+     */
     val decisions: Flow<WriteDecision> = if (!target.canWrite) {
         flowOf(WriteDecision.Denied(WritePolicy.NO_PERMISSION))
     } else {

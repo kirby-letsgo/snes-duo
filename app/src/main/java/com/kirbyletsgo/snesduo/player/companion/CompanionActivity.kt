@@ -14,6 +14,7 @@ import com.kirbyletsgo.snesduo.companion.android.ComposeHostOwner
 import com.kirbyletsgo.snesduo.companion.android.companionView
 import com.kirbyletsgo.snesduo.companion.android.setTextEntry
 import com.kirbyletsgo.snesduo.companion.android.setUpForCompanion
+import com.kirbyletsgo.snesduo.ui.library.shelf.ShowsGame
 
 /**
  * The companion on the main display while the game runs on a secondary one (Android only allows a Presentation on
@@ -21,7 +22,9 @@ import com.kirbyletsgo.snesduo.companion.android.setUpForCompanion
  * own (started without a session, e.g. after process death, it finishes at once). Not focusable; keys and joystick
  * motion go to the game. Each instance has its own [ComposeHostOwner].
  */
-class CompanionActivity : Activity() {
+class CompanionActivity :
+    Activity(),
+    ShowsGame {
     /** One game's link to its companion activity. Main thread only. */
     class Session internal constructor(
         internal val displayId: Int,

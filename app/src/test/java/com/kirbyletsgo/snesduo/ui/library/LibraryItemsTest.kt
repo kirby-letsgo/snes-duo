@@ -4,7 +4,9 @@ import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.library.db.ScanErrorEntity
 import com.kirbyletsgo.snesduo.library.scan.ScanSummary
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryItemsTest {
@@ -49,5 +51,13 @@ class LibraryItemsTest {
         assertEquals("None", info["Chip"])
         assertEquals("USA (NTSC)", info["Region"])
         assertEquals("512 KiB", info["Size"])
+    }
+
+    @Test fun `on two screens a tap selects first, and plays the selected or focused card`() {
+        val two = TapMode(selectsFirst = true, selectedKey = "game:1")
+        assertTrue(two.plays("game:1", focused = false))
+        assertFalse(two.plays("game:2", focused = false))
+        assertTrue(two.plays("game:2", focused = true)) // controller A on the focused card
+        assertTrue(TapMode().plays("game:2", focused = false)) // one screen: every tap plays
     }
 }

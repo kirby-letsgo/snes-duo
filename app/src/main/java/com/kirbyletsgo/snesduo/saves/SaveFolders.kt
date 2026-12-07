@@ -17,17 +17,26 @@ object SaveFolders {
      * The game's folder, created when absent. If several folders end with the same `[CRC32]` (renamed by hand,
      * copied), the one named exactly like the current title wins, otherwise the first by name.
      */
-    fun forGame(savesRoot: File, title: String, crc32: Long): File {
-        val suffix = String.format(Locale.ROOT, "[%08X]", crc32)
-        val safe = safeName(title)
+    fun forGame(savesRoot: File, title: String, crc32: Long): File =
+        find(savesRoot, title, crc32) ?: File(savesRoot, "${safeName(title)} ${suffix(crc32)}").apply { mkdirs() }
+
+    /** The folder [forGame] would return, or null when the game has none yet. Creates nothing. */
+    fun find(savesRoot: File, title: String, crc32: Long): File? {
+        val suffix = suffix(crc32)
         val matches = savesRoot.listFiles { f -> f.isDirectory && f.name.endsWith(suffix, ignoreCase = true) }
             .orEmpty()
             .sortedBy { it.name }
-        val exact = "$safe $suffix"
-        matches.firstOrNull { it.name == exact }?.let { return it }
-        matches.firstOrNull()?.let { return it }
-        return File(savesRoot, exact).apply { mkdirs() }
+        val exact = "${safeName(title)} $suffix"
+        return matches.firstOrNull { it.name == exact } ?: matches.firstOrNull()
     }
+
+    /** Where the game's save states live (`StateSlots`). */
+    fun statesDir(saveDir: File): File = File(saveDir, "states")
+
+    /** A library game's battery save: ROMs are staged as `game.sfc` (RomStaging), so bsnes writes `game.srm`. */
+    fun libraryBatterySave(saveDir: File): File = batterySave(saveDir, File("game.sfc"))
+
+    private fun suffix(crc32: Long): String = String.format(Locale.ROOT, "[%08X]", crc32)
 
     /**
      * The battery save bsnes reads and writes for [romFile] in [saveDir]: the ROM's file name with its extension

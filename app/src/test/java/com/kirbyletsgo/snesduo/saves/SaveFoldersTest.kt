@@ -66,4 +66,22 @@ class SaveFoldersTest {
     @Test fun `spaces collapse and control characters go`() {
         assertEquals("A B C", SaveFolders.safeName("A  \u0007B\t  C"))
     }
+
+    @Test fun `find creates nothing when the game has no folder`() {
+        assertEquals(null, SaveFolders.find(tmp.root, "Game", 1L))
+        assertEquals(0, tmp.root.list()!!.size)
+    }
+
+    @Test fun `find returns the folder forGame uses`() {
+        File(tmp.root, "Aaa [00000001]").mkdirs()
+        val exact = File(tmp.root, "Game [00000001]").apply { mkdirs() }
+        assertEquals(exact, SaveFolders.find(tmp.root, "Game", 1L))
+        assertEquals(SaveFolders.forGame(tmp.root, "Game", 1L), SaveFolders.find(tmp.root, "Game", 1L))
+    }
+
+    @Test fun `a library game's battery save and states sit in its folder`() {
+        val dir = File("/saves/Game [00000001]")
+        assertEquals(File(dir, "game.srm"), SaveFolders.libraryBatterySave(dir))
+        assertEquals(File(dir, "states"), SaveFolders.statesDir(dir))
+    }
 }
