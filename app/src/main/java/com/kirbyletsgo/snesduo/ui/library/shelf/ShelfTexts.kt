@@ -34,8 +34,11 @@ object ShelfTexts {
         newest?.let { "Slot ${it.slot} · ${savedAt(it.savedAt, clock)}" } ?: "None"
 
     /** "14:32  ·  Mon 7 Dec  ·  87%" (battery left out when unknown). */
-    fun clockLine(clock: ShelfClock): String =
-        listOfNotNull(time(clock.now, clock), date(clock), clock.batteryPercent?.let { "$it%" }).joinToString("  ·  ")
+    fun clockLine(clock: ShelfClock, withDate: Boolean = true): String = listOfNotNull(
+        time(clock.now, clock),
+        date(clock).takeIf { withDate },
+        clock.batteryPercent?.let { "$it%" }
+    ).joinToString("  ·  ")
 
     fun time(at: Long, clock: ShelfClock): String =
         DateTimeFormatter.ofPattern(if (clock.is24Hour) "HH:mm" else "h:mm a", clock.locale).format(zoned(at, clock))
