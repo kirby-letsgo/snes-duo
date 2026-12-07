@@ -1,0 +1,72 @@
+{
+  "type": "column", "class": "screen",
+  "children": [
+    { "type": "column", "class": "crayon waiting", "visibleIf": "$waiting", "children": [
+      { "type": "text", "class": "big green", "text": "Yoshi's Island" },
+      { "type": "text", "class": "brown", "text": "Pick a file to start" }
+    ]},
+    { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "level", "pages": [
+      { "name": "level", "child": { "type": "column", "class": "page", "children": [
+        { "type": "row", "class": "top", "children": [
+          { "type": "row", "class": "crayon title-card", "children": [
+            { "type": "text", "class": "stage", "text": "{stage} ?" },
+            { "type": "text", "class": "big", "text": "{state}" }
+          ]},
+          { "type": "text", "class": "crayon alert", "visibleIf": "$babyLost", "text": "Baby Mario!" }
+        ]},
+        { "type": "row", "class": "cards", "children": [
+          { "type": "column", "class": "crayon card tilt-r", "children": [
+            { "type": "text", "class": "label", "text": "Stars" },
+            { "type": "row", "class": "num-row", "children": [ { "type": "text", "class": "num green", "text": "{stars}" }, { "type": "text", "class": "of", "text": "/30" } ] }
+          ]},
+          { "type": "column", "class": "crayon card tilt-l", "children": [
+            { "type": "text", "class": "label", "text": "Red coins" },
+            { "type": "row", "class": "num-row", "children": [ { "type": "text", "class": "num red", "text": "{red}" }, { "type": "text", "class": "of", "text": "/20" } ] }
+          ]},
+          { "type": "column", "class": "crayon card tilt-r", "children": [
+            { "type": "text", "class": "label", "text": "Flowers" },
+            { "type": "pips", "class": "flowers", "value": "$flowers", "max": 5,
+              "icon": "atlas:icons#flower", "iconEmpty": "atlas:icons#flower-empty" }
+          ]}
+        ]},
+        { "type": "column", "class": "crayon score-card", "children": [
+          { "type": "row", "class": "score-row", "children": [
+            { "type": "text", "class": "big", "text": "Score" },
+            { "type": "text", "class": "big", "text": "{scoreText} {score}" }
+          ]},
+          { "type": "bar", "class": "score-bar", "value": "$score", "max": 100 },
+          { "type": "text", "class": "brown", "text": "{toGo}" }
+        ]},
+        { "type": "row", "class": "crayon eggs-card", "children": [
+          { "type": "text", "class": "label eggs-label", "text": "Eggs" },
+          { "type": "pips", "class": "eggs", "value": "$eggs", "max": 6,
+            "icon": "atlas:icons#egg", "iconEmpty": "atlas:icons#egg-empty" },
+          { "type": "text", "class": "big grow end", "text": "Coins {coins} · ×{lives}" }
+        ]}
+      ]}},
+      { "name": "scores", "child": { "type": "column", "class": "page", "children": [
+        { "type": "text", "class": "crayon big title-card", "text": "World {world} scores (?)" },
+        { "type": "list", "class": "crayon score-list", "items": "$scores", "key": "label", "template":
+          { "type": "row", "class": "score-line", "classIf": { "cleared": "$cleared" }, "children": [
+            { "type": "text", "class": "big grow", "text": "{label}" },
+            { "type": "text", "class": "big", "text": "{score}" }
+          ]}
+        }
+      ]}},
+      { "name": "items", "child": { "type": "column", "class": "page", "children": [
+        { "type": "list", "class": "crayon item-list", "items": "$items", "key": "id", "empty": "No items yet", "template":
+          { "type": "row", "class": "item-line", "children": [
+            { "type": "text", "class": "big grow", "text": "{name}" },
+            { "type": "text", "class": "big", "text": "×{count}" }
+          ]}
+        },
+        { "type": "text", "class": "brown", "text": "Level time {time}" }
+      ]}}
+    ]},
+    { "type": "row", "class": "nav", "children": [
+      { "type": "button", "class": "crayon navbtn", "text": "Level", "classIf": { "on": "$tab.level" }, "onClick": { "navigate": "level" } },
+      { "type": "button", "class": "crayon navbtn", "text": "World scores", "classIf": { "on": "$tab.scores" }, "onClick": { "navigate": "scores" } },
+      { "type": "button", "class": "crayon navbtn", "text": "Items", "classIf": { "on": "$tab.items" }, "onClick": { "navigate": "items" } }
+    ]}
+  ]
+}

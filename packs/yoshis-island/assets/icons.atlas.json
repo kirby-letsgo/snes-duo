@@ -1,0 +1,9 @@
+{
+  "palette": { ".": "transparent", "y": "#ffd23f", "w": "#fff6c0", "e": "#d8c8a0", "k": "#4a3220", "W": "#ffffff", "g": "#4caf50" },
+  "sprites": {
+    "flower": ["...yyy...", "..yyyyy..", "yy.yyy.yy", "yyyywyyyy", "yyywwwyyy", "yyyywyyyy", "yy.yyy.yy", "..yyyyy..", "...yyy..."],
+    "flower-empty": ["...eee...", "..eeeee..", "ee.eee.ee", "eeeeeeeee", "eeeeeeeee", "eeeeeeeee", "ee.eee.ee", "..eeeee..", "...eee..."],
+    "egg": ["..kkk..", ".kWWWk.", "kWWgWWk", "kWWWWWk", "kgWWWgk", "kWWWWWk", "kWWgWWk", ".kWWWk.", "..kkk.."],
+    "egg-empty": ["..kkk..", ".k...k.", "k.....k", "k.....k", "k.....k", "k.....k", "k.....k", ".k...k.", "..kkk.."]
+  }
+}

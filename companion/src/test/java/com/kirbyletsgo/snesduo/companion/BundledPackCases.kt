@@ -21,7 +21,10 @@ object BundledPackCases {
         "super-mario-kart" to "records",
         "super-mario-rpg" to "party",
         "super-mario-rpg" to "battle",
-        "super-mario-rpg" to "gear"
+        "super-mario-rpg" to "gear",
+        "yoshis-island" to "level",
+        "yoshis-island" to "scores",
+        "yoshis-island" to "items"
     )
 
     /** Each pack's first page. */
