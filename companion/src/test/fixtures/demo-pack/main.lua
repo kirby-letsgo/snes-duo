@@ -16,6 +16,7 @@ function update(ui)
     pips = pips,
     items = { { name = "Apple", qty = 3 }, { name = "Key", qty = 1 } },
     pokes = store.get("pokes") or 0,
+    counts = store.get("counts") or 0,
   }
 end
 
@@ -27,4 +28,11 @@ function actions.poke(n)
   if not ok then return { set = { message = "Not changed: " .. why } } end
   store.set("pokes", (store.get("pokes") or 0) + 1)
   return { set = { message = "Changed WRAM $7FFFFF" } }
+end
+
+-- Store only, no memory write: works while writes are refused (Plan 4c) and shows the store being kept.
+function actions.count()
+  local n = (store.get("counts") or 0) + 1
+  store.set("counts", n)
+  return { set = { message = "Counted " .. n } }
 end

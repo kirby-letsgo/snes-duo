@@ -2,6 +2,7 @@
   "frame": 1234,
   "level": 42,
   "maxLevel": 99,
+  "counts": 3,
   "pips": [ { "on": true }, { "on": true }, { "on": true }, { "on": false }, { "on": false } ],
   "items": [ { "name": "Apple", "qty": 3 }, { "name": "Key", "qty": 1 } ]
 }

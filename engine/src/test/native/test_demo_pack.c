@@ -63,6 +63,7 @@ int main(int argc, char **argv) {
   check_has(snapshot, "\"frame\":120");
   check_has(snapshot, "\"level\":42");
   check_has(snapshot, "\"pokes\":0");
+  check_has(snapshot, "\"counts\":0");
   check_has(snapshot, "\"name\":\"Apple\"");
 
   /* Plan 4c refuses every write: the pack says so and nothing changes. */
@@ -71,6 +72,15 @@ int main(int argc, char **argv) {
   free(denied);
   CHECK(fx_wram[SCRATCH] == 42);
   CHECK(sd_script_store_take() == NULL);
+
+  /* Count only touches the store, so it works while writes are refused. */
+  char *counted = sd_script_action("count", NULL, NULL, 0, "This pack can't change games");
+  check_has(counted, "Counted 1");
+  free(counted);
+  char *counts = sd_script_store_take();
+  check_has(counts, "\"counts\":1");
+  free(counts);
+  check_has(fx_tick(120), "\"counts\":1");
 
   /* With writes allowed (Plan 4d, after consent) the byte and the store change. */
   char *allowed = poke(NULL);

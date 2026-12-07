@@ -9,8 +9,13 @@
           { "type": "bar", "value": "$level", "maxKey": "$maxLevel", "label": "{level}/{maxLevel}" },
           { "type": "list", "class": "pips", "items": "$pips", "template":
             { "type": "box", "class": "pip", "classIf": { "on": "$on" } } },
-          { "type": "button", "class": "action", "text": "Change one byte",
-            "onClick": { "call": "poke", "args": [1] } },
+          { "type": "row", "class": "actions", "children": [
+            { "type": "button", "class": "action", "text": "Change one byte",
+              "onClick": { "call": "poke", "args": [1] } },
+            { "type": "button", "class": "action", "text": "Count",
+              "onClick": { "call": "count" } }
+          ]},
+          { "type": "text", "class": "counted", "text": "Counted {counts} times" },
           { "type": "text", "class": "message", "text": "{ui.message}" }
         ]}
       },
