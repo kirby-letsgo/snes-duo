@@ -88,16 +88,17 @@ class CompanionSessionTest {
 
     private val dao = FakeConsentDao()
     private val setting = MutableStateFlow(true)
+    private val hardcore = MutableStateFlow(false)
     private val asked = mutableListOf<ConsentRequest>()
     private val consenting by lazy {
         CompanionSession(
             game,
-            scope,
+            screenScope, // resumes through the looper, like the emulation thread seeing a change before the flows do
             library,
             scope,
             CompanionInput(onKey = { false }, onMotion = { false }, onBecameTop = {}),
             fps = { 60.0 },
-            consent = ConsentSources(setting, ConsentStore(dao) { 5L }, MutableStateFlow(false)) { asked += it },
+            consent = ConsentSources(setting, ConsentStore(dao) { 5L }, hardcore) { asked += it },
             host = host,
             io = Dispatchers.Unconfined
         )
@@ -155,6 +156,20 @@ class CompanionSessionTest {
         idle()
         assertTrue(asked.isEmpty())
         assertEquals(listOf("action:count:${CompanionRuntime.NOT_A_WRITE_ACTION}"), actions())
+    }
+
+    @Test fun `hardcore refuses writes from the moment it is on, before the flows catch up`() {
+        val s = startConsenting()
+        s.runtime.call("poke", listOf(1L))
+        s.runtime.afterFrame(2)
+        idle()
+        asked.single().answer(ConsentAnswer.ALLOW)
+        idle()
+        s.runtime.afterFrame(3)
+        hardcore.value = true // no idle(): the decision flow hasn't seen it yet
+        s.runtime.call("poke", listOf(1L))
+        s.runtime.afterFrame(4)
+        assertEquals(listOf("action:poke:null", "action:poke:${WritePolicy.HARDCORE}"), actions())
     }
 
     @Test fun `not now refuses the waiting tap and the next tap asks again`() {

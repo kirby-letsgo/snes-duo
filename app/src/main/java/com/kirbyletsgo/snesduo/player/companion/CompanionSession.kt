@@ -27,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONTokener
@@ -96,7 +97,7 @@ class CompanionSession(
         controller.onUiChange = runtime::setUi
         controller.onCall = runtime::call
         controller.onRetry = runtime::retry
-        runtime.writeDecision = { decision }
+        runtime.writeDecision = ::currentDecision
         windows = CompanionWindows(activity, controller, input, onAvailable = ::onAvailable).also { it.open(started) }
     }
 
@@ -183,6 +184,16 @@ class CompanionSession(
         }
     }
 
+    /**
+     * What the runtime asks before each action (emulation thread). Hardcore is read here directly, so it refuses
+     * writes from the moment it's on rather than once the decision flow catches up.
+     */
+    private fun currentDecision(): WriteDecision {
+        val d = decision
+        val noPermission = d == WriteDecision.Denied(WritePolicy.NO_PERMISSION)
+        return if (!noPermission && consent?.hardcore?.value == true) WriteDecision.Denied(WritePolicy.HARDCORE) else d
+    }
+
     /** The runtime holds actions for an answer about [packId]: ask the player once. Main thread. */
     private fun askPlayer(packId: String) {
         val sources = consent ?: return
@@ -261,8 +272,8 @@ class ConsentSources(
     /** Settings › Packs can change games. */
     val settingOn: Flow<Boolean>,
     val store: ConsentStore,
-    /** RetroAchievements hardcore for the running game. */
-    val hardcore: Flow<Boolean>,
+    /** RetroAchievements hardcore for the running game; read directly before each action too. */
+    val hardcore: StateFlow<Boolean>,
     /**
      * Shows [ConsentRequest] (main thread) and calls its answer once; one that can't be shown is answered
      * [ConsentAnswer.NOT_NOW]. While a question is showing, another may be dropped: the one on screen answers for
