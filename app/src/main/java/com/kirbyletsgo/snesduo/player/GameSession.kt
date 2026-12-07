@@ -20,7 +20,9 @@ import java.io.IOException
  * Best effort: a failed copy doesn't stop the flush.
  *
  * The [companion] pack's script runs after each emulated frame (and every [idle] while paused); one that throws is
- * switched off for the rest of the game ([onCompanionError]) and the game goes on. [close] before unloading the game.
+ * switched off for the rest of the game ([onCompanionError]) and the game goes on. Before the pack's first action
+ * that may change the game, the game is saved to the safety state ([StateSlots.SAFETY], then [onSafetySaved]), keeping
+ * the previous one; the player loads them like slots. [close] before unloading the game.
  */
 @Suppress("LongParameterList") // all but the first three have defaults; tests inject the clocks and files
 class GameSession(
@@ -33,9 +35,15 @@ class GameSession(
     private val nanoClock: () -> Long = System::nanoTime,
     private val batterySave: File? = null,
     private var companion: CompanionRuntime? = null,
-    private val onCompanionError: (String) -> Unit = {}
+    private val onCompanionError: (String) -> Unit = {},
+    /** A safety state was saved before the companion's first write (see [StateSlots.SAFETY]). */
+    private val onSafetySaved: () -> Unit = {}
 ) {
     private var failing = false
+
+    init {
+        companion?.beforeFirstWrite = ::saveSafetyState
+    }
 
     /** A rewind step or state load changed the battery RAM since the last flush: back up the save before writing. */
     private var backupBeforeNextFlush = false
@@ -131,8 +139,9 @@ class GameSession(
     }
 
     /**
-     * Carries out [command]. A slot outside [StateSlots.SLOTS] fails, and so does a command its caller
-     * [cancelled][EmuCommand.Answered.cancelled]; an exception thrown by `done` is dropped.
+     * Carries out [command]. A slot outside [StateSlots.SLOTS] fails (except loading one of
+     * [StateSlots.SAFETY_STATES]), and so does a command its caller [cancelled][EmuCommand.Answered.cancelled]; an
+     * exception thrown by `done` is dropped.
      */
     fun execute(command: EmuCommand) {
         if (command is EmuCommand.Answered && command.cancelled) {
@@ -141,10 +150,25 @@ class GameSession(
         }
         when (command) {
             is EmuCommand.SaveState -> answer(command.done, command.slot in StateSlots.SLOTS && saveState(command.slot))
-            is EmuCommand.LoadState -> answer(command.done, command.slot in StateSlots.SLOTS && loadState(command.slot))
+            is EmuCommand.LoadState -> answer(command.done, loadable(command.slot) && loadState(command.slot))
             EmuCommand.FlushSram -> flushSramIfChanged()
             EmuCommand.Reset -> core.reset()
         }
+    }
+
+    private fun loadable(slot: Int) = slot in StateSlots.SLOTS || slot in StateSlots.SAFETY_STATES
+
+    /**
+     * The companion is about to run its first action that may write: keep the game as it is now. The last session's
+     * safety state is kept as the previous one first.
+     */
+    private fun saveSafetyState(): Boolean {
+        try {
+            slots.rotateSafety()
+        } catch (ignored: IOException) {
+            // Best effort: the new safety state replaces the old one instead.
+        }
+        return saveState(StateSlots.SAFETY).also { if (it) onSafetySaved() }
     }
 
     private fun flushSram() {

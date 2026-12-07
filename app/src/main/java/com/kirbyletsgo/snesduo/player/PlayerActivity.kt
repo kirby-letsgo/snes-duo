@@ -21,6 +21,7 @@ import androidx.activity.addCallback
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -34,6 +35,10 @@ import com.kirbyletsgo.snesduo.launch.LaunchTarget
 import com.kirbyletsgo.snesduo.packs.CompanionGame
 import com.kirbyletsgo.snesduo.player.companion.CompanionInput
 import com.kirbyletsgo.snesduo.player.companion.CompanionSession
+import com.kirbyletsgo.snesduo.player.companion.ConsentDialog
+import com.kirbyletsgo.snesduo.player.companion.ConsentPrompt
+import com.kirbyletsgo.snesduo.player.companion.ConsentRequest
+import com.kirbyletsgo.snesduo.player.companion.ConsentSources
 import com.kirbyletsgo.snesduo.player.companion.FocusReclaim
 import com.kirbyletsgo.snesduo.player.menu.MenuEffect
 import com.kirbyletsgo.snesduo.player.menu.MenuItem
@@ -55,6 +60,7 @@ import java.util.Date
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -65,7 +71,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * game, which writes the battery save; quitting unloads it, which writes it again.
  *
  * With a second display, the game's companion pack shows there ([CompanionSession]); keys and joystick motion that
- * reach the companion's windows are handled here as if they reached the game.
+ * reach the companion's windows are handled here as if they reached the game. When a pack's tap first wants to
+ * change the game, the game pauses and a controller dialog asks the player here, on the game's screen.
  */
 class PlayerActivity : ComponentActivity() {
     private val frames = FrameExchange()
@@ -87,11 +94,18 @@ class PlayerActivity : ComponentActivity() {
 
     /** The slots' save times, read off the main thread ([refreshSlots]); the menu and hotkeys use this copy. */
     private var slotInfo: List<SlotInfo> = StateSlots.SLOTS.map { SlotInfo(it, null) }
+
+    /** The safety states ([StateSlots.SAFETY_STATES]), read with the slots. */
+    private var safetyInfo: List<SlotInfo> = emptyList()
     private var slotReads = 0
     private val joystick = JoystickKeyGuard()
     private var settings = PlayerSettings(GlobalSettings.DEFAULT_FF_SPEED, VideoSettings(AspectMode.FOUR_THREE, false))
     private var menu: QuickMenuModel? = null
     private var menuState by mutableStateOf<QuickMenuState?>(null)
+
+    /** The consent question on screen (the game is paused meanwhile); null when none. Set by [consentPrompt]. */
+    private var consentRequest by mutableStateOf<ConsentRequest?>(null)
+    private val consentPrompt = ConsentPrompt(ConsentHost())
 
     /** A save/load the menu is waiting for; menu input is ignored until it answers (or times out). */
     private var commandPending = false
@@ -165,6 +179,7 @@ class PlayerActivity : ComponentActivity() {
             setContent {
                 MaterialTheme(colorScheme = darkColorScheme()) {
                     menuState?.let { state -> QuickMenuOverlay(state, ::menuLabel, ::onMenuTap) }
+                    consentRequest?.let { request -> key(request) { ConsentDialog(request) } }
                 }
             }
         }
@@ -187,7 +202,21 @@ class PlayerActivity : ComponentActivity() {
         applyVideo()
         val input = InputMapper(global.controls).also { mapper = it }
         val events = Events(graph.sessions, token)
-        val session = CompanionSession(this, lifecycleScope, graph.packs, graph.writes, companionInput, NativeCore::fps)
+        val consent = ConsentSources(
+            settingOn = graph.settings.settings.map { it.packsCanWrite },
+            store = graph.consents,
+            hardcore = graph.hardcore.on,
+            ask = ::askConsent
+        )
+        val session = CompanionSession(
+            this,
+            lifecycleScope,
+            graph.packs,
+            graph.writes,
+            companionInput,
+            NativeCore::fps,
+            consent
+        )
         companion = session
         emu = EmuThread(
             romPath,
@@ -199,7 +228,7 @@ class PlayerActivity : ComponentActivity() {
             companion = session.runtime
         ).also {
             it.ffSpeed = global.ffSpeed
-            it.paused = !isStarted() || menu != null
+            it.paused = GamePause.paused(isStarted(), menu != null, consentRequest != null)
             it.start()
         }
         session.start(companionGame, started = isStarted()) // settings may finish loading in the background
@@ -238,7 +267,7 @@ class PlayerActivity : ComponentActivity() {
     // display must not pause the game.
     override fun onStart() {
         super.onStart()
-        emu?.paused = menu != null
+        emu?.paused = GamePause.paused(started = true, menuOpen = menu != null, asking = consentRequest != null)
         gameView?.onResume()
         companion?.onStart()
     }
@@ -273,7 +302,8 @@ class PlayerActivity : ComponentActivity() {
 
     private val reclaimFocus = Runnable {
         val editing = companion?.controller?.isEditingText == true
-        if (FocusReclaim.shouldReclaim(isStarted(), isFinishing, topResumed, menu != null, editing)) {
+        val asking = consentRequest != null
+        if (FocusReclaim.shouldReclaim(isStarted(), isFinishing, topResumed, menu != null, editing, asking)) {
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(display?.displayId ?: Display.DEFAULT_DISPLAY)
             startActivity(bringForward(this), options.toBundle())
         }
@@ -313,6 +343,8 @@ class PlayerActivity : ComponentActivity() {
         val down = event.action == KeyEvent.ACTION_DOWN
         return when {
             !down && event.action != KeyEvent.ACTION_UP -> false
+            // The consent dialog's window takes the keys; any that reach the game meanwhile are dropped.
+            consentRequest != null -> event.keyCode == KeyEvent.KEYCODE_BACK || KeyEvent.isGamepadButton(event.keyCode)
             // BACK can't be mapped: it always opens the menu or goes back one level.
             event.keyCode == KeyEvent.KEYCODE_BACK -> {
                 if (down && event.repeatCount == 0) onBack()
@@ -366,7 +398,7 @@ class PlayerActivity : ComponentActivity() {
         val handOff = joystick.onMotion(hatX, hatY, stickX, stickY)
         val input = mapper
         // With the menu open, leave joystick motion to Android so it synthesises D-pad keys for the menu.
-        if (menu != null || input == null) return false
+        if (menu != null || consentRequest != null || input == null) return false
         input.onAxes(hatX, hatY, stickX, stickY, event.deviceId)
         val left = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
         val right = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
@@ -382,6 +414,7 @@ class PlayerActivity : ComponentActivity() {
     // Quick menu
 
     private fun onBack() {
+        if (consentRequest != null) return // the dialog handles its own BACK
         val model = menu
         when {
             model == null && emu == null -> finish() // still loading settings: nothing to pause yet
@@ -394,9 +427,10 @@ class PlayerActivity : ComponentActivity() {
         val thread = emu ?: return // still loading settings
         mapper?.releaseAll()
         thread.paused = true
-        val model = QuickMenuModel(settings.menuValues(slotInfo))
+        val model = QuickMenuModel(settings.menuValues(slotInfo, safetyInfo))
         menu = model
         menuState = model.state
+        refreshSlots() // a safety state may have been saved since the last read
     }
 
     private fun closeMenu() {
@@ -404,12 +438,12 @@ class PlayerActivity : ComponentActivity() {
         menuState = null
         commandPending = false
         joystick.onMenuClosed()
-        emu?.paused = !isStarted()
+        emu?.paused = GamePause.paused(isStarted(), menuOpen = false, asking = consentRequest != null)
     }
 
     private fun refreshMenu() {
         menu?.let {
-            it.values = settings.menuValues(slotInfo)
+            it.values = settings.menuValues(slotInfo, safetyInfo)
             menuState = it.state
         }
     }
@@ -446,6 +480,31 @@ class PlayerActivity : ComponentActivity() {
         start { commandPending = false }
     }
 
+    // Companion pack consent
+
+    /**
+     * Asks whether a pack may change the game ([ConsentPrompt]): the game pauses and [request] shows over it until
+     * the player answers. The tap that needs the answer waits meanwhile and runs once it's stored.
+     */
+    private fun askConsent(request: ConsentRequest) = consentPrompt.ask(request)
+
+    private inner class ConsentHost : ConsentPrompt.Host {
+        override val finishing: Boolean get() = isFinishing || isDestroyed
+
+        override fun showing(request: ConsentRequest?) {
+            consentRequest = request
+            if (request != null) {
+                mapper?.releaseAll()
+                emu?.paused = true
+                // With the companion activity on top (Thor, game on the bottom screen), controller focus must come
+                // back to this window, or nothing can answer the dialog.
+                keepFocusOnGame()
+            } else {
+                emu?.paused = GamePause.paused(isStarted(), menu != null, asking = false)
+            }
+        }
+    }
+
     // Actions
 
     /** Saves to [slot]; [then] runs on the main thread with the result (false on failure or timeout). */
@@ -473,13 +532,14 @@ class PlayerActivity : ComponentActivity() {
 
     /** Loads [slot]; [then] runs on the main thread with the result (false on failure or timeout). */
     private fun loadStateFrom(slot: Int, then: (Boolean) -> Unit) {
-        hotkeys.select(slot)
+        if (slot in StateSlots.SLOTS) hotkeys.select(slot)
+        val name = if (slot in StateSlots.SLOTS) "slot $slot" else "“${MenuLabels.slotName(slot)}”"
         lifecycleScope.launch {
             val ok = runCommand { EmuCommand.LoadState(slot, it) }
             notice(
                 when (ok) {
-                    true -> "Loaded slot $slot"
-                    false -> "Couldn't load slot $slot"
+                    true -> "Loaded $name"
+                    false -> "Couldn't load $name"
                     null -> "Loading is taking too long"
                 }
             )
@@ -509,9 +569,10 @@ class PlayerActivity : ComponentActivity() {
         val dir = slots ?: return
         val read = ++slotReads
         lifecycleScope.launch {
-            val list = withContext(Dispatchers.IO) { dir.list() }
+            val (list, safety) = withContext(Dispatchers.IO) { dir.list() to dir.safetyStates() }
             if (read != slotReads) return@launch // a newer read is under way
             slotInfo = list
+            safetyInfo = safety
             refreshMenu()
         }
     }

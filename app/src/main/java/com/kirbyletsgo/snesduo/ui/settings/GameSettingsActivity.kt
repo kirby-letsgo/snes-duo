@@ -23,16 +23,21 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.library.db.GameSettingsEntity
+import com.kirbyletsgo.snesduo.library.db.PackConsentEntity
 import com.kirbyletsgo.snesduo.player.AspectMode
+import com.kirbyletsgo.snesduo.settings.ConsentStore
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.ui.ControllerNav
 import com.kirbyletsgo.snesduo.ui.companion.CompanionPackActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * ⋮ › Game settings: this game's aspect and integer-scaling overrides, or "Use default" (the global setting), and
- * the way to its companion pack (the controller path: Y › Game settings › Companion pack).
+ * ⋮ › Game settings: this game's aspect and integer-scaling overrides, or "Use default" (the global setting), the
+ * way to its companion pack (the controller path: Y › Game settings › Companion pack), and the player's answers to
+ * "may this pack change this game?", each of which can be forgotten (asked again next time).
  */
 class GameSettingsActivity : ComponentActivity() {
     /** Wraps a possibly-null row, so "not loaded yet" and "no overrides saved" differ. */
@@ -52,6 +57,7 @@ class GameSettingsActivity : ComponentActivity() {
             onAspect = { graph.writes.launch { store.setAspect(crc, it) } },
             onIntegerScale = { graph.writes.launch { store.setIntegerScale(crc, it) } },
             onCompanionPack = { startActivity(CompanionPackActivity.intent(this, crc, title)) },
+            onForgetConsent = { id -> graph.writes.launch { graph.consents.forget(crc, id) } },
             onBack = ::finish
         )
         setContent {
@@ -59,9 +65,15 @@ class GameSettingsActivity : ComponentActivity() {
                 val global by repo.settings.collectAsStateWithLifecycle(initialValue = null)
                 val loaded by remember { store.observe(crc).map { Loaded(it) } }
                     .collectAsStateWithLifecycle(initialValue = null)
+                val consents by remember {
+                    val packs = graph.packs
+                    graph.consents.observeForGame(crc)
+                        .map { rows -> ConsentRows.build(rows, { packs.store.byId(it)?.name }, packs::fingerprint) }
+                        .flowOn(Dispatchers.IO) // reads the installed packs
+                }.collectAsStateWithLifecycle(initialValue = emptyList())
                 val g = global
                 val l = loaded
-                if (g != null && l != null) GameSettingsScreen(title, g, l.row, actions)
+                if (g != null && l != null) GameSettingsScreen(title, g, l.row, consents, actions)
             }
         }
     }
@@ -85,15 +97,48 @@ class GameSettingsActions(
     val onAspect: (AspectMode?) -> Unit,
     val onIntegerScale: (Boolean?) -> Unit,
     val onCompanionPack: () -> Unit,
+    /** Forgets the answer for this pack id: the player is asked again the next time it tries to change the game. */
+    val onForgetConsent: (String) -> Unit,
     val onBack: () -> Unit
 )
 
+/** One stored answer about a pack changing this game, as Game settings lists it. */
+data class ConsentRow(val packId: String, val label: String)
+
+object ConsentRows {
+    /**
+     * Labels [rows] with the installed pack's name ([nameOf], null when it isn't installed). An answer given for
+     * other files than the installed pack's ([fingerprintOf]) no longer counts, and says so.
+     */
+    fun build(
+        rows: List<PackConsentEntity>,
+        nameOf: (String) -> String?,
+        fingerprintOf: (String) -> String?
+    ): List<ConsentRow> = rows.map { row ->
+        val answer = if (row.allowed) "allowed" else "not allowed"
+        val name = nameOf(row.packId)
+        val label = when {
+            name == null -> "${row.packId} (not installed): $answer — forget"
+            ConsentStore.stillApplies(row, fingerprintOf(row.packId)) -> "$name: $answer — ask again"
+            else -> "$name: $answer for an older version (you'll be asked again) — forget"
+        }
+        ConsentRow(row.packId, label)
+    }
+}
+
 @Composable
-fun GameSettingsScreen(title: String, global: GlobalSettings, game: GameSettingsEntity?, actions: GameSettingsActions) {
+fun GameSettingsScreen(
+    title: String,
+    global: GlobalSettings,
+    game: GameSettingsEntity?,
+    consents: List<ConsentRow>,
+    actions: GameSettingsActions
+) {
     val aspect = AspectMode.fromName(game?.aspect)
     val integer = game?.integerScale
     val initialFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { initialFocus.requestFocus() }
+    val packFocus = remember { FocusRequester() }
     SettingsScaffold(title, actions.onBack) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
             item { NoteText(NEXT_LAUNCH_NOTE) }
@@ -116,7 +161,21 @@ fun GameSettingsScreen(title: String, global: GlobalSettings, game: GameSettings
             item { RadioRow("On", selected = integer == true) { actions.onIntegerScale(true) } }
             item { RadioRow("Off", selected = integer == false) { actions.onIntegerScale(false) } }
             item { SectionHeader("Companion") }
-            item { LinkRow("Companion pack", onClick = actions.onCompanionPack) }
+            item { LinkRow("Companion pack", Modifier.focusRequester(packFocus), onClick = actions.onCompanionPack) }
+            if (consents.isNotEmpty()) {
+                item {
+                    NoteText(
+                        "Your answers to \"may this pack change the game?\" Select one to be asked again the next " +
+                            "time the pack tries."
+                    )
+                }
+                items(consents, key = { it.packId }) { row ->
+                    LinkRow(row.label) {
+                        packFocus.requestFocus() // this row goes away: keep D-pad focus on the page
+                        actions.onForgetConsent(row.packId)
+                    }
+                }
+            }
         }
     }
 }

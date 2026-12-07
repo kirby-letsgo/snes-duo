@@ -5,6 +5,7 @@
   "author": "SNES Duo",
   "formatVersion": 3,
   "permissions": ["memory-write"],
+  "writes": ["poke"],
   "match": { "crc32": ["A8F458B5", "7209CCEA"] },
   "tickHz": 10,
   "layout": "layout.json",

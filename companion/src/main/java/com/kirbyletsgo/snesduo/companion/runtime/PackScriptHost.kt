@@ -54,7 +54,12 @@ class RuntimePack(
     val source: ByteArray,
     val tickHz: Int,
     val cartMap: CartMap,
-    val store: Map<String, Any?>
+    val store: Map<String, Any?>,
+    /**
+     * The manifest's `writes`: the only actions that may change game memory (the others are refused their writes
+     * without asking); null means every action may.
+     */
+    val writeActions: Set<String>? = null
 )
 
 /** What the runtime reports. Called on the emulation thread: hop threads before touching UI. Must not throw. */

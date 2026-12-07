@@ -70,8 +70,12 @@ class CompanionRuntimeTest {
     private val events = Events()
     private val runtime = CompanionRuntime(host, events, fps = { fps }, clock = { now })
 
-    private fun pack(source: String = "src", tickHz: Int = 10, store: Map<String, Any?> = emptyMap()) =
-        RuntimePack("demo", File("."), source.toByteArray(), tickHz, CartMap.LOROM, store)
+    private fun pack(
+        source: String = "src",
+        tickHz: Int = 10,
+        store: Map<String, Any?> = emptyMap(),
+        writes: Set<String>? = null
+    ) = RuntimePack("demo", File("."), source.toByteArray(), tickHz, CartMap.LOROM, store, writes)
 
     private fun frames(range: LongRange) = range.forEach { runtime.afterFrame(it) }
     private fun updates() = host.log.filter { it.startsWith("update:") }
@@ -141,6 +145,169 @@ class CompanionRuntimeTest {
         runtime.writeAccessChanged()
         frames(4L..4L)
         assertTrue(host.log.contains("action:poke:[]:null"))
+    }
+
+    @Test fun `an unanswered question refuses the waiting actions once and asks again on the next tap`() {
+        runtime.writeDecision = { WriteDecision.Ask }
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.call("poke", listOf(1L))
+        runtime.call("poke", listOf(2L))
+        frames(2L..2L)
+        assertEquals(1, events.log.count { it == "consent:demo" })
+        runtime.refuseWaiting("not now")
+        frames(3L..3L)
+        assertEquals(
+            listOf("action:poke:[1]:not now", "action:poke:[2]:not now"),
+            host.log.filter { it.startsWith("action:") }
+        )
+        runtime.call("poke", listOf(3L))
+        frames(4L..4L)
+        assertEquals(2, events.log.count { it == "consent:demo" })
+        assertEquals(2, host.log.count { it.startsWith("action:") })
+    }
+
+    @Test fun `a refusal that arrives after the answer changed does nothing`() {
+        var decision: WriteDecision = WriteDecision.Ask
+        runtime.writeDecision = { decision }
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.refuseWaiting("not now")
+        decision = WriteDecision.Allowed
+        runtime.call("poke", emptyList())
+        frames(2L..2L)
+        assertTrue(host.log.contains("action:poke:[]:null"))
+    }
+
+    @Test fun `a late refusal kept while off screen doesn't refuse a later question`() {
+        var decision: WriteDecision = WriteDecision.Ask
+        runtime.writeDecision = { decision }
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.call("poke", emptyList())
+        frames(2L..2L) // asked
+        decision = WriteDecision.Allowed
+        runtime.writeAccessChanged()
+        frames(3L..3L) // the wait ended: poke ran
+        runtime.setOnScreen(false)
+        runtime.refuseWaiting("late") // the old question's "not now", after all
+        frames(4L..4L)
+        decision = WriteDecision.Ask // revoked
+        runtime.writeAccessChanged()
+        runtime.setOnScreen(true)
+        runtime.call("poke", emptyList())
+        frames(5L..5L)
+        assertEquals(2, events.log.count { it == "consent:demo" })
+        assertTrue(host.log.none { it.endsWith(":late") })
+    }
+
+    @Test fun `the first allowed action makes a safety save first, once per loaded pack`() {
+        var saves = 0
+        runtime.writeDecision = { WriteDecision.Allowed }
+        runtime.beforeFirstWrite = {
+            host.log += "safety"
+            saves++
+            true
+        }
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.call("poke", emptyList())
+        runtime.call("poke", emptyList())
+        frames(2L..2L)
+        assertEquals(
+            listOf("safety", "action:poke:[]:null", "action:poke:[]:null"),
+            host.log.filter {
+                it != "update:2"
+            }.drop(2)
+        )
+        assertEquals(1, saves)
+        runtime.attach(pack(source = "other"))
+        frames(3L..3L)
+        runtime.call("poke", emptyList())
+        frames(4L..4L)
+        assertEquals(2, saves)
+    }
+
+    @Test fun `a failed safety save refuses the write and is tried again on the next action`() {
+        var ok = false
+        runtime.writeDecision = { WriteDecision.Allowed }
+        runtime.beforeFirstWrite = { ok }
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.call("poke", emptyList())
+        frames(2L..2L)
+        assertTrue(host.log.contains("action:poke:[]:${CompanionRuntime.SAFETY_SAVE_FAILED}"))
+        ok = true
+        runtime.call("poke", emptyList())
+        frames(3L..3L)
+        assertTrue(host.log.contains("action:poke:[]:null"))
+    }
+
+    @Test fun `refused actions make no safety save`() {
+        var saves = 0
+        runtime.writeDecision = { WriteDecision.Denied("no") }
+        runtime.beforeFirstWrite = {
+            saves++
+            true
+        }
+        runtime.attach(pack())
+        frames(1L..1L)
+        runtime.call("poke", emptyList())
+        frames(2L..2L)
+        assertTrue(host.log.contains("action:poke:[]:no"))
+        assertEquals(0, saves)
+    }
+
+    @Test fun `only actions listed in writes ask, and the others are refused their writes without asking`() {
+        var saves = 0
+        runtime.writeDecision = { WriteDecision.Ask }
+        runtime.beforeFirstWrite = {
+            saves++
+            true
+        }
+        runtime.attach(pack(writes = setOf("poke")))
+        frames(1L..1L)
+        runtime.call("count", emptyList())
+        frames(2L..2L)
+        assertEquals(
+            listOf("action:count:[]:${CompanionRuntime.NOT_A_WRITE_ACTION}"),
+            host.log.filter {
+                it.startsWith("action:")
+            }
+        )
+        assertTrue(events.log.none { it.startsWith("consent:") })
+        runtime.call("poke", emptyList())
+        frames(3L..3L)
+        assertEquals(1, events.log.count { it == "consent:demo" })
+        assertEquals(0, saves)
+    }
+
+    @Test fun `an unlisted action never makes a safety save, even when writes are allowed`() {
+        var saves = 0
+        runtime.writeDecision = { WriteDecision.Allowed }
+        runtime.beforeFirstWrite = {
+            saves++
+            true
+        }
+        runtime.attach(pack(writes = setOf("poke")))
+        frames(1L..1L)
+        runtime.call("count", emptyList())
+        frames(2L..2L)
+        assertEquals(0, saves)
+        runtime.call("poke", emptyList())
+        frames(3L..3L)
+        assertEquals(1, saves)
+        assertTrue(host.log.contains("action:poke:[]:null"))
+    }
+
+    @Test fun `without writes every action asks`() {
+        runtime.writeDecision = { WriteDecision.Ask }
+        runtime.attach(pack(writes = null))
+        frames(1L..1L)
+        runtime.call("count", emptyList())
+        frames(2L..2L)
+        assertEquals(1, events.log.count { it == "consent:demo" })
+        assertTrue(host.log.none { it.startsWith("action:") })
     }
 
     @Test fun `three failed updates pause the script until retry`() {

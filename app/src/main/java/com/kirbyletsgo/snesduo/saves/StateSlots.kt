@@ -5,6 +5,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.CRC32
 
 /** One save-state slot; [savedAt] (epoch millis) is null when the slot is empty. */
@@ -85,9 +87,15 @@ object StateFile {
     }
 }
 
-/** A game's nine save-state slots: `<dir>/slotN.state`, N = 1..9, written atomically. */
+/**
+ * A game's nine save-state slots: `<dir>/slotN.state`, N = 1..9, written atomically. Two more states the player can
+ * load but not save to: [SAFETY] (`<dir>/pack-safety.state`), made before a companion pack first changes the game in
+ * a play session, and [SAFETY_PREVIOUS] (`<dir>/pack-safety.prev.state`), the one before it ([rotateSafety]).
+ */
 class StateSlots(private val dir: File) {
     fun file(slot: Int): File {
+        if (slot == SAFETY) return File(dir, "pack-safety.state")
+        if (slot == SAFETY_PREVIOUS) return File(dir, "pack-safety.prev.state")
         require(slot in SLOTS) { "Slot $slot is not 1..9" }
         return File(dir, "slot$slot.state")
     }
@@ -116,8 +124,35 @@ class StateSlots(private val dir: File) {
 
     fun list(): List<SlotInfo> = SLOTS.map { SlotInfo(it, savedAt(it)) }
 
+    /** The safety states' save times (null when there is none), newest first. */
+    fun safetyStates(): List<SlotInfo> = SAFETY_STATES.map { SlotInfo(it, savedAt(it)) }
+
+    /**
+     * Before a new safety state is saved: the current one becomes [SAFETY_PREVIOUS] (replacing it), so a bad change
+     * in one session can still be undone from the next. Nothing happens when there is no current one.
+     */
+    fun rotateSafety() {
+        val current = file(SAFETY)
+        if (!current.isFile) return
+        Files.move(
+            current.toPath(),
+            file(SAFETY_PREVIOUS).toPath(),
+            StandardCopyOption.REPLACE_EXISTING,
+            StandardCopyOption.ATOMIC_MOVE
+        )
+    }
+
     companion object {
         val SLOTS = 1..9
+
+        /** The state saved before a companion pack's first change to the game in a play session. */
+        const val SAFETY = -1
+
+        /** The safety state of the session before ([rotateSafety]). */
+        const val SAFETY_PREVIOUS = -2
+
+        /** The states the player can load but never save to (nor reach with hotkeys). */
+        val SAFETY_STATES = listOf(SAFETY, SAFETY_PREVIOUS)
 
         fun next(slot: Int): Int = if (slot >= SLOTS.last) SLOTS.first else slot + 1
 

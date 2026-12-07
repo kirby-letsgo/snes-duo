@@ -92,4 +92,11 @@ class SettingsRepositoryTest {
     fun `rewind buffer outside 32, 64, 128 MB is rejected`() = runTest {
         SettingsRepository(store()).setRewindBufferMb(100)
     }
+
+    @Test fun `packs can change games is off by default and persists`() = runTest {
+        val repo = SettingsRepository(store())
+        assertEquals(false, repo.current().packsCanWrite)
+        repo.setPacksCanWrite(true)
+        assertEquals(true, repo.current().packsCanWrite)
+    }
 }
