@@ -40,6 +40,7 @@ import com.kirbyletsgo.snesduo.ui.ControllerDialog
 import com.kirbyletsgo.snesduo.ui.ControllerNav
 import com.kirbyletsgo.snesduo.ui.DialogButton
 import com.kirbyletsgo.snesduo.ui.NavButton
+import com.kirbyletsgo.snesduo.ui.library.shelf.HostsShelf
 import com.kirbyletsgo.snesduo.ui.settings.LinkRow
 import com.kirbyletsgo.snesduo.ui.settings.NEXT_LAUNCH_NOTE
 import com.kirbyletsgo.snesduo.ui.settings.NoteText
@@ -54,7 +55,9 @@ import kotlinx.coroutines.withContext
  * ⋮ › Companion pack (or Y › Game settings › Companion pack): pick this game's pack (or none), import a pack `.zip`,
  * or delete an installed pack. Every pack-library call runs off the main thread.
  */
-class CompanionPackActivity : ComponentActivity() {
+class CompanionPackActivity :
+    ComponentActivity(),
+    HostsShelf {
     private val snackbar = SnackbarHostState()
     private var refresh by mutableIntStateOf(0)
     private val pickZip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->

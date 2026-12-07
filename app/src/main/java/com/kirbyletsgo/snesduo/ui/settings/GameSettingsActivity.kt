@@ -29,6 +29,7 @@ import com.kirbyletsgo.snesduo.settings.ConsentStore
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.ui.ControllerNav
 import com.kirbyletsgo.snesduo.ui.companion.CompanionPackActivity
+import com.kirbyletsgo.snesduo.ui.library.shelf.HostsShelf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -39,7 +40,9 @@ import kotlinx.coroutines.launch
  * way to its companion pack (the controller path: Y › Game settings › Companion pack), and the player's answers to
  * "may this pack change this game?", each of which can be forgotten (asked again next time).
  */
-class GameSettingsActivity : ComponentActivity() {
+class GameSettingsActivity :
+    ComponentActivity(),
+    HostsShelf {
     /** Wraps a possibly-null row, so "not loaded yet" and "no overrides saved" differ. */
     private class Loaded(val row: GameSettingsEntity?)
 

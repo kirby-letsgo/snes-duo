@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** What the library screens ask their activity to do. */
+@Suppress("LongParameterList") // one callback per action; the last ones have defaults
 class LibraryActions(
     val onPlay: (GameEntity) -> Unit,
     val onAddFolder: () -> Unit,
@@ -25,7 +26,10 @@ class LibraryActions(
     val onRescan: () -> Unit,
     val onGameSettings: (GameEntity) -> Unit,
     val onCompanionPack: (GameEntity) -> Unit,
-    val onSettings: () -> Unit
+    val onSettings: () -> Unit,
+
+    /** The focused or tapped cartridge (the second screen shows it), or null when the library shows no games. */
+    val onSelect: (LibraryItem?) -> Unit = {}
 )
 
 data class LibraryUiState(

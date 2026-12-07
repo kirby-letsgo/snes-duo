@@ -27,6 +27,8 @@ import com.kirbyletsgo.snesduo.ui.library.LibraryActions
 import com.kirbyletsgo.snesduo.ui.library.LibraryApp
 import com.kirbyletsgo.snesduo.ui.library.LibraryViewModel
 import com.kirbyletsgo.snesduo.ui.library.SwitchGameDialog
+import com.kirbyletsgo.snesduo.ui.library.TapMode
+import com.kirbyletsgo.snesduo.ui.library.shelf.HostsShelf
 import com.kirbyletsgo.snesduo.ui.settings.GameSettingsActivity
 import com.kirbyletsgo.snesduo.ui.settings.SettingsActivity
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +36,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The library: ROM folders, the cartridge grid, and starting games (one at a time). */
-class MainActivity : ComponentActivity() {
+class MainActivity :
+    ComponentActivity(),
+    HostsShelf {
     private val viewModel: LibraryViewModel by viewModels()
     private var launching by mutableStateOf(false)
     private var idleTimeouts = 0
@@ -53,12 +57,20 @@ class MainActivity : ComponentActivity() {
             onRescan = viewModel::rescan,
             onGameSettings = { startActivity(GameSettingsActivity.intent(this, it.crc32, it.title)) },
             onCompanionPack = { startActivity(CompanionPackActivity.intent(this, it.crc32, it.title)) },
-            onSettings = { startActivity(Intent(this, SettingsActivity::class.java)) }
+            onSettings = { startActivity(Intent(this, SettingsActivity::class.java)) },
+            onSelect = graph.shelf::select
         )
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 val state by viewModel.state.collectAsStateWithLifecycle()
-                LibraryApp(state, viewModel.messages, launching, actions)
+                val shelf = graph.shelf.ui
+                LibraryApp(
+                    state,
+                    viewModel.messages,
+                    launching,
+                    actions,
+                    TapMode(selectsFirst = shelf.onScreen, selectedKey = shelf.selection?.key)
+                )
                 pendingSwitch?.let { (current, next) ->
                     SwitchGameDialog(
                         current = current,
@@ -95,30 +107,36 @@ class MainActivity : ComponentActivity() {
     private fun startGame(game: GameEntity) {
         launching = true
         lifecycleScope.launch {
-            // Longer than EmuThread's 8 s wait for the core, so a slow save isn't mistaken for a hang.
-            if (!graph.sessions.awaitIdle(IDLE_TIMEOUT_MS)) {
-                // Its thread still holds the process-wide core; a new player couldn't start.
-                Log.w(TAG, "Previous game didn't finish closing")
-                launching = false
-                idleTimeouts++
-                viewModel.showMessage(
-                    if (idleTimeouts == 1) {
-                        "Still saving the previous game — try again in a moment."
-                    } else {
-                        "The previous game isn't responding — restart SNES Duo."
-                    }
-                )
-                return@launch
-            }
-            idleTimeouts = 0
-            val result = withContext(Dispatchers.IO) {
-                runCatching { graph.launcher.prepare(game.fileUri, game.fileName, game.title) }
-            }
-            launching = false
-            result
-                .onSuccess(::startPlayer)
-                .onFailure { viewModel.showMessage("Couldn't open ${game.title}: ${it.message ?: "unknown error"}") }
+            // No shelf while the game is prepared, even while a previous game's session ends. If this fails, times
+            // out or is cancelled, the shelf comes back; once the player owns the session, the session keeps it closed.
+            graph.shelf.whileGameStarts { prepareAndStart(game) }
         }
+    }
+
+    private suspend fun prepareAndStart(game: GameEntity) {
+        // Longer than EmuThread's 8 s wait for the core, so a slow save isn't mistaken for a hang.
+        if (!graph.sessions.awaitIdle(IDLE_TIMEOUT_MS)) {
+            // Its thread still holds the process-wide core; a new player couldn't start.
+            Log.w(TAG, "Previous game didn't finish closing")
+            launching = false
+            idleTimeouts++
+            viewModel.showMessage(
+                if (idleTimeouts == 1) {
+                    "Still saving the previous game — try again in a moment."
+                } else {
+                    "The previous game isn't responding — restart SNES Duo."
+                }
+            )
+            return
+        }
+        idleTimeouts = 0
+        val result = withContext(Dispatchers.IO) {
+            runCatching { graph.launcher.prepare(game.fileUri, game.fileName, game.title) }
+        }
+        launching = false
+        result
+            .onSuccess(::startPlayer)
+            .onFailure { viewModel.showMessage("Couldn't open ${game.title}: ${it.message ?: "unknown error"}") }
     }
 
     /**
@@ -128,15 +146,19 @@ class MainActivity : ComponentActivity() {
     private fun startPlayer(target: LaunchTarget) {
         val token = graph.sessions.reserve(RunningGame(target.crc32, target.title))
         if (token == null) {
-            viewModel.showMessage("Another game is already running")
+            viewModel.showMessage("Another game is already running") // its session keeps the shelf closed
             return
         }
+        // The game's companion may open on the shelf's display. Mark the session now rather than wait for the
+        // collector, so the shelf stays closed when whileGameStarts clears "starting" right after this returns.
+        graph.shelf.setGameRunning(true)
         try {
             startActivity(PlayerActivity.intent(this, target, token))
         } catch (
             @Suppress("TooGenericExceptionCaught") e: RuntimeException
         ) {
             graph.sessions.end(token)
+            graph.shelf.setGameRunning(false)
             viewModel.showMessage("Couldn't start the player: ${e.message ?: "unknown error"}")
         }
     }

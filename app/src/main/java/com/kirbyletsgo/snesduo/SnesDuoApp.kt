@@ -14,6 +14,9 @@ import com.kirbyletsgo.snesduo.settings.ConsentStore
 import com.kirbyletsgo.snesduo.settings.GameSettingsStore
 import com.kirbyletsgo.snesduo.settings.HardcoreState
 import com.kirbyletsgo.snesduo.settings.SettingsRepository
+import com.kirbyletsgo.snesduo.ui.companion.CompanionPackActivity
+import com.kirbyletsgo.snesduo.ui.library.shelf.AppShelfData
+import com.kirbyletsgo.snesduo.ui.library.shelf.LibraryShelf
 import java.io.File
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +31,9 @@ class SnesDuoApp : Application() {
         super.onCreate()
         // Pack copies left by the last run (no session exists yet). Off the main thread; a failure is only clutter.
         graph.writes.launch(Dispatchers.IO) { runCatching { graph.packs.sweep() } }
+        // The second screen over our non-player screens; closed while a game runs or is starting.
+        registerActivityLifecycleCallbacks(graph.shelf)
+        graph.mainScope.launch { graph.sessions.running.collect { graph.shelf.setGameRunning(it != null) } }
     }
 }
 
@@ -75,6 +81,16 @@ class AppGraph(private val app: Application) {
             // Not in the cache: Android may clear that while a game runs from it.
             runDir = File(app.noBackupFilesDir, "pack-run")
         )
+    }
+
+    /** Main-thread scope for app-scoped UI work (the shelf); lives as long as the process. */
+    val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** The second screen over the library and the screens it opens ([LibraryShelf]); SnesDuoApp registers it. */
+    val shelf: LibraryShelf by lazy {
+        LibraryShelf(AppShelfData(this), mainScope, openPackScreen = { host, game, _ ->
+            host.startActivity(CompanionPackActivity.intent(host, game.crc32, game.title))
+        })
     }
 }
 
