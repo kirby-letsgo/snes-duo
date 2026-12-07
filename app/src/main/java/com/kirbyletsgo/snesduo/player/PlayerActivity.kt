@@ -49,6 +49,7 @@ import com.kirbyletsgo.snesduo.player.menu.QuickMenuModel
 import com.kirbyletsgo.snesduo.player.menu.QuickMenuOverlay
 import com.kirbyletsgo.snesduo.player.menu.QuickMenuState
 import com.kirbyletsgo.snesduo.player.menu.SettingChange
+import com.kirbyletsgo.snesduo.saves.SaveFolders
 import com.kirbyletsgo.snesduo.saves.SlotInfo
 import com.kirbyletsgo.snesduo.saves.StateSlots
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
@@ -143,7 +144,7 @@ class PlayerActivity : ComponentActivity() {
         }
         sessionToken = token
         crc32 = intent.getLongExtra(EXTRA_CRC, 0L)
-        slots = StateSlots(File(saveDir, "states"))
+        slots = StateSlots(SaveFolders.statesDir(File(saveDir)))
         refreshSlots()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(buildViews())

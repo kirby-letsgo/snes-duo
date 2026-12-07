@@ -56,8 +56,12 @@ class AppGraph(private val app: Application) {
 
     /** RetroAchievements hardcore (always off until Plan 6); refuses pack memory writes while on. */
     val hardcore = HardcoreState()
+
+    /** Every game's save folder lives here ([com.kirbyletsgo.snesduo.saves.SaveFolders]). */
+    val savesRoot: File get() = File(app.filesDir, "saves")
+
     val launcher: GameLauncher by lazy {
-        GameLauncher(romSource, File(app.cacheDir, "staged"), File(app.filesDir, "saves")) {
+        GameLauncher(romSource, File(app.cacheDir, "staged"), savesRoot) {
             sessions.running.value?.crc32
         }
     }
