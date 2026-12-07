@@ -93,7 +93,7 @@ class CompanionPackActivity : ComponentActivity() {
     /** Off the main thread: the installed packs, grouped for this game. */
     private suspend fun loadChoices(crc: Long): PackChoices = runCatching {
         val header = graph.database.library().game(crc)?.headerTitle.orEmpty()
-        graph.packs.store.forGame(crc, header)
+        graph.packs.choicesFor(crc, header)
     }.getOrDefault(PackChoices(emptyList(), emptyList(), emptyList()))
 
     private fun import(uri: Uri) {

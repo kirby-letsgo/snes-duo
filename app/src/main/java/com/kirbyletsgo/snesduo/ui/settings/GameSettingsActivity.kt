@@ -68,7 +68,7 @@ class GameSettingsActivity : ComponentActivity() {
                 val consents by remember {
                     val packs = graph.packs
                     graph.consents.observeForGame(crc)
-                        .map { rows -> ConsentRows.build(rows, { packs.store.byId(it)?.name }, packs::fingerprint) }
+                        .map { rows -> ConsentRows.build(rows, { packs.byId(it)?.name }, packs::fingerprint) }
                         .flowOn(Dispatchers.IO) // reads the installed packs
                 }.collectAsStateWithLifecycle(initialValue = emptyList())
                 val g = global

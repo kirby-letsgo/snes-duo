@@ -162,7 +162,7 @@ class PackLibraryTest {
         pack("exact", """{"crc32":["0000ABCD"]}""")
         library.writeStore("exact", 0xABCDL, """{"best":7}""")
         assertTrue(library.delete("exact"))
-        assertNull(library.store.byId("exact"))
+        assertNull(library.byId("exact"))
         assertEquals(PreparedPack.None, library.prepare(game(null)))
         assertEquals(mapOf("best" to 7L), library.readStore("exact", 0xABCDL))
         assertEquals(false, library.delete("exact"))
@@ -275,5 +275,17 @@ class PackLibraryTest {
 
     @Test fun `problem type is the loader's`() {
         assertEquals(PackProblem("a", "b"), PreparedPack.Problem("n", PackProblem("a", "b")).problem)
+    }
+
+    @Test fun `choicesFor and byId read the installed packs`() {
+        pack("exact", """{"crc32":["0000ABCD"]}""")
+        pack("title", """{"title":["SUPER GAME"]}""")
+        pack("other", """{"title":["ELSE"]}""")
+        val choices = library.choicesFor(0xABCDL, "SUPER GAME")
+        assertEquals(listOf("exact"), choices.exact.map { it.id })
+        assertEquals(listOf("title"), choices.mayWork.map { it.id })
+        assertEquals(listOf("other"), choices.others.map { it.id })
+        assertEquals("TITLE", library.byId("title")?.name)
+        assertNull(library.byId("gone"))
     }
 }
