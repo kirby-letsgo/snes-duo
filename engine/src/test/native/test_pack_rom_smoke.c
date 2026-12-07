@@ -1,10 +1,13 @@
 /* Optional ROM-backed smoke test for the bundled packs. For every pack whose game ROM is extracted
- * in the ROM folder (matched by headerless CRC32), it boots the game, taps START every 240 frames
- * for 1800 frames, and ticks the pack's script against the real memory every 30 frames: every tick
- * must succeed and report a non-empty "screen", and up to frame 120 (logos, before any file is
- * loaded) "ready" must be false. That last check assumes what each game leaves in WRAM while it
- * boots: a failure there is something to investigate (and record in the research doc), not
- * necessarily a pack bug. ROMs never go in the repo and CI has none:
+ * in the ROM folder (matched by headerless CRC32), it boots the game BOOTS times, taps START every
+ * 240 frames for 1800 frames, and ticks the pack's script against the real memory every 6 frames
+ * from frame 1. Every tick must succeed and report a non-empty "screen"; up to frame 120 (logos,
+ * before any file is loaded) "ready" must be false; and whenever "ready" is false the script must
+ * not switch pages (no ui.navigate / ui.back). WRAM starts as power-on noise, so the boots differ
+ * only in that fill: boot 0 pins it to zeros ("None", deterministic), the next ones use the app's
+ * seeded pattern ("Low", a new seed each boot) and the last random bytes ("High"). A "ready" during
+ * the logos means the pack mistook noise for a loaded game. ROMs never go in the repo and CI has
+ * none:
  *   cd app/roms && unzip -n '*.zip'   (the .sfc files are gitignored)
  * Exits 77 (ctest: skipped) when no ROM for any pack is there. */
 #include <dirent.h>
@@ -13,6 +16,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 
+#include "bsnes_libretro.h"
 #include "host.h"
 #include "pack_fixture.h"
 #include "snes_bridge.h"
@@ -20,6 +24,14 @@
 int sd_test_failures = 0;
 
 #define SMOKE_FRAMES 1800
+#define TICK_EVERY 6
+#define BOOTS 8
+
+/* The power-on fill for each boot (see the top comment). */
+static const char *entropy_for(int boot) {
+  if (boot == 0) return "None";
+  return boot == BOOTS - 1 ? "High" : "Low";
+}
 
 struct rom_case {
   const char *pack;
@@ -74,11 +86,38 @@ static bool find_rom(const char *dir, uint32_t crc, char *out, size_t size) {
   return found;
 }
 
-static void run_case(const struct rom_case *c, const char *packs, const char *rom,
+/* One tick's checks; false when the run can't go on. */
+static bool check_tick(const char *pack, int boot, int frame, const char *json) {
+  char screen[64];
+  if (!json || !pf_json_get(json, "screen", screen, sizeof(screen)) || screen[0] == '\0') {
+    fprintf(stderr, "%s boot %d frame %d: %s\n", pack, boot, frame,
+            json ? json : sd_script_last_error());
+    sd_test_failures++;
+    return false;
+  }
+  char ready[8];
+  bool is_ready = pf_json_get(json, "ready", ready, sizeof(ready)) && strcmp(ready, "true") == 0;
+  if (frame <= 120 && is_ready) {
+    fprintf(stderr, "%s boot %d frame %d: ready before a game is loaded: %s\n", pack, boot, frame,
+            json);
+    sd_test_failures++;
+  }
+  char nav[64];
+  if (!is_ready && (pf_json_get(json, "ui.navigate", nav, sizeof(nav)) ||
+                    pf_json_get(json, "ui.back", nav, sizeof(nav)))) {
+    fprintf(stderr, "%s boot %d frame %d: page switch while not ready: %s\n", pack, boot, frame,
+            json);
+    sd_test_failures++;
+  }
+  if (boot == 0 && frame % 600 == 1) printf("  frame %d: screen=%s\n", frame, screen);
+  return true;
+}
+
+static void run_boot(const struct rom_case *c, int boot, const char *packs, const char *rom,
                      const char *tmp) {
-  printf("%s: %s\n", c->pack, rom);
+  sd_bsnes_test_entropy(entropy_for(boot));
   if (!sd_core_load(rom, tmp)) {
-    fprintf(stderr, "%s: core load failed\n", c->pack);
+    fprintf(stderr, "%s boot %d: core load failed\n", c->pack, boot);
     sd_test_failures++;
     return;
   }
@@ -102,37 +141,35 @@ static void run_case(const struct rom_case *c, const char *packs, const char *ro
     sd_core_run_frame(frame % 240 < 6 ? SD_BTN_START : 0);
     while (sd_core_audio_read(audio, 2048) > 0) {
     }
-    if (frame % 30 != 0) continue;
+    if ((frame - 1) % TICK_EVERY != 0) continue;
     char *json = sd_script_tick(frame);
-    char screen[64];
-    bool ok = json && pf_json_get(json, "screen", screen, sizeof(screen)) && screen[0] != '\0';
-    if (!ok) {
-      fprintf(stderr, "%s frame %d: %s\n", c->pack, frame, json ? json : sd_script_last_error());
-      sd_test_failures++;
-      free(json);
-      break;
-    }
-    char ready[8];
-    if (frame <= 120 &&
-        (!pf_json_get(json, "ready", ready, sizeof(ready)) || strcmp(ready, "false") != 0)) {
-      fprintf(stderr, "%s frame %d: ready before a game is loaded: %s\n", c->pack, frame, json);
-      sd_test_failures++;
-    }
-    if (frame % 600 == 0) printf("  frame %d: screen=%s\n", frame, screen);
+    bool go_on = check_tick(c->pack, boot, frame, json);
     free(json);
+    if (!go_on) break;
   }
   sd_script_unload();
   sd_core_unload();
 }
 
+static void run_case(const struct rom_case *c, const char *packs, const char *rom,
+                     const char *tmp) {
+  printf("%s: %s\n", c->pack, rom);
+  int before = sd_test_failures;
+  for (int boot = 0; boot < BOOTS; boot++) run_boot(c, boot, packs, rom, tmp);
+  printf("  %d boots, %s\n", BOOTS, sd_test_failures == before ? "ok" : "FAILED");
+  sd_bsnes_test_entropy(NULL);
+}
+
 int main(int argc, char **argv) {
   if (argc < 4) {
-    fprintf(stderr, "usage: test_pack_rom_smoke <packs dir> <rom dir> <tmp dir>\n");
+    fprintf(stderr, "usage: test_pack_rom_smoke <packs dir> <rom dir> <tmp dir> [pack id]\n");
     return 2;
   }
   mkdir(argv[3], 0755);
   int ran = 0;
+  const char *only = argc > 4 ? argv[4] : NULL; /* run one pack while working on it */
   for (const struct rom_case *c = CASES; c->pack; c++) {
+    if (only && strcmp(only, c->pack) != 0) continue;
     char rom[1400];
     if (!find_rom(argv[2], c->crc32, rom, sizeof(rom))) {
       printf("%s: no ROM with CRC32 %08X, skipped\n", c->pack, (unsigned)c->crc32);

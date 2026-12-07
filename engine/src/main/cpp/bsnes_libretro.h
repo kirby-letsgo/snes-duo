@@ -37,6 +37,11 @@ bool sd_bsnes_fast_state_load(const void *buf, size_t size);
 /* Test builds only. libretro.cpp's audio batch fill level and flush point, in int16 samples. */
 void sd_bsnes_audio_batch(unsigned *index, unsigned *max);
 
+/* Test builds only. The power-on memory fill every later load uses: "None" (zeros, so boots
+ * are deterministic), "Low" (the app's setting: a seeded pattern) or "High" (random bytes).
+ * NULL restores "Low". The string must outlive the loads. */
+void sd_bsnes_test_entropy(const char *level);
+
 /* Test builds only. Sets / reads one bsnes configuration value, e.g. "Hacks/Entropy".
  * Reading copies the value with its terminator into out; false if it doesn't fit. */
 void sd_bsnes_test_configure(const char *name, const char *value);
