@@ -27,10 +27,12 @@ int sd_test_failures = 0;
 #define TICK_EVERY 6
 #define BOOTS 8
 
-/* Local stress knobs: SD_SMOKE_BOOTS (e.g. 64) and SD_SMOKE_FRAMES (e.g. 240, the logos only)
- * override the defaults; ctest uses the defaults. */
+/* Local stress knobs: SD_SMOKE_BOOTS (e.g. 64), SD_SMOKE_FRAMES (e.g. 240, the logos only) and
+ * SD_SMOKE_ENTROPY ("Low" or "High": the fill for every boot after boot 0) override the defaults;
+ * ctest uses the defaults. */
 static int boots = BOOTS;
 static int frames = SMOKE_FRAMES;
+static const char *forced_entropy = NULL;
 
 static int env_int(const char *name, int fallback) {
   const char *v = getenv(name);
@@ -41,6 +43,7 @@ static int env_int(const char *name, int fallback) {
 /* The power-on fill for each boot (see the top comment). */
 static const char *entropy_for(int boot) {
   if (boot == 0) return "None";
+  if (forced_entropy) return forced_entropy;
   return boot == boots - 1 ? "High" : "Low";
 }
 
@@ -179,6 +182,9 @@ int main(int argc, char **argv) {
   mkdir(argv[3], 0755);
   boots = env_int("SD_SMOKE_BOOTS", BOOTS);
   frames = env_int("SD_SMOKE_FRAMES", SMOKE_FRAMES);
+  const char *entropy = getenv("SD_SMOKE_ENTROPY");
+  if (entropy && (strcmp(entropy, "Low") == 0 || strcmp(entropy, "High") == 0))
+    forced_entropy = entropy;
   int ran = 0;
   const char *only = argc > 4 ? argv[4] : NULL; /* run one pack while working on it */
   for (const struct rom_case *c = CASES; c->pack; c++) {
