@@ -62,6 +62,18 @@ class PipsTest {
     }
 
     @Test
+    fun hugeBoundMaxDoesNotOverflow() {
+        val t = tree("""{"type":"pips","value":"${'$'}v","maxKey":"${'$'}m","per":8}""")
+        t.update(mapOf("v" to Long.MAX_VALUE, "m" to Long.MAX_VALUE))
+        assertEquals(64, t.pips().size)
+        assertTrue(t.pips().all { "full" in it.style.dynamicClasses })
+        t.update(mapOf("v" to Long.MIN_VALUE, "m" to 16L))
+        assertEquals(listOf(setOf("empty"), setOf("empty")), t.pips().map { it.style.dynamicClasses })
+        t.update(mapOf("v" to Long.MIN_VALUE, "m" to Long.MIN_VALUE))
+        assertEquals(0, t.pips().size)
+    }
+
+    @Test
     fun fixedMaxIsCappedAt64() {
         val t = tree("""{"type":"pips","value":"${'$'}v","max":1000}""")
         t.update(mapOf("v" to 3L))

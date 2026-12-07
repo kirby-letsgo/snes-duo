@@ -456,8 +456,9 @@ class CompanionTree(
         node.bindings += { ctx ->
             val value = Binding.asLong(Binding.resolve(widget.valueKey, ctx))
             val max = widget.maxKey?.let { Binding.asLong(Binding.resolve(it, ctx)) } ?: widget.max.toLong()
-            val count = ((max.coerceAtLeast(0) + widget.per - 1) / widget.per)
-                .coerceAtMost(Widget.Pips.MAX_PIPS.toLong()).toInt()
+            // Clamped first, so a huge bound value (Long.MAX_VALUE) can't overflow the rounding below.
+            val capped = max.coerceIn(0L, Widget.Pips.MAX_PIPS.toLong() * widget.per)
+            val count = ((capped + widget.per - 1) / widget.per).toInt()
             if (count != pips.size) {
                 pips.forEach { remove(it) }
                 pips.clear()
@@ -466,7 +467,8 @@ class CompanionTree(
                 }
                 markDirty(node)
             }
-            pips.forEachIndexed { i, pip -> showPip(pip, widget, value - i.toLong() * widget.per) }
+            val filled = value.coerceIn(0L, capped) // likewise for `value - i * per`
+            pips.forEachIndexed { i, pip -> showPip(pip, widget, filled - i.toLong() * widget.per) }
         }
     }
 
