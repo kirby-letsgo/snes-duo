@@ -516,7 +516,7 @@ class CompanionTree(
         empty.text = widget.emptyText.orEmpty()
         empty.hiddenByBinding = true // the binding below decides on the first update
         val items = mutableListOf<CompanionNode>()
-        val byKey = HashMap<String, CompanionNode>()
+        val byKey = HashMap<Any, CompanionNode>()
         node.bindings += { ctx ->
             // Items resolve against the current list item first, then the snapshot root,
             // so a nested list can iterate its parent item's own list (e.g. `$moves`).
@@ -545,13 +545,15 @@ class CompanionTree(
         keyPath: String,
         values: List<Any?>,
         root: Any?,
-        byKey: MutableMap<String, CompanionNode>,
+        byKey: MutableMap<Any, CompanionNode>,
         items: MutableList<CompanionNode>
     ) {
-        val keys = LinkedHashSet<String>()
+        // Keys are the bound text; an empty or repeated one falls back to an [IndexKey], which no text can equal
+        // (bound strings may hold any character, NUL included, so no string prefix would be safe).
+        val keys = LinkedHashSet<Any>()
         values.forEachIndexed { index, value ->
             val raw = Binding.interpolate("{$keyPath}", ScopedValues(item = value, index = index, root = root))
-            keys += if (raw.isEmpty() || raw in keys) "$INDEX_KEY$index" else raw
+            keys += if (raw.isEmpty() || raw in keys) IndexKey(index) else raw
         }
         for (key in byKey.keys - keys) byKey.remove(key)?.let { remove(it) }
         val ordered = keys.map { key -> byKey.getOrPut(key) { inflate(widget.template, node) } }
@@ -666,8 +668,8 @@ class CompanionTree(
         private val PIP_FULL = setOf("full")
         private val PIP_EMPTY = setOf("empty")
 
-        /** Prefix of index fallback keys; a NUL can't come from a binding's text. */
-        private const val INDEX_KEY = "\u0000#"
+        /** A keyed list's fallback key for item [index] (empty or repeated key): never equal to a bound string. */
+        private data class IndexKey(val index: Int)
 
         /** The bitmap for a `cells` string, or null when it's empty. */
         internal fun cellsImage(cells: String, columns: Int, palette: Map<Char, Int>): PixelImage? {

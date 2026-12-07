@@ -56,4 +56,22 @@ class KeyedListTest {
         assertNotSame(first, rows()[0])
         assertEquals(listOf("x"), rows().map { it.text })
     }
+
+    @Test
+    fun noDataKeyCollidesWithAFallbackKey() {
+        // An empty key falls back to item 0's index key; data can't fake one, even with NUL characters.
+        val racers = listOf(
+            mapOf("id" to "", "name" to "1"),
+            mapOf("id" to "\u0000#0", "name" to "2"),
+            mapOf("id" to "0", "name" to "3"),
+            mapOf("id" to "", "name" to "4")
+        )
+        tree.update(mapOf("racers" to racers))
+        assertEquals(listOf("1", "2", "3", "4"), rows().map { it.text })
+        assertEquals(4, rows().toSet().size)
+        val second = rows()[1]
+        tree.update(mapOf("racers" to racers.reversed()))
+        assertEquals(listOf("4", "3", "2", "1"), rows().map { it.text })
+        assertSame(second, rows()[2]) // "\u0000#0" is an ordinary key: its node moves with it
+    }
 }
