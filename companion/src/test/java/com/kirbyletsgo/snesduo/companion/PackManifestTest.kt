@@ -120,4 +120,27 @@ class PackManifestTest {
         assertEquals(PackMatch.CRC, m.match(0xFFFFFFFEL, ""))
         assertEquals(PackMatch.NONE, m.match(0xFFFFFFFE.toInt().toLong(), "")) // sign-extended: not a match
     }
+
+    @Test
+    fun writesListsTheActionsThatMayChangeTheGame() {
+        val m = PackManifest.parse(manifest(""", "permissions":["memory-write"], "writes":["poke","set_item"]"""))
+        assertEquals(setOf("poke", "set_item"), m.writeActions)
+        assertTrue(m.mayWrite("poke"))
+        assertFalse(m.mayWrite("count"))
+    }
+
+    @Test
+    fun withoutWritesEveryActionMayWrite() {
+        val m = PackManifest.parse(manifest(""", "permissions":["memory-write"]"""))
+        assertNull(m.writeActions)
+        assertTrue(m.mayWrite("anything"))
+        assertFalse(PackManifest.parse(manifest()).mayWrite("anything")) // no permission
+    }
+
+    @Test
+    fun badWritesAreRejected() {
+        assertTrue(invalid(manifest(""", "permissions":["memory-write"], "writes":"poke"""")).contains("writes"))
+        assertTrue(invalid(manifest(""", "permissions":["memory-write"], "writes":["no way"]""")).contains("no way"))
+        assertTrue(invalid(manifest(""", "writes":["poke"]""")).contains("memory-write"))
+    }
 }

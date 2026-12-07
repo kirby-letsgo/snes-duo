@@ -70,8 +70,12 @@ class CompanionRuntimeTest {
     private val events = Events()
     private val runtime = CompanionRuntime(host, events, fps = { fps }, clock = { now })
 
-    private fun pack(source: String = "src", tickHz: Int = 10, store: Map<String, Any?> = emptyMap()) =
-        RuntimePack("demo", File("."), source.toByteArray(), tickHz, CartMap.LOROM, store)
+    private fun pack(
+        source: String = "src",
+        tickHz: Int = 10,
+        store: Map<String, Any?> = emptyMap(),
+        writes: Set<String>? = null
+    ) = RuntimePack("demo", File("."), source.toByteArray(), tickHz, CartMap.LOROM, store, writes)
 
     private fun frames(range: LongRange) = range.forEach { runtime.afterFrame(it) }
     private fun updates() = host.log.filter { it.startsWith("update:") }
@@ -230,6 +234,58 @@ class CompanionRuntimeTest {
         frames(2L..2L)
         assertTrue(host.log.contains("action:poke:[]:no"))
         assertEquals(0, saves)
+    }
+
+    @Test fun `only actions listed in writes ask, and the others are refused their writes without asking`() {
+        var saves = 0
+        runtime.writeDecision = { WriteDecision.Ask }
+        runtime.beforeFirstWrite = {
+            saves++
+            true
+        }
+        runtime.attach(pack(writes = setOf("poke")))
+        frames(1L..1L)
+        runtime.call("count", emptyList())
+        frames(2L..2L)
+        assertEquals(
+            listOf("action:count:[]:${CompanionRuntime.NOT_A_WRITE_ACTION}"),
+            host.log.filter {
+                it.startsWith("action:")
+            }
+        )
+        assertTrue(events.log.none { it.startsWith("consent:") })
+        runtime.call("poke", emptyList())
+        frames(3L..3L)
+        assertEquals(1, events.log.count { it == "consent:demo" })
+        assertEquals(0, saves)
+    }
+
+    @Test fun `an unlisted action never makes a safety save, even when writes are allowed`() {
+        var saves = 0
+        runtime.writeDecision = { WriteDecision.Allowed }
+        runtime.beforeFirstWrite = {
+            saves++
+            true
+        }
+        runtime.attach(pack(writes = setOf("poke")))
+        frames(1L..1L)
+        runtime.call("count", emptyList())
+        frames(2L..2L)
+        assertEquals(0, saves)
+        runtime.call("poke", emptyList())
+        frames(3L..3L)
+        assertEquals(1, saves)
+        assertTrue(host.log.contains("action:poke:[]:null"))
+    }
+
+    @Test fun `without writes every action asks`() {
+        runtime.writeDecision = { WriteDecision.Ask }
+        runtime.attach(pack(writes = null))
+        frames(1L..1L)
+        runtime.call("count", emptyList())
+        frames(2L..2L)
+        assertEquals(1, events.log.count { it == "consent:demo" })
+        assertTrue(host.log.none { it.startsWith("action:") })
     }
 
     @Test fun `three failed updates pause the script until retry`() {

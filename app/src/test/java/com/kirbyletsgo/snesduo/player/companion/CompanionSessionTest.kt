@@ -5,6 +5,7 @@ import android.app.Application
 import android.os.Looper
 import com.kirbyletsgo.snesduo.companion.CompanionController
 import com.kirbyletsgo.snesduo.companion.runtime.CartMap
+import com.kirbyletsgo.snesduo.companion.runtime.CompanionRuntime
 import com.kirbyletsgo.snesduo.companion.runtime.PackScriptHost
 import com.kirbyletsgo.snesduo.companion.runtime.ScriptResult
 import com.kirbyletsgo.snesduo.companion.runtime.WritePolicy
@@ -145,6 +146,15 @@ class CompanionSessionTest {
         s.runtime.afterFrame(4)
         idle()
         assertEquals(1, asked.size) // not asked again
+    }
+
+    @Test fun `an action the demo pack doesn't list in writes never asks, even with the setting on`() {
+        val s = startConsenting()
+        s.runtime.call("count", emptyList())
+        s.runtime.afterFrame(2)
+        idle()
+        assertTrue(asked.isEmpty())
+        assertEquals(listOf("action:count:${CompanionRuntime.NOT_A_WRITE_ACTION}"), actions())
     }
 
     @Test fun `not now refuses the waiting tap and the next tap asks again`() {

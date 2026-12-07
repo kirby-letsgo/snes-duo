@@ -30,7 +30,7 @@ function actions.poke(n)
   return { set = { message = "Changed WRAM $7FFFFF" } }
 end
 
--- Store only, no memory write: works while writes are refused (Plan 4c) and shows the store being kept.
+-- Store only, no memory write: not in the manifest's "writes", so it never asks and shows the store being kept.
 function actions.count()
   local n = (store.get("counts") or 0) + 1
   store.set("counts", n)

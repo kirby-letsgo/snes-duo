@@ -16,10 +16,12 @@ import kotlin.math.roundToInt
  * the failure card. Store changes are handed to the listener at most every [STORE_INTERVAL_MS] and when the pack
  * goes away.
  *
- * Before each action the runtime asks [writeDecision]. On [WriteDecision.Ask] actions wait (the listener hears
- * [RuntimeListener.onConsentNeeded] once per wait) until [writeAccessChanged] or [refuseWaiting]. Before the first
- * action that may write after a pack loads, [beforeFirstWrite] runs (the app saves a safety state there); if it
- * fails, that action's writes are refused with [SAFETY_SAVE_FAILED] and the next one tries again.
+ * An action the pack's manifest doesn't list in `writes` ([RuntimePack.writeActions]) has its writes refused with
+ * [NOT_A_WRITE_ACTION], without asking or saving anything. Before each other action the runtime asks
+ * [writeDecision]. On [WriteDecision.Ask] actions wait (the listener hears [RuntimeListener.onConsentNeeded] once per
+ * wait) until [writeAccessChanged] or [refuseWaiting]. Before the first action that may write after a pack loads,
+ * [beforeFirstWrite] runs (the app saves a safety state there); if it fails, that action's writes are refused with
+ * [SAFETY_SAVE_FAILED] and the next one tries again.
  */
 class CompanionRuntime(
     private val host: PackScriptHost,
@@ -257,8 +259,10 @@ class CompanionRuntime(
     /** Runs the queued actions; [refusal]: the player dismissed the question, so waiting actions are refused. */
     private fun runCalls(pack: RuntimePack, refusal: String?) {
         var refused = false
-        while (calls.isNotEmpty()) {
-            var decision = writeDecision()
+        while (true) {
+            val (name, args) = calls.peek() ?: break
+            val listed = pack.writeActions?.contains(name) != false
+            var decision = if (listed) writeDecision() else WriteDecision.Denied(NOT_A_WRITE_ACTION)
             if (decision == WriteDecision.Ask && refusal != null) {
                 decision = WriteDecision.Denied(refusal)
                 refused = true
@@ -270,7 +274,7 @@ class CompanionRuntime(
                 }
                 return
             }
-            val (name, args) = calls.poll() ?: return
+            calls.poll()
             val deny = denyReason(decision)
             when (val result = host.action(name, args, deny)) {
                 is ScriptResult.Ok -> result.json?.let(listener::onActionResult)
@@ -324,6 +328,7 @@ class CompanionRuntime(
         const val MAX_QUEUED_CALLS = 32
         const val STORE_INTERVAL_MS = 2_000L
         const val DEFAULT_DENY = "This pack can't change games"
+        const val NOT_A_WRITE_ACTION = "This action isn't listed in the pack's \"writes\", so it can't change games"
         const val SAFETY_SAVE_FAILED = "Couldn't make a safety save state first, so nothing was changed"
         private const val NANOS_PER_MILLI = 1_000_000L
     }
