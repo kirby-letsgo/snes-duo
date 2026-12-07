@@ -1,11 +1,7 @@
 package com.kirbyletsgo.snesduo.settings
 
-import com.kirbyletsgo.snesduo.library.db.PackConsentDao
 import com.kirbyletsgo.snesduo.library.db.PackConsentEntity
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,21 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConsentStoreTest {
-    private class FakeDao : PackConsentDao {
-        val rows = MutableStateFlow<Map<Pair<Long, String>, PackConsentEntity>>(emptyMap())
-        override suspend fun get(crc32: Long, packId: String) = rows.value[crc32 to packId]
-        override fun observe(crc32: Long, packId: String): Flow<PackConsentEntity?> = rows.map { it[crc32 to packId] }
-        override fun observeForGame(crc32: Long): Flow<List<PackConsentEntity>> =
-            rows.map { m -> m.values.filter { it.crc32 == crc32 }.sortedBy { it.packId } }
-        override suspend fun upsert(consent: PackConsentEntity) {
-            rows.value = rows.value + ((consent.crc32 to consent.packId) to consent)
-        }
-        override suspend fun delete(crc32: Long, packId: String) {
-            rows.value = rows.value - (crc32 to packId)
-        }
-    }
-
-    private val dao = FakeDao()
+    private val dao = FakeConsentDao()
     private val store = ConsentStore(dao) { 99L }
 
     @Test fun `answers are stored with the fingerprint and time, and can be forgotten`() = runTest {

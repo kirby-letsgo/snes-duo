@@ -12,16 +12,21 @@ import com.kirbyletsgo.snesduo.companion.runtime.CompanionRuntime
 import com.kirbyletsgo.snesduo.companion.runtime.PackScriptHost
 import com.kirbyletsgo.snesduo.companion.runtime.RuntimeListener
 import com.kirbyletsgo.snesduo.companion.runtime.SnapshotRelay
+import com.kirbyletsgo.snesduo.companion.runtime.WriteDecision
+import com.kirbyletsgo.snesduo.companion.runtime.WritePolicy
 import com.kirbyletsgo.snesduo.packs.CompanionGame
 import com.kirbyletsgo.snesduo.packs.PackChoiceRows
 import com.kirbyletsgo.snesduo.packs.PackLibrary
 import com.kirbyletsgo.snesduo.packs.PreparedPack
+import com.kirbyletsgo.snesduo.settings.ConsentStore
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONTokener
@@ -35,6 +40,10 @@ import org.json.JSONTokener
  * loads a script. The runtime runs only while the companion is on screen: when its window goes (HOME, display
  * removed, the player closed it) the runtime is paused, never detached, so the script's state survives and resumes.
  * The emulation thread unloads the script when the game ends. The owner MUST call [close] from its onDestroy.
+ *
+ * Pack writes ([consent]; without it every write is refused): the running copy's permission, the setting, the
+ * player's answer for the copy's fingerprint and hardcore decide each action ([PackWriteAccess]). An action that
+ * needs the player's answer waits while [ConsentSources.ask] shows the question.
  */
 @Suppress("LongParameterList") // the last two are test seams
 class CompanionSession(
@@ -44,6 +53,7 @@ class CompanionSession(
     private val writes: CoroutineScope,
     private val input: CompanionInput,
     fps: () -> Double,
+    private val consent: ConsentSources? = null,
     host: PackScriptHost = NativePackScriptHost,
     private val io: CoroutineDispatcher = Dispatchers.IO
 ) {
@@ -57,6 +67,16 @@ class CompanionSession(
     private var windows: CompanionWindows? = null
     private var game: CompanionGame? = null
     private var prepared = false
+
+    /** What the runtime asks before each action (emulation thread); [decisionKnown] once the flows answered. */
+    @Volatile private var decision: WriteDecision = WriteDecision.Denied(CompanionRuntime.DEFAULT_DENY)
+
+    @Volatile private var decisionKnown = false
+    private var writer: Writer? = null
+    private var policyJob: Job? = null
+
+    /** The running pack as the consent question names it. */
+    private class Writer(val name: String, val target: WriteTarget, val warning: String?, val access: PackWriteAccess)
 
     /**
      * The pack copy this session shows (and its script reads), and whether the session closed. Guarded by
@@ -76,6 +96,7 @@ class CompanionSession(
         controller.onUiChange = runtime::setUi
         controller.onCall = runtime::call
         controller.onRetry = runtime::retry
+        runtime.writeDecision = { decision }
         windows = CompanionWindows(activity, controller, input, onAvailable = ::onAvailable).also { it.open(started) }
     }
 
@@ -88,6 +109,7 @@ class CompanionSession(
 
     /** The player is going away. The emulation thread shuts the runtime down itself when the game unloads. */
     fun close() {
+        policyJob?.cancel()
         synchronized(copyLock) { closed = true }
         windows?.close()
         windows = null
@@ -129,12 +151,62 @@ class CompanionSession(
                         controller.showNotice("Picked automatically: ${PackChoiceRows.ANOTHER_VERSION}.")
                     }
                     result.runtime?.let {
+                        watchWrites(result, game)
                         runtime.setUi(controller.uiState)
                         runtime.attach(it)
                     }
                 }
             }
         }
+    }
+
+    /**
+     * Keeps [decision] up to date for [ready]'s copy on [game]: its own manifest says whether it may write, and its
+     * fingerprint keys the player's answer. Until the first decision arrives actions wait without asking.
+     */
+    private fun watchWrites(ready: PreparedPack.Ready, game: CompanionGame) {
+        val sources = consent ?: return
+        val manifest = ready.pack.manifest
+        val target = WriteTarget(game.crc32, manifest.id, ready.fingerprint, manifest.canWriteMemory)
+        val access = PackWriteAccess(target, sources.settingOn, sources.store, sources.hardcore)
+        val warning = ConsentText.warning(manifest.match(game.crc32, game.headerTitle), ready.byTitle)
+        writer = Writer(manifest.name, target, warning, access)
+        decisionKnown = false
+        decision = if (target.canWrite) WriteDecision.Ask else WriteDecision.Denied(WritePolicy.NO_PERMISSION)
+        policyJob?.cancel()
+        policyJob = scope.launch {
+            access.decisions.collect {
+                decision = it
+                decisionKnown = true
+                runtime.writeAccessChanged() // held actions are looked at again (and asked about, if still Ask)
+            }
+        }
+    }
+
+    /** The runtime holds actions for an answer about [packId]: ask the player once. Main thread. */
+    private fun askPlayer(packId: String) {
+        val sources = consent ?: return
+        val pack = writer?.takeIf { it.target.packId == packId } ?: return
+        // Not known yet: the first decision calls writeAccessChanged, and the runtime asks again if it's still Ask.
+        if (!decisionKnown || decision != WriteDecision.Ask || synchronized(copyLock) { closed }) return
+        var answered = false
+        val request = ConsentRequest(
+            packName = pack.name,
+            gameTitle = game?.title.orEmpty(),
+            warning = pack.warning,
+            remembered = pack.target.fingerprint != null
+        ) { answer ->
+            if (!answered) {
+                answered = true
+                Log.i(TAG, "Consent for ${pack.target.packId}: $answer")
+                when (answer) {
+                    ConsentAnswer.NOT_NOW -> runtime.refuseWaiting(WritePolicy.NOT_ANSWERED)
+                    ConsentAnswer.ALLOW, ConsentAnswer.DENY ->
+                        writes.launch(io) { pack.access.answer(answer == ConsentAnswer.ALLOW) }
+                }
+            }
+        }
+        sources.ask(request)
     }
 
     /** Takes [dir] as this session's copy, or releases it at once when the session already closed. IO thread. */
@@ -171,7 +243,9 @@ class CompanionSession(
             }
         }
 
-        override fun onConsentNeeded(packId: String) = Unit // Plan 4d asks the player
+        override fun onConsentNeeded(packId: String) {
+            main.post { askPlayer(packId) }
+        }
 
         // Emulation thread: the release itself runs off it (it takes the install lock).
         override fun onShutdown() = releaseCopy()
@@ -181,3 +255,14 @@ class CompanionSession(
         const val TAG = "CompanionSession"
     }
 }
+
+/** What decides a pack's writes, and how to ask the player. */
+class ConsentSources(
+    /** Settings › Packs can change games. */
+    val settingOn: Flow<Boolean>,
+    val store: ConsentStore,
+    /** RetroAchievements hardcore for the running game. */
+    val hardcore: Flow<Boolean>,
+    /** Shows [ConsentRequest] (main thread); its answer must come exactly once. */
+    val ask: (ConsentRequest) -> Unit
+)

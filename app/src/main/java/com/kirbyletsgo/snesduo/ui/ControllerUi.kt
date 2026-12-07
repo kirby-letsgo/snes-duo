@@ -26,7 +26,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -35,6 +37,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
+import kotlinx.coroutines.delay
 
 /** Width of the ring around the focused control; thick enough to spot at arm's length. */
 val FocusRingWidth = 3.dp
@@ -72,6 +75,9 @@ class DialogButton(val text: String, val onClick: () -> Unit)
  * An alert dialog a gamepad can drive. Dialogs get their own window, so the activity's [ControllerNav.translate]
  * never sees their keys; this translates gamepad A/B/Start itself and swallows other gamepad buttons. The confirm
  * button (or the dismiss button when [focusDismiss]) gets initial focus.
+ *
+ * With [armDelayMs] > 0 (a dialog that can pop up while the player is busy with something else), nothing answers it
+ * for that long, and controller keys pressed before then never count ([KeyArming]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,9 +87,19 @@ fun ControllerDialog(
     onDismiss: () -> Unit,
     dismiss: DialogButton? = null,
     focusDismiss: Boolean = false,
+    armDelayMs: Long = 0L,
     content: @Composable () -> Unit
 ) {
-    BasicAlertDialog(onDismissRequest = onDismiss) {
+    var armed by remember { mutableStateOf(armDelayMs <= 0L) }
+    val arming = remember { KeyArming() }
+    if (!armed) {
+        LaunchedEffect(Unit) {
+            delay(armDelayMs)
+            armed = true
+        }
+    }
+    val guard: (() -> Unit) -> () -> Unit = { action -> { if (armed) action() } }
+    BasicAlertDialog(onDismissRequest = guard(onDismiss)) {
         val view = LocalView.current
         val initial = remember { FocusRequester() }
         LaunchedEffect(Unit) { initial.requestFocus() }
@@ -92,6 +108,9 @@ fun ControllerDialog(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.onPreviewKeyEvent { event ->
                 val native = event.nativeKeyEvent
+                if (armDelayMs > 0L && !arming.pass(native.keyCode, native.action, native.repeatCount, armed)) {
+                    return@onPreviewKeyEvent true
+                }
                 val window = (view.parent as? DialogWindowProvider)?.window
                 if (ControllerNav.navigationKeyFor(native.keyCode) != null && window != null) {
                     window.callback?.dispatchKeyEvent(ControllerNav.translate(native))
@@ -111,11 +130,11 @@ fun ControllerDialog(
                     val dismissFocused = dismiss != null && focusDismiss
                     dismiss?.let {
                         val mod = if (dismissFocused) Modifier.focusRequester(initial) else Modifier
-                        NavButton(it.text, it.onClick, mod)
+                        NavButton(it.text, guard(it.onClick), mod)
                     }
                     NavButton(
                         confirm.text,
-                        confirm.onClick,
+                        guard(confirm.onClick),
                         if (dismissFocused) Modifier else Modifier.focusRequester(initial)
                     )
                 }

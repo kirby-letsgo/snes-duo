@@ -10,6 +10,9 @@ object WritePolicy {
     const val SETTING_OFF = "Turn on Settings › Packs can change games"
     const val NOT_ALLOWED = "Not allowed for this game (Game settings › Ask again)"
 
+    /** The player put the question off ([CompanionRuntime.refuseWaiting]); the next tap asks again. */
+    const val NOT_ANSWERED = "Not answered yet: tap again to be asked"
+
     /** [consent]: the stored answer for this pack and game, null when the player hasn't been asked. */
     fun decide(canWrite: Boolean, settingOn: Boolean, consent: Boolean?, hardcore: Boolean): WriteDecision = when {
         !canWrite -> WriteDecision.Denied(NO_PERMISSION)
