@@ -31,7 +31,7 @@ class ShelfPresentation(
     @Composable
     override fun Content() {
         MaterialTheme(colorScheme = darkColorScheme()) {
-            ShelfScreen(ui.selection, ui.details, rememberShelfClock(), actions)
+            ShelfScreen(ui.selection, ui.details, rememberShelfClock(), actions, ui.chooser)
         }
     }
 }

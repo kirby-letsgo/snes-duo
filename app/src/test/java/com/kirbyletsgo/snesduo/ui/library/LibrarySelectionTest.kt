@@ -33,6 +33,7 @@ class LibrarySelectionTest {
     private val selected = mutableListOf<LibraryItem?>()
     private val played = mutableListOf<Long>()
     private val packs = mutableListOf<Long>()
+    private var foldersOpened = 0
     private var selectedKey by mutableStateOf<String?>(null)
     private val actions = LibraryActions(
         onPlay = { played += it.crc32 },
@@ -45,7 +46,8 @@ class LibrarySelectionTest {
         onSelect = {
             selected += it
             selectedKey = it?.key
-        }
+        },
+        onFolders = { foldersOpened++ }
     )
     private val alpha = game(1, "Alpha")
     private val beta = game(2, "Beta")
@@ -115,5 +117,12 @@ class LibrarySelectionTest {
         show(listOf(alpha, beta))
         compose.onNodeWithText("Beta").performClick()
         assertEquals(listOf(2L), played)
+    }
+
+    @Test fun `opening Folders tells the activity`() {
+        show(listOf(alpha, beta))
+        compose.onNodeWithText("Folders").performClick()
+        compose.waitForIdle()
+        assertEquals(1, foldersOpened)
     }
 }

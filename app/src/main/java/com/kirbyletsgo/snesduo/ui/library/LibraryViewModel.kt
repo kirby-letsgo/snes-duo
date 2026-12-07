@@ -29,7 +29,10 @@ class LibraryActions(
     val onSettings: () -> Unit,
 
     /** The focused or tapped cartridge (the second screen shows it), or null when the library shows no games. */
-    val onSelect: (LibraryItem?) -> Unit = {}
+    val onSelect: (LibraryItem?) -> Unit = {},
+
+    /** The Folders page opened (the second-screen chooser closes). */
+    val onFolders: () -> Unit = {}
 )
 
 data class LibraryUiState(

@@ -6,6 +6,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.kirbyletsgo.snesduo.companion.PackChoices
+import com.kirbyletsgo.snesduo.companion.PackManifest
 import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.testing.Screenshots
 import com.kirbyletsgo.snesduo.testing.renderToBitmap
@@ -73,4 +75,37 @@ class ShelfScreenshotTest {
     @Test
     @Config(qualifiers = "w472dp-h411dp-mdpi")
     fun nothingSelected() = screenshots.verify("shelf-empty-472x411", render { ShelfScreen(null, null, clock, noTaps) })
+
+    private val rpgPack = PackManifest.parse(
+        """{"id":"smrpg","name":"Super Mario RPG","version":"1.2","formatVersion":3,"match":{"crc32":["1B8A9625"]}}"""
+    )
+    private val zeldaPack = PackManifest.parse(
+        """{"id":"alttp","name":"A Link to the Past","version":"1.0","formatVersion":3,""" +
+            """"match":{"crc32":["777AAC2F"]}}"""
+    )
+    private val chooser = ShelfChooser.loaded(
+        ChooserState(rpg.game.crc32, rpg.title),
+        PackChoices(listOf(rpgPack), emptyList(), listOf(zeldaPack)),
+        packId = null
+    ).copy(highlight = 2)
+
+    @Test
+    @Config(qualifiers = "w640dp-h480dp-mdpi")
+    fun chooserOnTheDuo() =
+        screenshots.verify("shelf-chooser-640x480", render { ShelfScreen(rpg, details, clock, noTaps, chooser) })
+
+    @Test
+    @Config(qualifiers = "w472dp-h411dp-mdpi")
+    fun chooserOnTheThor() =
+        screenshots.verify("shelf-chooser-472x411", render { ShelfScreen(rpg, details, clock, noTaps, chooser) })
+
+    @Test
+    @Config(qualifiers = "w472dp-h411dp-mdpi")
+    fun deleteConfirmOnTheThor() = screenshots.verify(
+        "shelf-delete-472x411",
+        render {
+            val row = (chooser.items!![2] as ChooserItem.Choice).row
+            ShelfScreen(rpg, details, clock, noTaps, chooser.copy(confirmDelete = row))
+        }
+    )
 }

@@ -88,8 +88,8 @@ class AppGraph(private val app: Application) {
 
     /** The second screen over the library and the screens it opens ([LibraryShelf]); SnesDuoApp registers it. */
     val shelf: LibraryShelf by lazy {
-        LibraryShelf(AppShelfData(this), mainScope, openPackScreen = { host, game, _ ->
-            host.startActivity(CompanionPackActivity.intent(host, game.crc32, game.title))
+        LibraryShelf(AppShelfData(this), mainScope, openPackScreen = { host, game, startImport ->
+            host.startActivity(CompanionPackActivity.intent(host, game.crc32, game.title, startImport))
         })
     }
 }

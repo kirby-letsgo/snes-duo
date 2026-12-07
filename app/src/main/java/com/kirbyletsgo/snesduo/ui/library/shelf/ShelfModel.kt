@@ -45,4 +45,7 @@ class ShelfUi {
 
     /** True while a shelf window is on the second screen: the library's taps then select first. */
     var onScreen: Boolean by mutableStateOf(false)
+
+    /** The pack chooser while it's open on the second screen. */
+    var chooser: ChooserState? by mutableStateOf(null)
 }

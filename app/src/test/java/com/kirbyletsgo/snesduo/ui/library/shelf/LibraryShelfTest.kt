@@ -3,9 +3,13 @@ package com.kirbyletsgo.snesduo.ui.library.shelf
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
+import com.kirbyletsgo.snesduo.companion.PackChoices
+import com.kirbyletsgo.snesduo.companion.PackManifest
 import com.kirbyletsgo.snesduo.library.db.GameEntity
+import com.kirbyletsgo.snesduo.packs.PACK_NONE
 import com.kirbyletsgo.snesduo.ui.library.LibraryItem
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
@@ -15,6 +19,7 @@ import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -50,6 +55,12 @@ class LibraryShelfTest {
     private class FakeData : ShelfData {
         val gates = HashMap<Long, CompletableDeferred<Unit>>()
         val loads = mutableListOf<Long>()
+        val chosen = mutableListOf<Pair<Long, String?>>()
+        val deleted = mutableListOf<String>()
+        var packId: String? = null
+        val demo = PackManifest.parse(
+            """{"id":"demo","name":"Demo","version":"1.0","formatVersion":3,"match":{"crc32":["00000001"]}}"""
+        )
 
         fun detailsFor(crc: Long) = ShelfDetails(null, null, PackStatus.Chosen("Pack $crc"))
 
@@ -57,6 +68,20 @@ class LibraryShelfTest {
             loads += game.crc32
             gates[game.crc32]?.await()
             return detailsFor(game.crc32)
+        }
+
+        /** Items: 0 Automatic (Demo), 1 No companion, 2 Demo 1.0, 3 Import. */
+        override suspend fun packSetup(game: GameEntity) =
+            PackSetup(PackChoices(listOf(demo), emptyList(), emptyList()), packId)
+
+        override suspend fun choose(crc32: Long, packId: String?) {
+            chosen += crc32 to packId
+            this.packId = packId
+        }
+
+        override suspend fun delete(packId: String): Boolean {
+            deleted += packId
+            return true
         }
     }
 
@@ -261,11 +286,110 @@ class LibraryShelfTest {
         assertTrue(shown().isEmpty())
     }
 
-    @Test fun `tapping the pack line opens the pack screen for the selected game`() {
+    /** Presses and releases [code]; true when the shelf took both events. */
+    private fun press(code: Int): Boolean {
+        val down = shelf.onKey(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        val up = shelf.onKey(KeyEvent(KeyEvent.ACTION_UP, code))
+        idle()
+        return down && up
+    }
+
+    private fun chooserOnTwoScreens() = run {
+        ShadowDisplayManager.addDisplay("w640dp-h480dp")
+        val lib = library()
+        shelf.select(game(1))
+        assertTrue(shelf.openChooser(game(1).game))
+        idle()
+        lib
+    }
+
+    @Test fun `tapping the pack line over the library opens the chooser`() {
         ShadowDisplayManager.addDisplay("w640dp-h480dp")
         library()
         shelf.select(game(7))
         shelf.actions.onPackStatus()
+        idle()
+        assertEquals(7L, shelf.ui.chooser?.crc32)
+        assertTrue(opened.isEmpty())
+        assertNotNull(shown().singleOrNull())
+    }
+
+    @Test fun `over another screen of ours the pack line opens the pack screen instead`() {
+        ShadowDisplayManager.addDisplay("w640dp-h480dp")
+        val lib = library()
+        shelf.select(game(7))
+        lib.pause()
+        Robolectric.buildActivity(Settings::class.java).setup()
+        shelf.actions.onPackStatus()
+        assertNull(shelf.ui.chooser)
         assertEquals(listOf(7L to false), opened)
+    }
+
+    @Test fun `the controller drives the chooser - A applies and stays, B goes back without reaching the library`() {
+        chooserOnTwoScreens()
+        assertEquals(4, shelf.ui.chooser!!.items!!.size)
+        assertTrue(press(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals(1, shelf.ui.chooser!!.highlight)
+        assertTrue(press(KeyEvent.KEYCODE_BUTTON_A))
+        assertEquals(listOf(1L to PACK_NONE), data.chosen)
+        assertEquals(PACK_NONE, shelf.ui.chooser!!.selected) // still open
+        assertTrue(press(KeyEvent.KEYCODE_BUTTON_B))
+        assertNull(shelf.ui.chooser)
+        assertFalse(press(KeyEvent.KEYCODE_DPAD_DOWN)) // closed: keys belong to the library again
+    }
+
+    @Test fun `delete asks first with Cancel highlighted`() {
+        chooserOnTwoScreens()
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_BUTTON_Y)
+        assertEquals("demo", shelf.ui.chooser!!.confirmDelete?.value)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertTrue(data.deleted.isEmpty())
+        press(KeyEvent.KEYCODE_BUTTON_Y)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(listOf("demo"), data.deleted)
+        assertEquals("Deleted Demo 1.0", shelf.ui.chooser!!.message)
+    }
+
+    @Test fun `import closes the chooser and opens the pack screen with the picker`() {
+        chooserOnTwoScreens()
+        repeat(3) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(listOf(1L to true), opened)
+        assertNull(shelf.ui.chooser)
+    }
+
+    @Test fun `on one screen the chooser doesn't open and keys stay with the library`() {
+        library()
+        shelf.select(game(1))
+        assertFalse(shelf.openChooser(game(1).game))
+        assertFalse(press(KeyEvent.KEYCODE_DPAD_DOWN))
+    }
+
+    @Test fun `another game, a game start, the background or another screen closes the chooser`() {
+        val lib = chooserOnTwoScreens()
+        shelf.select(game(2))
+        assertNull(shelf.ui.chooser)
+        shelf.openChooser(game(2).game)
+        shelf.setGameRunning(true)
+        assertNull(shelf.ui.chooser)
+        shelf.setGameRunning(false)
+        assertTrue(shelf.openChooser(game(2).game))
+        lib.pause().stop()
+        assertNull(shelf.ui.chooser)
+        lib.start().resume()
+        assertTrue(shelf.openChooser(game(2).game))
+        lib.pause()
+        Robolectric.buildActivity(Settings::class.java).setup()
+        assertNull(shelf.ui.chooser)
+    }
+
+    @Test fun `closeChooser closes it`() {
+        chooserOnTwoScreens()
+        shelf.closeChooser()
+        assertNull(shelf.ui.chooser)
+        assertFalse(press(KeyEvent.KEYCODE_DPAD_DOWN))
     }
 }

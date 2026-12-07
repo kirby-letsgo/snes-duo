@@ -93,6 +93,7 @@ fun LibraryApp(
 ) {
     var showFolders by rememberSaveable { mutableStateOf(false) }
     if (showFolders) {
+        LaunchedEffect(Unit) { actions.onFolders() }
         BackHandler { showFolders = false }
         FoldersScreen(
             folders = state.folders,

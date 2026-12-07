@@ -39,6 +39,8 @@ import kotlinx.coroutines.withContext
 class MainActivity :
     ComponentActivity(),
     HostsShelf {
+    override val drivesChooser = true
+
     private val viewModel: LibraryViewModel by viewModels()
     private var launching by mutableStateOf(false)
     private var idleTimeouts = 0
@@ -56,9 +58,10 @@ class MainActivity :
             onRemoveFolder = viewModel::removeFolder,
             onRescan = viewModel::rescan,
             onGameSettings = { startActivity(GameSettingsActivity.intent(this, it.crc32, it.title)) },
-            onCompanionPack = { startActivity(CompanionPackActivity.intent(this, it.crc32, it.title)) },
+            onCompanionPack = ::openCompanionPack,
             onSettings = { startActivity(Intent(this, SettingsActivity::class.java)) },
-            onSelect = graph.shelf::select
+            onSelect = graph.shelf::select,
+            onFolders = graph.shelf::closeChooser
         )
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -88,11 +91,12 @@ class MainActivity :
     }
 
     // androidx marks ComponentActivity.dispatchKeyEvent @RestrictTo, but overriding it is the intended way.
+    // The shelf's chooser goes first: its window on the second screen can't take focus, so its keys arrive here.
     // Gamepad buttons nothing handled are swallowed: Android's default key map would turn them into BACK (closing a
     // page or the app), DPAD_CENTER (pressing the focused button, e.g. Remove) or MENU.
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        ControllerNav.dispatch(event) { super.dispatchKeyEvent(it) }
+        graph.shelf.onKey(event) || ControllerNav.dispatch(event) { super.dispatchKeyEvent(it) }
 
     private fun play(game: GameEntity) {
         if (launching) return
@@ -101,6 +105,11 @@ class MainActivity :
             LaunchDecision.BringForward -> startActivity(PlayerActivity.bringForward(this))
             is LaunchDecision.Switch -> pendingSwitch = decision.current to game
         }
+    }
+
+    /** ⋮ › Companion pack or X: on two screens the chooser opens there and the controller drives it. */
+    private fun openCompanionPack(game: GameEntity) {
+        if (!graph.shelf.openChooser(game)) startActivity(CompanionPackActivity.intent(this, game.crc32, game.title))
     }
 
     /** Waits for any closing game to finish saving, stages [game], and starts the player. */
