@@ -302,8 +302,7 @@ class PlayerActivity : ComponentActivity() {
 
     private val reclaimFocus = Runnable {
         val editing = companion?.controller?.isEditingText == true
-        val asking = consentRequest != null
-        if (FocusReclaim.shouldReclaim(isStarted(), isFinishing, topResumed, menu != null, editing, asking)) {
+        if (FocusReclaim.shouldReclaim(isStarted(), isFinishing, topResumed, menu != null, editing)) {
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(display?.displayId ?: Display.DEFAULT_DISPLAY)
             startActivity(bringForward(this), options.toBundle())
         }
