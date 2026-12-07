@@ -4,6 +4,7 @@ import android.util.Log
 import com.kirbyletsgo.snesduo.companion.runtime.CompanionRuntime
 import com.kirbyletsgo.snesduo.controls.InputMapper
 import com.kirbyletsgo.snesduo.engine.NativeCore
+import com.kirbyletsgo.snesduo.player.menu.MenuLabels
 import com.kirbyletsgo.snesduo.saves.SaveFolders
 import com.kirbyletsgo.snesduo.saves.StateSlots
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
@@ -129,7 +130,8 @@ class EmuThread(
             rewind = startRewind(fps),
             batterySave = SaveFolders.batterySave(saveDir, File(romPath)),
             companion = companion,
-            onCompanionError = events::onNotice
+            onCompanionError = events::onNotice,
+            onSafetySaved = { events.onNotice(SAFETY_NOTICE) }
         )
         var created: AudioOut? = null
         try {
@@ -279,6 +281,8 @@ class EmuThread(
     }
 
     private companion object {
+        val SAFETY_NOTICE = "Safety state saved: Load state › ${MenuLabels.SAFETY_NAME}"
+
         val CORE = Semaphore(1)
         const val TAG = "EmuThread"
         const val PAUSE_POLL_MS = 16L

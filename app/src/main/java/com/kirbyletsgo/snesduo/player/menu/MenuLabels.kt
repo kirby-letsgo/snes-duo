@@ -1,5 +1,7 @@
 package com.kirbyletsgo.snesduo.player.menu
 
+import com.kirbyletsgo.snesduo.saves.StateSlots
+
 /** Text for the quick menu. Pure; [format] turns a save time (epoch millis) into a date string. */
 object MenuLabels {
     fun title(page: MenuPage): String = when (page) {
@@ -20,8 +22,17 @@ object MenuLabels {
         MenuItem.Reset -> "Reset"
         MenuItem.Quit -> "Quit"
         MenuItem.ConfirmReset, is MenuItem.ConfirmOverwrite, MenuItem.Back -> confirmLabel(item)
-        is MenuItem.Slot -> "Slot ${item.info.slot} — " + (item.info.savedAt?.let(format) ?: "empty")
+        is MenuItem.Slot -> slotName(item.info.slot) + " — " + (item.info.savedAt?.let(format) ?: "empty")
     }
+
+    fun slotName(slot: Int) = when (slot) {
+        StateSlots.SAFETY -> SAFETY_NAME
+        StateSlots.SAFETY_PREVIOUS -> "$SAFETY_NAME (previous session)"
+        else -> "Slot $slot"
+    }
+
+    /** How the safety state ([StateSlots.SAFETY]) is called in the menu and notices. */
+    const val SAFETY_NAME = "Before a pack changed the game"
 
     private fun confirmLabel(item: MenuItem): String = when (item) {
         MenuItem.ConfirmReset -> "Reset (unsaved progress is lost)"

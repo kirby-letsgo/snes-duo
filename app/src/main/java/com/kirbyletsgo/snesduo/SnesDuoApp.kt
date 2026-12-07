@@ -10,7 +10,9 @@ import com.kirbyletsgo.snesduo.library.scan.RomFolders
 import com.kirbyletsgo.snesduo.library.scan.SafRomSource
 import com.kirbyletsgo.snesduo.packs.PackLibrary
 import com.kirbyletsgo.snesduo.player.PlayerSessions
+import com.kirbyletsgo.snesduo.settings.ConsentStore
 import com.kirbyletsgo.snesduo.settings.GameSettingsStore
+import com.kirbyletsgo.snesduo.settings.HardcoreState
 import com.kirbyletsgo.snesduo.settings.SettingsRepository
 import java.io.File
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -48,6 +50,12 @@ class AppGraph(private val app: Application) {
     )
     val settings: SettingsRepository by lazy { SettingsRepository.create(app) }
     val gameSettings: GameSettingsStore by lazy { GameSettingsStore(database.gameSettings()) }
+
+    /** Answers to "may this pack change this game?". */
+    val consents: ConsentStore by lazy { ConsentStore(database.packConsent()) }
+
+    /** RetroAchievements hardcore (always off until Plan 6); refuses pack memory writes while on. */
+    val hardcore = HardcoreState()
     val launcher: GameLauncher by lazy {
         GameLauncher(romSource, File(app.cacheDir, "staged"), File(app.filesDir, "saves")) {
             sessions.running.value?.crc32

@@ -11,7 +11,10 @@ enum class PackMatch { CRC, TITLE, NONE }
 /**
  * A companion pack's `manifest.json`: gba-duo pack format 3 with SNES matching. `match.crc32` lists headerless ROM
  * CRC32s (8 hex digits); `match.title` lists internal header titles, offered as "may work" when no CRC matches.
- * An unknown permission, a malformed `match` or a path leaving the pack makes the manifest invalid. Pure: no Android.
+ * `writes` (optional, needs the `memory-write` permission) names the `actions.*` that may change game memory: only
+ * those ask the player and make the safety save, and the others' writes are always refused. Without it every action
+ * may write. An unknown permission, a malformed `match` or `writes`, or a path leaving the pack makes the manifest
+ * invalid. Pure: no Android.
  */
 data class PackManifest(
     val id: String,
@@ -25,10 +28,15 @@ data class PackManifest(
     val layoutFile: String,
     val styleFiles: List<String>,
     val scriptFile: String?,
-    val screen: PackScreen
+    val screen: PackScreen,
+    /** The actions that may write (`writes`); null when the manifest doesn't say, so every action may. */
+    val writeActions: Set<String>? = null
 ) {
     /** The pack asks to change game memory from its actions (still needs the setting and the player's yes). */
     val canWriteMemory: Boolean get() = MEMORY_WRITE in permissions
+
+    /** Whether `actions.[action]` may change game memory (still subject to the setting and the player's yes). */
+    fun mayWrite(action: String): Boolean = canWriteMemory && (writeActions == null || action in writeActions)
 
     /**
      * How this pack fits a game. [crc32] is the headerless ROM's CRC32 as the unsigned value `java.util.zip.CRC32`
@@ -54,7 +62,9 @@ data class PackManifest(
         private val ID = Regex("^[a-z0-9-]{1,64}$")
         private val CRC = Regex("^[0-9A-Fa-f]{8}$")
         private val SPACES = Regex("\\s+")
+        private val ACTION = Regex("^[A-Za-z_][A-Za-z0-9_]{0,63}$")
         private const val MAX_MATCH_ENTRIES = 64
+        private const val MAX_WRITE_ACTIONS = 64
 
         fun isValidId(id: String): Boolean = ID.matches(id)
 
@@ -90,8 +100,19 @@ data class PackManifest(
                 layoutFile = safePath(optionalString(root, "layout")?.ifBlank { null } ?: "layout.json", "layout"),
                 styleFiles = strings(root, "styles", "styles").map { safePath(it, "styles") },
                 scriptFile = optionalString(root, "script")?.ifBlank { null }?.let { safePath(it, "script") },
-                screen = PackScreen.parse(root.optJSONObject("screen"))
+                screen = PackScreen.parse(root.optJSONObject("screen")),
+                writeActions = writeActions(root, permissions)
             )
+        }
+
+        /** `writes`: action names (Lua identifiers), only with the memory-write permission; null when absent. */
+        private fun writeActions(root: JSONObject, permissions: Set<String>): Set<String>? {
+            if (!root.has("writes")) return null
+            if (MEMORY_WRITE !in permissions) invalid("'writes' needs the $MEMORY_WRITE permission")
+            val names = strings(root, "writes", "writes")
+            names.firstOrNull { !ACTION.matches(it) }?.let { invalid("writes: '$it' is not an action name") }
+            if (names.size > MAX_WRITE_ACTIONS) invalid("'writes' lists at most $MAX_WRITE_ACTIONS actions")
+            return names.toSet()
         }
 
         /** `match`'s CRC32s and header titles: at least one entry, at most [MAX_MATCH_ENTRIES] of each. */

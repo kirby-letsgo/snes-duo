@@ -2,6 +2,7 @@ package com.kirbyletsgo.snesduo.player.menu
 
 import com.kirbyletsgo.snesduo.player.AspectMode
 import com.kirbyletsgo.snesduo.saves.SlotInfo
+import com.kirbyletsgo.snesduo.saves.StateSlots
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -14,6 +15,14 @@ class MenuLabelsTest {
         assertEquals("Integer scaling: On", MenuLabels.label(MenuItem.IntegerScale(true), format))
         assertEquals("Slot 4 — t99", MenuLabels.label(MenuItem.Slot(SlotInfo(4, 99L)), format))
         assertEquals("Slot 5 — empty", MenuLabels.label(MenuItem.Slot(SlotInfo(5, null)), format))
+        assertEquals(
+            "Before a pack changed the game — t8",
+            MenuLabels.label(MenuItem.Slot(SlotInfo(StateSlots.SAFETY, 8L)), format)
+        )
+        assertEquals(
+            "Before a pack changed the game (previous session) — t7",
+            MenuLabels.label(MenuItem.Slot(SlotInfo(StateSlots.SAFETY_PREVIOUS, 7L)), format)
+        )
     }
 
     @Test fun `page titles`() {

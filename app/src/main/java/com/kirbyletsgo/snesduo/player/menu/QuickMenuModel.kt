@@ -3,6 +3,7 @@ package com.kirbyletsgo.snesduo.player.menu
 import android.view.KeyEvent
 import com.kirbyletsgo.snesduo.player.AspectMode
 import com.kirbyletsgo.snesduo.saves.SlotInfo
+import com.kirbyletsgo.snesduo.saves.StateSlots
 
 enum class MenuPage { MAIN, SAVE, LOAD, RESET, OVERWRITE }
 
@@ -54,8 +55,14 @@ sealed interface MenuEffect {
     data object Quit : MenuEffect
 }
 
-/** The values the menu shows. */
-data class MenuValues(val ffSpeed: Int, val aspect: AspectMode, val integerScale: Boolean, val slots: List<SlotInfo>)
+/** The values the menu shows. [safety]: the safety states ([StateSlots.SAFETY_STATES]); saved ones can be loaded. */
+data class MenuValues(
+    val ffSpeed: Int,
+    val aspect: AspectMode,
+    val integerScale: Boolean,
+    val slots: List<SlotInfo>,
+    val safety: List<SlotInfo> = emptyList()
+)
 
 data class QuickMenuState(val page: MenuPage, val items: List<MenuItem>, val selected: Int)
 
@@ -171,7 +178,8 @@ class QuickMenuModel(initial: MenuValues) {
             MenuItem.Reset,
             MenuItem.Quit
         )
-        MenuPage.SAVE, MenuPage.LOAD -> values.slots.map { MenuItem.Slot(it) }
+        MenuPage.SAVE -> values.slots.map { MenuItem.Slot(it) }
+        MenuPage.LOAD -> (values.slots + values.safety.filter { it.savedAt != null }).map { MenuItem.Slot(it) }
         MenuPage.RESET -> listOf(MenuItem.ConfirmReset, MenuItem.Back)
         MenuPage.OVERWRITE -> listOf(MenuItem.ConfirmOverwrite(overwriteSlot), MenuItem.Back)
     }

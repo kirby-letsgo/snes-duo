@@ -109,7 +109,8 @@ class PackLibrary(
                         source,
                         manifest.tickHz,
                         game.cartMap,
-                        readStore(manifest.id, game.crc32)
+                        readStore(manifest.id, game.crc32),
+                        manifest.writeActions
                     )
                 }
                 PreparedPack.Ready(pack, runtime, fingerprintDir(copy), copy, byTitle)
