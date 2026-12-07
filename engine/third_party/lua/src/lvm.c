@@ -389,11 +389,22 @@ void luaV_finishset (lua_State *L, const TValue *t, TValue *key,
 ** of the strings. Note that segments can compare equal but still
 ** have different lengths.
 */
+#if defined(LUA_QUIET_CHARGE_HOOK)
+void LUA_QUIET_CHARGE_HOOK (size_t units);  /* SNES Duo: see lstring.c luaS_eqlngstr */
+#endif
+
 static int l_strcmp (const TString *ts1, const TString *ts2) {
   const char *s1 = getstr(ts1);
   size_t rl1 = tsslen(ts1);  /* real length */
   const char *s2 = getstr(ts2);
   size_t rl2 = tsslen(ts2);
+#if defined(LUA_QUIET_CHARGE_HOOK)
+  {  /* SNES Duo: long-string ordering is charged like luaS_eqlngstr */
+    size_t shorter = (rl1 < rl2) ? rl1 : rl2;
+    if (shorter > 4096)
+      LUA_QUIET_CHARGE_HOOK(shorter / 64);
+  }
+#endif
   for (;;) {  /* for each segment */
     int temp = strcoll(s1, s2);
     if (temp != 0)  /* not equal? */

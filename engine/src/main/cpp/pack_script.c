@@ -171,6 +171,14 @@ void sd_lua_tagloop_step(lua_State *L) {
   if ((++hops & 255u) == 0) check_budget(L);
 }
 
+/* lstring.c/lvm.c charge long-string comparisons here (LUA_QUIET_CHARGE_HOOK). It must not raise
+ * (it runs inside table lookups): once the budget is gone it makes the count hook fire on the
+ * very next VM instruction, which raises. */
+void sd_lua_quiet_charge(size_t units) {
+  S.left -= units > (size_t)BUDGET_LOAD ? BUDGET_LOAD : (long)units;
+  if (S.left <= 0 && S.L) lua_sethook(S.L, count_hook, LUA_MASKCOUNT, 1);
+}
+
 /* ltm.c calls this before every metamethod call (LUA_TMCALL_HOOK): C functions used as
  * metamethods (__lt = rawequal) from C loops never reach the count hook. Same charge. */
 void sd_lua_tmcall_step(lua_State *L) {

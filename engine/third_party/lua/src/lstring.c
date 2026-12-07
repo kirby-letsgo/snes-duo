@@ -31,9 +31,21 @@
 /*
 ** equality for long strings
 */
+/* SNES Duo: comparing long strings is O(n) memcmp/strcoll work in C that the count hook doesn't
+** see; above 4 KiB it is charged to the script's budget, one instruction per 64 bytes. The hook
+** never raises (this runs inside table lookups); once the budget is gone it makes the count hook
+** fire on the next VM instruction. */
+#if defined(LUA_QUIET_CHARGE_HOOK)
+void LUA_QUIET_CHARGE_HOOK (size_t units);
+#endif
+
 int luaS_eqlngstr (TString *a, TString *b) {
   size_t len = a->u.lnglen;
   lua_assert(a->tt == LUA_VLNGSTR && b->tt == LUA_VLNGSTR);
+#if defined(LUA_QUIET_CHARGE_HOOK)
+  if (len > 4096 && a != b && len == b->u.lnglen)
+    LUA_QUIET_CHARGE_HOOK(len / 64);
+#endif
   return (a == b) ||  /* same instance or... */
     ((len == b->u.lnglen) &&  /* equal length and ... */
      (memcmp(getlngstr(a), getlngstr(b), len) == 0));  /* equal contents */

@@ -117,7 +117,7 @@ static void json_walk_is_charged(void) {
       "json walk",
       "init = function() local t = {} for i = 1, 50000 do t[i + 0.5] = true end big = { t } end "
       "function update() string.rep('', 975000) return { x = big } end",
-      "instruction budget", 250);
+      "converting the update() result: script exceeded", 200);
 }
 
 /* N2: gsub's replacement string was walked per match without a clock check (an empty match with
@@ -210,7 +210,13 @@ static void sort_with_c_metamethods_is_charged(void) {
             "local t function init() t = setmetatable({}, { __index = rawequal }) end "
             "function update() local n = select('#', table.unpack(t, 1, 60000)) "
             "string.rep('', 900000) return { n } end",
-            "instruction budget", 200);
+            "script exceeded", 200);
+  /* Control: the same unpack and burn from a plain table (no metamethod calls) fits. */
+  tick_case("unpack control (no metamethods)",
+            "local t function init() t = {} end "
+            "function update() local n = select('#', table.unpack(t, 1, 60000)) "
+            "string.rep('', 900000) return { n } end",
+            NULL, 200);
   CHECK_JSON(
       fx_eval("(function() local t = { 3, 1, 2 } table.sort(t) return table.concat(t, ',') end)()",
               SD_CART_NONE),
@@ -253,19 +259,18 @@ static void call_chains_are_bounded(void) {
   CHECK(took < 100);
   CHECK_ERROR_HAS("'__call' chain too long");
 
-  /* k1: each hop is charged for the arguments it shifts: 200k arguments along the capped chain
-   * end on the budget within a few hops instead of shifting 2000 times (~43 ms per call). */
-  CHECK(
-      fx_load("local mt = {} local t = setmetatable({}, mt) mt.__call = t local args "
-              "function init() args = {} for i = 1, 200000 do args[i] = i end end "
-              "function update() for i = 1, 100 do pcall(t, table.unpack(args)) end return {} end",
-              SD_CART_NONE, NULL));
+  /* k1: each hop is charged for the arguments it shifts (one unit per 4 slots): 5k arguments end
+   * on the budget after ~800 hops. Uncharged, the call reached the 2000-hop cap instead. */
+  CHECK(fx_load("local mt = {} local t = setmetatable({}, mt) mt.__call = t local args "
+                "function init() args = {} for i = 1, 5000 do args[i] = i end end "
+                "function update() t(table.unpack(args)) return {} end",
+                SD_CART_NONE, NULL));
   t0 = now_ms();
   CHECK(fx_tick(0) == NULL);
   took = now_ms() - t0;
-  printf("__call chain with 200k arguments: %.1f ms (%s)\n", took, sd_script_last_error());
+  printf("__call chain with 5k arguments: %.1f ms (%s)\n", took, sd_script_last_error());
   CHECK(took < 200);
-  CHECK_ERROR_HAS("instruction budget");
+  CHECK_ERROR_HAS("script exceeded");
 
   /* Ordinary callable tables still work, chained a few levels too. */
   CHECK_JSON(fx_eval("setmetatable({}, { __call = function(self, x) return x * 2 end })(21), "
@@ -317,6 +322,33 @@ static void long_numerals_are_not_numbers(void) {
              "{\"r\":[42,31,1000,11,7,255,5,\"12\",\"nil\",\"nil\"]}");
 }
 
+/* Long-string comparisons (<, ==, equal-key lookups) are O(n) in C: above 4 KiB they are charged
+ * one instruction per 64 bytes. After a 900k burn, ten 4 MiB comparisons (a few ms) go over the
+ * budget; uncharged they fit. Budget-or-clock is accepted (a loaded machine can be slower); without
+ * the charge the calls succeed. Controls show the burn and short-string comparisons fit. */
+static void long_string_compares_are_charged(void) {
+  static const char strings[] =
+      "local a, b, t function init() a = ('x'):rep(4 << 20):sub(1, -2) .. 'y' "
+      "b = a:sub(1, -2) .. 'y' t = { [a] = true } end ";
+  static const char *const loops[][2] = {
+      {"long-string <", "for i = 1, 10 do if b < a then end end"},
+      {"long-string ==", "for i = 1, 10 do if a == b then end end"},
+      {"long-string key lookup", "for i = 1, 10 do if t[b] then end end"},
+  };
+  char source[512];
+  for (size_t i = 0; i < sizeof(loops) / sizeof(loops[0]); i++) {
+    snprintf(source, sizeof(source), "%s function update() string.rep('', 900000) %s return {} end",
+             strings, loops[i][1]);
+    tick_case(loops[i][0], source, "script exceeded", 200);
+  }
+  snprintf(source, sizeof(source),
+           "%s function update() string.rep('', 900000) local n = 0 "
+           "for i = 1, 1000 do if ('x'):rep(100) < ('y'):rep(100) then n = n + 1 end end "
+           "return { n } end",
+           strings);
+  tick_case("long-string control (burn and short compares)", source, NULL, 200);
+}
+
 int main(void) {
   fx_reset(0, 0);
   pattern_steps_are_metered();
@@ -329,6 +361,7 @@ int main(void) {
   sort_with_c_metamethods_is_charged();
   call_chains_are_bounded();
   long_numerals_are_not_numbers();
+  long_string_compares_are_charged();
   sd_script_unload();
   TEST_EXIT("script_dos");
 }

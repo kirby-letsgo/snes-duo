@@ -207,7 +207,13 @@ static void minor_hardening(void) {
                 "string.rep('', 750000) return {} end",
                 SD_CART_NONE, NULL));
   CHECK(fx_tick(0) == NULL);
-  CHECK_ERROR_HAS("instruction budget");
+  CHECK_ERROR_HAS(
+      "script exceeded"); /* the budget (or the clock on a loaded machine); fits uncharged */
+  /* Control: the same calls on a short string, and the same burn, fit. */
+  CHECK(fx_load("local s = 'a' function update() for i = 1, 64 do utf8.len(s) end "
+                "string.rep('', 750000) return {} end",
+                SD_CART_NONE, NULL));
+  CHECK_JSON(fx_tick(0), "{}");
 
   /* M2: the engine reads `actions` and writes `ui` raw, past _G/actions metamethods. */
   CHECK(fx_load("actions = setmetatable({}, { __index = function() error('boom') end }) "

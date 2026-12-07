@@ -6,8 +6,9 @@
 # their own main) are left out.
 # Local patches (all listed, with reasons, in third_party/lua/README): pattern-step hook (lstrlib.c),
 # seeded int/float hashing (ltable.c, lstate.c), weak keys ignored (lgc.c), object names without
-# addresses (lauxlib.c), metatable-chain hops (lvm.c) and metamethod calls (ltm.c) charged. The hooks below are defined in
-# pack_script.c.
+# addresses (lauxlib.c); charged: metatable-chain hops (lvm.c), metamethod calls (ltm.c), '__call'
+# hops (ldo.c) and long-string comparisons (lvm.c, lstring.c); long numerals refused (lobject.c,
+# lbaselib.c). The hooks below are defined in pack_script.c.
 set(SD_LUA_ROOT "${CMAKE_CURRENT_LIST_DIR}/../third_party/lua")
 if(NOT EXISTS "${SD_LUA_ROOT}/src/lua.h")
   message(FATAL_ERROR "Lua source missing at ${SD_LUA_ROOT}")
@@ -20,6 +21,7 @@ target_include_directories(sd_lua SYSTEM PUBLIC "${SD_LUA_ROOT}/src")
 target_compile_definitions(sd_lua PRIVATE
   LUA_PATTERN_STEP_HOOK=sd_lua_pattern_step LUA_TAGLOOP_HOOK=sd_lua_tagloop_step
   LUA_TMCALL_HOOK=sd_lua_tmcall_step LUA_CHARGE_HOOK=sd_pack_charge
+  LUA_QUIET_CHARGE_HOOK=sd_lua_quiet_charge
   LUAL_OBJECT_NAME=sd_lua_object_name LUA_HASH_SEED_HOOK=sd_lua_hash_seed)
 # Hidden: libsnesduo.so exports only its JNI entry points, not the Lua C API.
 set_target_properties(sd_lua PROPERTIES
