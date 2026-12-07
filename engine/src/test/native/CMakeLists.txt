@@ -123,3 +123,4 @@ add_test(NAME pack_rom_smoke
 set_tests_properties(pack_rom_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
 
 # Pack tests (one line per pack task):
+sd_pack_test(zelda_alttp)

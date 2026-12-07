@@ -1,0 +1,17 @@
+{
+  "palette": {
+    ".": "transparent", "k": "#f8f8f8", "r": "#f83838", "d": "#000818",
+    "g": "#38d038", "b": "#3878f8", "e": "#303860", "c": "#b8a0f8", "w": "#f8f8f8"
+  },
+  "sprites": {
+    "heart": [".kk...kk.", "krrk.krrk", "krrrkrrrk", "krrrrrrrk", ".krrrrrk.", "..krrrk..", "...krk...", "....k...."],
+    "heart-half": [".kk...kk.", "krrk.kddk", "krrrkdddk", "krrrrdddk", ".krrrddk.", "..krrdk..", "...krk...", "....k...."],
+    "heart-empty": [".kk...kk.", "kddk.kddk", "kdddkdddk", "kdddddddk", ".kdddddk.", "..kdddk..", "...kdk...", "....k...."],
+    "pendant-green": ["...k...", "..kgk..", ".kgggk.", "kgggggk", "kgggggk", ".kgggk.", "..kgk..", "...k..."],
+    "pendant-blue": ["...k...", "..kbk..", ".kbbbk.", "kbbbbbk", "kbbbbbk", ".kbbbk.", "..kbk..", "...k..."],
+    "pendant-red": ["...k...", "..krk..", ".krrrk.", "krrrrrk", "krrrrrk", ".krrrk.", "..krk..", "...k..."],
+    "pendant-empty": ["...k...", "..kek..", ".keeek.", "keeeeek", "keeeeek", ".keeek.", "..kek..", "...k..."],
+    "crystal": ["..kkk..", ".kcwck.", "kcwccck", "kccccck", "kccccck", "kccccck", ".kccck.", "..kkk.."],
+    "crystal-empty": ["..kkk..", ".keeek.", "keeeeek", "keeeeek", "keeeeek", "keeeeek", ".keeek.", "..kkk.."]
+  }
+}

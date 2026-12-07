@@ -47,6 +47,13 @@ class PackScreenshots(private val compose: ComposeContentTestRule, private val r
         return bitmap
     }
 
+    /** [pack]'s [page] from `../packs/<pack>/sample-snapshot.json`, with that page's tab lit. */
+    fun renderPage(pack: String, page: String): Bitmap {
+        val dir = File("../packs/$pack")
+        val values = JsonTree.parseObject(File(dir, "sample-snapshot.json").readText()) + ("tab" to mapOf(page to true))
+        return render(dir, values) { it.applyScriptResult(mapOf("navigate" to page)) }
+    }
+
     fun verify(name: String, actual: Bitmap) {
         val reference = File(references, "$name.png")
         if (record) {

@@ -23,7 +23,9 @@ class BundledPacksTest {
     private val root = File("../packs")
 
     /** Pack id -> headerless ROM CRC32s (research ram-map docs, rechecked from app/roms). One row per pack task. */
-    private val expected = mapOf<String, List<Long>>()
+    private val expected = mapOf<String, List<Long>>(
+        "zelda-alttp" to listOf(0x777AAC2FL, 0x3322EFFCL)
+    )
 
     private fun packs(): List<File> = root.listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }
 
