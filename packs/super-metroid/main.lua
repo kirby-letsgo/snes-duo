@@ -25,8 +25,22 @@ end
 
 local function u16(a) return mem.u16(a) or 0 end
 
+-- WRAM holds power-on noise until the game clears it (the ROM smoke test saw a "paused" game at frame 1). A game is
+-- running only when max energy is 99 plus whole tanks (at most 14), energy is at most that, each ammo count is at
+-- most its maximum (at most 999), the area is 0-7 and the clock's minutes and seconds are below 60.
+local function plausible()
+  local max = u16(0x7E09C4)
+  if max < 99 or max > 1499 or max % 100 ~= 99 or u16(0x7E09C2) > max then return false end
+  for a = 0x7E09C6, 0x7E09CE, 4 do
+    local cap = u16(a + 2)
+    if cap > 999 or u16(a) > cap then return false end
+  end
+  return u16(0x7E079F) <= 7 and u16(0x7E09DE) < 60 and u16(0x7E09DC) < 60
+end
+
 local function screen_of(s)
   if s >= 0x28 then return "demo" end
+  if not plausible() then return "title" end
   if s >= 0x0C and s <= 0x12 then return "paused" end
   if (s >= 0x07 and s <= 0x0B) or s == 0x1B then return "play" end
   if s >= 0x13 and s <= 0x1A then return "dead" end

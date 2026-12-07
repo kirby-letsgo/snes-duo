@@ -26,11 +26,20 @@ static void in_level(void) {
   gsu16(0x01B2, 0x8000); /* Baby Mario riding */
 }
 
+/* update() at [frame] after the game's frame counter ($7E0030) moved, as it does every frame. */
+static const char *tick(int64_t frame) {
+  fx_wram[0x30]++;
+  return fx_tick(frame);
+}
+
 int main(int argc, char **argv) {
   if (argc < 2) return 2;
   in_level();
   CHECK(pf_load(argv[1], "yoshis-island", SD_CART_SUPERFX));
-  const char *j = fx_tick(1);
+  /* The first tick can't tell yet whether the frame counter runs: waiting card. */
+  const char *j = tick(0);
+  CHECK_PATH(j, "ready", "false");
+  j = tick(1);
   CHECK_PATH(j, "screen", "level");
   CHECK_PATH(j, "stage", "1-3");
   CHECK_PATH(j, "stars", "24");
@@ -56,36 +65,36 @@ int main(int argc, char **argv) {
 
   /* Baby Mario knocked off: the alert shows. */
   gsu16(0x01B2, 0x0000);
-  j = fx_tick(2);
+  j = tick(2);
   CHECK_PATH(j, "babyLost", "true");
 
   /* World map: level-only GSU fields are not read. */
   pf_w8(0x7E0118, 0x22);
-  j = fx_tick(3);
+  j = tick(3);
   CHECK_PATH(j, "screen", "map");
   CHECK_PATH(j, "eggs", "0");
   CHECK_PATH(j, "babyLost", "false");
 
   pf_w8(0x7E0118, 0x3F);
-  j = fx_tick(4);
+  j = tick(4);
   CHECK_PATH(j, "screen", "gameover");
   CHECK_PATH(j, "state", "Game over");
 
   pf_w8(0x7E0118, 0x02);
-  j = fx_tick(5);
+  j = tick(5);
   CHECK_PATH(j, "ready", "false");
 
   /* A best-score byte above 100 (bits 0-6 are unverified) is shown as 100. */
   pf_w8(0x7E0118, 0x22);
   pf_w8(0x7E02B9, 0x7F);
-  j = fx_tick(6);
+  j = tick(6);
   CHECK_PATH(j, "scores[1].score", "100");
 
   /* The documented intro stage values still count as a game. */
   pf_w16(0x7E021A, 0x80);
-  CHECK_PATH(fx_tick(7), "ready", "true");
+  CHECK_PATH(tick(7), "ready", "true");
   pf_w16(0x7E021A, 0x0B);
-  CHECK_PATH(fx_tick(8), "ready", "true");
+  CHECK_PATH(tick(8), "ready", "true");
 
   /* Power-on noise (seen in the ROM smoke run): a level mode, but any one implausible byte keeps
    * the waiting card up. */
@@ -105,10 +114,23 @@ int main(int argc, char **argv) {
     } else {
       pf_w8(NOISE[i].addr, NOISE[i].value);
     }
-    j = fx_tick(9 + (int64_t)i);
+    j = tick(9 + (int64_t)i);
     CHECK_PATH(j, "ready", "false");
     CHECK_LEN(j, "ui", -1);
   }
+
+  /* Boot: plausible cleared memory and a goal mode, but the frame counter holds still (the game's
+   * main loop hasn't started). Waiting card until it moves. */
+  CHECK(pf_load(argv[1], "yoshis-island", SD_CART_SUPERFX));
+  in_level();
+  pf_w8(0x7E0118, 0x25);
+  CHECK_PATH(fx_tick(20), "ready", "false");
+  j = fx_tick(21);
+  CHECK_PATH(j, "ready", "false");
+  CHECK_LEN(j, "ui", -1);
+  j = tick(22);
+  CHECK_PATH(j, "ready", "true");
+  CHECK_PATH(j, "screen", "goal");
   sd_script_unload();
   TEST_EXIT("pack_yoshis_island");
 }

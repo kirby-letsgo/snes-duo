@@ -24,8 +24,21 @@ local function plausible()
     and (pause == 0 or pause == 0x13 or pause == 0x14)
 end
 
+-- The power-on fill can also leave the mode byte looking like a goal or retry screen over cleared (plausible)
+-- memory for the first ~70 frames. $7E0030 counts frames once the game's main loop runs and holds still before
+-- that (seen in a ROM probe at boot), so the mode is trusted only after the counter has moved since the pack loaded.
+local FRAME_COUNT = 0x7E0030
+local last_count, alive = nil, false
+
+local function running()
+  local c = u8(FRAME_COUNT)
+  if last_count ~= nil and c ~= last_count then alive = true end
+  last_count = c
+  return alive
+end
+
 local function screen_of(m)
-  if not plausible() then return "title" end
+  if not running() or not plausible() then return "title" end
   if m == 0x0F then return u8(0x7E0B10) ~= 0 and "paused" or "level" end
   if m >= 0x0B and m <= 0x0E then return "loading" end
   if m == 0x10 or (m >= 0x23 and m <= 0x28) then return "goal" end

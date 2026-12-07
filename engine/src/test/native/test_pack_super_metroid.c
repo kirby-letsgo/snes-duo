@@ -122,6 +122,23 @@ int main(int argc, char **argv) {
   pf_w16(0x7E0AF6, 0x0400);
   CHECK(pf_json_get(fx_tick(13), "map", map, sizeof(map)));
   CHECK(map[2 * 64 + 27] == '2' && map[2 * 64 + 28] != '2');
+
+  /* Power-on noise (seen in the ROM smoke run): the pause state with any one impossible value is
+   * no game, and switches no page. */
+  static const struct {
+    uint32_t addr;
+    unsigned value;
+  } NOISE[] = {{0x7E09C4, 98},   {0x7E09C4, 1599}, {0x7E09C4, 650}, {0x7E09C2, 700}, {0x7E09C6, 46},
+               {0x7E09CC, 1000}, {0x7E079F, 8},    {0x7E09DE, 60},  {0x7E09DC, 60}};
+  for (size_t i = 0; i < sizeof(NOISE) / sizeof(NOISE[0]); i++) {
+    playing();
+    CHECK(pf_load(argv[1], "super-metroid", SD_CART_LOROM));
+    pf_w16(0x7E0998, 0x0F);
+    pf_w16(NOISE[i].addr, NOISE[i].value);
+    j = fx_tick(14);
+    CHECK_PATH(j, "ready", "false");
+    CHECK_LEN(j, "ui", -1);
+  }
   sd_script_unload();
   TEST_EXIT("pack_super_metroid");
 }
