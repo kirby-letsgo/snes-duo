@@ -108,4 +108,19 @@ class ShelfScreenshotTest {
             ShelfScreen(rpg, details, clock, noTaps, chooser.copy(confirmDelete = row))
         }
     )
+
+    /** Opened on a game whose stored pack is the last line: that line is highlighted and fully visible at once. */
+    @Test
+    @Config(qualifiers = "w472dp-h411dp-mdpi")
+    fun chooserOpenedOnTheLastPackOnTheThor() = screenshots.verify(
+        "shelf-chooser-last-472x411",
+        render {
+            val onLast = ShelfChooser.loaded(
+                ChooserState(rpg.game.crc32, rpg.title),
+                PackChoices(listOf(rpgPack), emptyList(), listOf(zeldaPack)),
+                packId = zeldaPack.id
+            )
+            ShelfScreen(rpg, details, clock, noTaps, onLast)
+        }
+    )
 }

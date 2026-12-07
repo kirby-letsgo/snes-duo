@@ -10,17 +10,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,9 +68,10 @@ class ShelfActions(
 )
 
 /**
- * The second screen: a small clock line in the top corner over the selected game's panel, or over the pack [chooser]
- * while it's open. Laid out for 640×480 dp (RP Duo) down to about 472×411 dp (Thor); every text is 14sp or larger.
- * Nothing here takes focus (the window can't): the controller's position is drawn as a highlight.
+ * The second screen: a small clock line in the top corner over the selected game's panel or, while it's open, the
+ * pack [chooser] with the clock in its hint row. Laid out for 640×480 dp (RP Duo) down to about 472×411 dp (Thor);
+ * every text is 14sp or larger. Nothing here takes focus (the window can't): the controller's position is drawn as a
+ * highlight.
  */
 @Composable
 fun ShelfScreen(
@@ -75,23 +82,32 @@ fun ShelfScreen(
     chooser: ChooserState? = null
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Text(
-                ShelfTexts.clockLine(clock),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.End)
-            )
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (chooser != null) {
-                    ChooserPanel(chooser, actions)
-                } else {
+        if (chooser != null) {
+            ChooserScreen(chooser, clock, actions)
+        } else {
+            Column(Modifier.fillMaxSize().padding(horizontal = ScreenPaddingH, vertical = ScreenPaddingV)) {
+                ClockLine(clock, Modifier.align(Alignment.End))
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                     GamePanel(selection, details, clock, actions.onPackStatus)
                 }
             }
         }
     }
+}
+
+private val ScreenPaddingH = 20.dp
+private val ScreenPaddingV = 16.dp
+
+@Composable
+private fun ClockLine(clock: ShelfClock, modifier: Modifier = Modifier) {
+    Text(
+        ShelfTexts.clockLine(clock),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -212,82 +228,149 @@ private fun PackStatusRow(status: PackStatus?, onClick: () -> Unit) {
 
 private const val SCRIM_ALPHA = 0.6f
 
+/** Fades the list's bottom edge while there's more below. */
+private val FadeHeight = 24.dp
+
+/**
+ * The chooser fills the screen above one hint row (which also carries the clock). The delete confirm box dims
+ * everything above that row, edge to edge, and the row's hints change to its buttons: nothing moves underneath.
+ */
 @Composable
-private fun ChooserPanel(state: ChooserState, actions: ShelfActions) {
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            Text(
-                "Companion pack · ${state.title}",
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                val items = state.items
-                if (items == null) {
-                    Text(
-                        "Loading…",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    ChooserList(state, items, actions)
-                }
+private fun ChooserScreen(state: ChooserState, clock: ShelfClock, actions: ShelfActions) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxSize().padding(start = ScreenPaddingH, end = ScreenPaddingH, top = ScreenPaddingV)) {
+                ChooserPanel(state, actions)
             }
-            state.message?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            if (state.confirmDelete == null) ChooserHints(state)
+            state.confirmDelete?.let { ConfirmDelete(it, state.deleteHighlighted, actions.onConfirmTap) }
         }
-        state.confirmDelete?.let { ConfirmDelete(it, state.deleteHighlighted, actions.onConfirmTap) }
+        ChooserHints(
+            state,
+            clock,
+            Modifier.padding(start = ScreenPaddingH, end = ScreenPaddingH, top = 8.dp, bottom = ScreenPaddingV)
+        )
+    }
+}
+
+@Composable
+private fun ColumnScope.ChooserPanel(state: ChooserState, actions: ShelfActions) {
+    Text(
+        "Companion pack · ${state.title}",
+        style = MaterialTheme.typography.titleLarge,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+    Spacer(Modifier.height(4.dp))
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+        val items = state.items
+        if (items == null) {
+            Text(
+                "Loading…",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            ChooserList(state, items, actions)
+        }
+    }
+    state.message?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** A LazyColumn entry: a section header, or chooser line [index]. */
+private sealed interface ChooserEntry {
+    data class Header(val text: String) : ChooserEntry
+
+    data class Line(val index: Int, val item: ChooserItem) : ChooserEntry
+}
+
+/** The chooser's lines with each section's header as an entry of its own before its first line. */
+private fun chooserEntries(items: List<ChooserItem>): List<ChooserEntry> = buildList {
+    var section: String? = null
+    items.forEachIndexed { index, item ->
+        val next = (item as? ChooserItem.Choice)?.row?.section
+        if (next != null && next != section) add(ChooserEntry.Header(next))
+        section = next ?: section
+        add(ChooserEntry.Line(index, item))
     }
 }
 
 @Composable
 private fun ChooserList(state: ChooserState, items: List<ChooserItem>, actions: ShelfActions) {
     val list = rememberLazyListState()
-    LaunchedEffect(state.highlight) {
+    val entries = remember(items) { chooserEntries(items) }
+    val fade = with(LocalDensity.current) { FadeHeight.roundToPx() }
+    LaunchedEffect(state.highlight, entries) {
+        val line = entries.indexOfFirst { it is ChooserEntry.Line && it.index == state.highlight }
+        if (line < 0) return@LaunchedEffect
+        // The section header above a section's first line comes along, so the line never shows without it.
+        val first = if (entries.getOrNull(line - 1) is ChooserEntry.Header) line - 1 else line
         // The first run comes before the list's first layout: wait for it, or every line looks off screen.
         snapshotFlow { list.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
-        list.keepVisible(state.highlight)
+        list.keepVisible(first, line, bottomInset = if (line == entries.lastIndex) 0 else fade)
     }
-    LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
-        itemsIndexed(items) { index, item ->
-            val section = (item as? ChooserItem.Choice)?.row?.section
-            val previous = (items.getOrNull(index - 1) as? ChooserItem.Choice)?.row?.section
-            Column {
-                if (section != null && section != previous) SectionHeader(section)
-                ChooserLine(
-                    item,
-                    highlighted = index == state.highlight,
-                    selected = item is ChooserItem.Choice && item.row.value == state.selected,
-                    onTap = { actions.onChoiceTap(index) },
-                    onDelete = { actions.onDeleteTap(index) }
-                )
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = 8.dp), modifier = Modifier.fillMaxSize()) {
+            items(entries) { entry ->
+                when (entry) {
+                    is ChooserEntry.Header -> SectionHeader(entry.text)
+                    is ChooserEntry.Line -> ChooserLine(
+                        entry.item,
+                        highlighted = entry.index == state.highlight,
+                        selected = entry.item is ChooserItem.Choice && entry.item.row.value == state.selected,
+                        onTap = { actions.onChoiceTap(entry.index) },
+                        onDelete = { actions.onDeleteTap(entry.index) }
+                    )
+                }
             }
+        }
+        if (list.canScrollForward) {
+            val background = MaterialTheme.colorScheme.background
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(FadeHeight)
+                    .background(Brush.verticalGradient(listOf(background.copy(alpha = 0f), background)))
+            )
         }
     }
 }
 
-/** Scrolls the least needed to show line [index] whole. */
-private suspend fun LazyListState.keepVisible(index: Int) {
+/**
+ * Scrolls the least needed to show the entries [first]..[last] whole, keeping [bottomInset] px at the bottom clear
+ * (the fade). Entries off screen are first jumped to, then the deficit is scrolled.
+ */
+private suspend fun LazyListState.keepVisible(first: Int, last: Int, bottomInset: Int) {
+    fun end(info: LazyListLayoutInfo) = info.viewportEndOffset - info.afterContentPadding - bottomInset
+    val shown = layoutInfo.visibleItemsInfo.map { it.index }
+    if (first !in shown || last !in shown) {
+        if (first < firstVisibleItemIndex) {
+            scrollToItem(first)
+        } else {
+            // The last entry at the top, then back so its bottom meets the visible end: it ends up at the bottom.
+            scrollToItem(last)
+            val info = layoutInfo
+            val line = info.visibleItemsInfo.firstOrNull { it.index == last }
+            if (line != null) scrollBy((line.offset + line.size - end(info)).toFloat())
+        }
+    }
+    // Then the deficit, from where the list really is now (the jump may have been clamped at either end).
     val info = layoutInfo
-    val line = info.visibleItemsInfo.firstOrNull { it.index == index }
+    val top = info.visibleItemsInfo.firstOrNull { it.index == first }
+    val bottom = info.visibleItemsInfo.firstOrNull { it.index == last }
+    val end = end(info)
     when {
-        line == null -> scrollToItem(
-            if (index < firstVisibleItemIndex) index else (index - info.visibleItemsInfo.size + 2).coerceAtLeast(0)
-        )
-        line.offset < info.viewportStartOffset -> scrollBy((line.offset - info.viewportStartOffset).toFloat())
-        line.offset + line.size > info.viewportEndOffset ->
-            scrollBy((line.offset + line.size - info.viewportEndOffset).toFloat())
+        top == null || bottom == null -> scrollToItem(first) // shouldn't happen: at least show the top
+        top.offset < info.viewportStartOffset -> scrollBy((top.offset - info.viewportStartOffset).toFloat())
+        bottom.offset + bottom.size > end -> scrollBy((bottom.offset + bottom.size - end).toFloat())
     }
 }
 
@@ -307,7 +390,7 @@ private fun ChooserLine(
         border = if (highlighted) BorderStroke(FocusRingWidth, colors.onSurface) else null,
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
     ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             when (item) {
                 is ChooserItem.Choice -> {
                     RadioButton(selected = selected, onClick = null)
@@ -317,9 +400,15 @@ private fun ChooserLine(
                         style = MaterialTheme.typography.bodyLarge,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).padding(vertical = 8.dp)
                     )
-                    if (item.row.deletable) TextButton(onClick = onDelete) { Text("Delete") }
+                    if (item.row.deletable) {
+                        TextButton(
+                            onClick = onDelete,
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier.heightIn(min = 40.dp)
+                        ) { Text("Delete") }
+                    }
                 }
                 ChooserItem.Import -> Column(Modifier.weight(1f)) {
                     Text(IMPORT_PACK_LABEL, style = MaterialTheme.typography.bodyLarge)
@@ -334,13 +423,25 @@ private fun ChooserLine(
     }
 }
 
-/** The chooser's button hints, drawn with ButtonHint like the library's A/Y/X hints. */
+/**
+ * The chooser's button hints, drawn with ButtonHint like the library's A/Y/X hints, with the clock at the end. While
+ * the delete confirm box is up they name its buttons.
+ */
 @Composable
-private fun ChooserHints(state: ChooserState) {
-    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        ButtonHint("A", "Use")
-        ButtonHint("B", "Back")
-        if ((state.highlighted as? ChooserItem.Choice)?.row?.deletable == true) ButtonHint("Y", "Delete")
+private fun ChooserHints(state: ChooserState, clock: ShelfClock, modifier: Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (state.confirmDelete != null) {
+                ButtonHint("A", "OK")
+                ButtonHint("B", "Cancel")
+            } else {
+                ButtonHint("A", "Use")
+                ButtonHint("B", "Back")
+                if ((state.highlighted as? ChooserItem.Choice)?.row?.deletable == true) ButtonHint("Y", "Delete")
+            }
+        }
+        Spacer(Modifier.weight(1f).width(12.dp))
+        ClockLine(clock)
     }
 }
 
