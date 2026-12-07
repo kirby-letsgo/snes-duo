@@ -6,6 +6,7 @@ import com.kirbyletsgo.snesduo.companion.Action
 import com.kirbyletsgo.snesduo.companion.Actions
 import com.kirbyletsgo.snesduo.companion.AtlasRef
 import com.kirbyletsgo.snesduo.companion.Binding
+import com.kirbyletsgo.snesduo.companion.PixelImage
 import com.kirbyletsgo.snesduo.companion.ScopedValues
 import com.kirbyletsgo.snesduo.companion.Widget
 import com.kirbyletsgo.snesduo.companion.WidgetMeta
@@ -39,7 +40,9 @@ class CompanionTree(
     rootWidget: Widget,
     builtIn: List<Stylesheet> = emptyList(),
     pack: List<Stylesheet> = emptyList(),
-    private val loadImage: (String) -> ImageBitmap? = { null }
+    private val loadImage: (String) -> ImageBitmap? = { null },
+    /** Turns a [PixelImage] (a `cells` grid) into a bitmap; null where there's no platform (pure tests). */
+    private val rasterize: (PixelImage) -> ImageBitmap? = { null }
 ) {
     private val resolver = StyleResolver(builtIn, pack)
     private val dirty = LinkedHashSet<CompanionNode>()
@@ -203,6 +206,7 @@ class CompanionTree(
 
     // ---- building ---------------------------------------------------------------
 
+    @Suppress("CyclomaticComplexMethod") // one flat branch per widget type
     private fun typeName(widget: Widget): String = when (widget) {
         is Widget.Column -> "column"
         is Widget.Row -> "row"
@@ -212,6 +216,7 @@ class CompanionTree(
         is Widget.Text -> "text"
         is Widget.Bar -> "bar"
         is Widget.Pips -> "pips"
+        is Widget.Cells -> "cells"
         is Widget.Image -> "image"
         is Widget.Spacer -> "spacer"
         is Widget.ItemList -> "list"
@@ -269,6 +274,7 @@ class CompanionTree(
             is Widget.Spacer -> Unit
             is Widget.Bar -> buildBar(node, widget)
             is Widget.Pips -> buildPips(node, widget)
+            is Widget.Cells -> buildCells(node, widget)
             is Widget.ItemList -> buildList(node, widget)
             is Widget.Input -> buildInput(node, widget)
             is Widget.Tabs -> buildTabs(node, widget)
@@ -484,6 +490,18 @@ class CompanionTree(
         }
     }
 
+    private fun buildCells(node: CompanionNode, widget: Widget.Cells) {
+        node.drawsImage = true
+        var shown: String? = null
+        node.bindings += { ctx ->
+            val cells = Binding.resolve(widget.valueKey, ctx) as? String ?: ""
+            if (cells != shown) {
+                shown = cells
+                node.image = cellsImage(cells, widget.columns, widget.palette)?.let(rasterize)
+            }
+        }
+    }
+
     // ---- list -----------------------------------------------------------------------
 
     /**
@@ -610,6 +628,16 @@ class CompanionTree(
         private const val MAX_HELD_SCRIPT_UI = 8
         private val PIP_FULL = setOf("full")
         private val PIP_EMPTY = setOf("empty")
+
+        /** The bitmap for a `cells` string, or null when it's empty. */
+        internal fun cellsImage(cells: String, columns: Int, palette: Map<Char, Int>): PixelImage? {
+            if (cells.isEmpty()) return null
+            val count = minOf(cells.length, columns * Widget.Cells.MAX_ROWS)
+            val rows = (count + columns - 1) / columns
+            val argb = IntArray(columns * rows)
+            for (i in 0 until count) argb[i] = palette[cells[i]] ?: 0
+            return PixelImage(columns, rows, argb)
+        }
         private const val NANOS_PER_MILLI = 1_000_000L
         private val WHOLE_BINDING = Regex("^\\{([^{}]+)\\}$")
 

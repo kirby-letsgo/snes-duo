@@ -152,3 +152,11 @@ pip {
     object-fit: contain;
     image-rendering: pixelated;
 }
+
+/* cells: a bitmap painted from a string (one character per cell). */
+cells {
+    width: 128px;
+    height: 64px;
+    object-fit: contain;
+    image-rendering: pixelated;
+}

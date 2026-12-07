@@ -34,4 +34,24 @@ class LayoutWidgetsTest {
         assertTrue(refused("""{"type":"pips","value":"${'$'}n","per":0}""").contains("per"))
         assertTrue(refused("""{"type":"pips","value":"${'$'}n","icon":"http://x"}""").contains("icon"))
     }
+
+    @Test
+    fun parsesCells() {
+        val cells = LayoutParser.parse(
+            """{"type":"cells","value":"${'$'}map","columns":4,"palette":{"1":"#ff0000","2":"transparent"}}"""
+        ) as Widget.Cells
+        assertEquals("map", cells.valueKey)
+        assertEquals(4, cells.columns)
+        assertEquals(mapOf('1' to 0xFFFF0000.toInt(), '2' to 0), cells.palette)
+    }
+
+    @Test
+    fun refusesBadCells() {
+        assertTrue(refused("""{"type":"cells","columns":4,"palette":{}}""").contains("value"))
+        assertTrue(refused("""{"type":"cells","value":"${'$'}m","columns":0,"palette":{}}""").contains("columns"))
+        assertTrue(refused("""{"type":"cells","value":"${'$'}m","columns":2}""").contains("palette"))
+        val cells = """{"type":"cells","value":"${'$'}m","columns":2,"""
+        assertTrue(refused("""$cells"palette":{"ab":"#000"}}""").contains("one character"))
+        assertTrue(refused("""$cells"palette":{"a":"nope"}}""").contains("colour"))
+    }
 }

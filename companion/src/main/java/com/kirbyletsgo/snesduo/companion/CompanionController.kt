@@ -99,7 +99,7 @@ class CompanionController(private val builtIn: Stylesheet) {
             (listOf(builtIn) + pack.styles).flatMap { it.fontFaces },
             pack.atlases
         )
-        val tree = CompanionTree(pack.layout, listOf(builtIn), pack.styles, platform::loadImage)
+        val tree = CompanionTree(pack.layout, listOf(builtIn), pack.styles, platform::loadImage, platform::rasterize)
         tree.onUiChange = { onUiChange(it) }
         tree.onCall = { name, args -> onCall(name, args) }
         logWarnings(pack.manifest.id, tree.warnings)
