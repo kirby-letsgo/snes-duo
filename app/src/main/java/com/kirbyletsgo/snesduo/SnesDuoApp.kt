@@ -152,7 +152,10 @@ class AppGraph(private val app: Application) {
      */
     val achievements: RaClient by lazy {
         val logins = RaLoginStore(File(app.noBackupFilesDir, "secrets/retroachievements.bin"), KeystoreCipher(RA_KEY))
-        val userAgent = RaUserAgent.build(appVersion(), Build.VERSION.RELEASE, NativeRaAdapter.userAgentClause())
+        // Main thread (Settings' onCreate): a missing native library mustn't crash it; RaClient then reports
+        // RetroAchievements as unavailable on its own thread.
+        val rcheevos = RaUserAgent.rcheevosClause(NativeRaAdapter::userAgentClause)
+        val userAgent = RaUserAgent.build(appVersion(), Build.VERSION.RELEASE, rcheevos)
         RaClient(NativeRaAdapter, OkHttpRaTransport(raHttp, userAgent), logins)
     }
 

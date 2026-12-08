@@ -63,17 +63,28 @@ class RaSettingsActions(val onLogIn: (String, String) -> Unit, val onLogOut: () 
 @Composable
 fun RetroAchievementsScreen(account: RaAccount, actions: RaSettingsActions) {
     var showLogin by remember { mutableStateOf(false) }
+    // The account when the dialog opened: its failure is old news, so the dialog shows only failures that come after.
+    var accountWhenOpened by remember { mutableStateOf<RaAccount?>(null) }
     val initialFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        withFrameNanos {} // the lazy list lays out its rows first, so the focus target exists
-        initialFocus.requestFocus()
+    // Each account state has its own rows, so the focused row goes when the state's type changes (Log in becomes
+    // Logging in, then Account): focus the first row again, or a gamepad user is left with nothing focused. Also when
+    // the dialog closes, so focus comes back to the page.
+    LaunchedEffect(account::class, showLogin) {
+        if (!showLogin) {
+            withFrameNanos {} // the lazy list lays out its rows first, so the focus target exists
+            initialFocus.requestFocus()
+        }
     }
     LaunchedEffect(account) { if (account is RaAccount.LoggedIn) showLogin = false }
     SettingsScaffold("RetroAchievements", actions.onBack) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
             item { NoteText(RaTexts.PRIVACY_NOTE) }
             item { SectionHeader("Account") }
-            accountItems(account, Modifier.focusRequester(initialFocus), { showLogin = true }, actions.onLogOut)
+            val openLogin = {
+                accountWhenOpened = account
+                showLogin = true
+            }
+            accountItems(account, Modifier.focusRequester(initialFocus), openLogin, actions.onLogOut)
             item { NoteText(RaTexts.SOFTCORE_NOTE) }
         }
     }
@@ -81,7 +92,7 @@ fun RetroAchievementsScreen(account: RaAccount, actions: RaSettingsActions) {
         AccountLoginDialog(
             title = "RetroAchievements account",
             busy = account is RaAccount.LoggingIn,
-            error = (account as? RaAccount.Failed)?.message,
+            error = (account as? RaAccount.Failed)?.takeIf { it !== accountWhenOpened }?.message,
             onLogIn = actions.onLogIn,
             onDismiss = { showLogin = false }
         )

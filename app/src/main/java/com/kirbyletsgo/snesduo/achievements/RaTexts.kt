@@ -18,6 +18,7 @@ object RaTexts {
     const val ONLINE = "Back online: waiting unlocks were sent"
     const val SERVER_ERROR = "RetroAchievements error"
     const val LOADING = "Loading achievements…"
+    const val UNAVAILABLE = "RetroAchievements isn't available"
 
     fun loginFailed(result: Int, message: String, byToken: Boolean): String = when (result) {
         RaResult.INVALID_CREDENTIALS -> if (byToken) EXPIRED else "Wrong user name or password"

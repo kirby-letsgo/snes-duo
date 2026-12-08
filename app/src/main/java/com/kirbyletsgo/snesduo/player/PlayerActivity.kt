@@ -273,6 +273,11 @@ class PlayerActivity :
 
         override fun onNotice(message: String) = notice(message)
 
+        override fun onAchievementsStopped(message: String) {
+            notice(message)
+            runOnUiThread(::dropAchievements)
+        }
+
         override fun onExit() = sessions.end(token)
     }
 
@@ -511,9 +516,20 @@ class PlayerActivity :
     private fun refreshAchievements() {
         val session = ra ?: return
         lifecycleScope.launch {
-            raMenu = withContext(Dispatchers.IO) { session.menu() }
-            refreshMenu()
+            // A failed read counts as "no achievements": the row goes rather than the player crashing.
+            val menu = withContext(Dispatchers.IO) { runCatching { session.menu() }.getOrNull() }
+            if (ra === session) {
+                raMenu = menu
+                refreshMenu()
+            }
         }
+    }
+
+    /** GameSession stopped this game's achievements: the overlay and the Achievements row go (main thread). */
+    private fun dropAchievements() {
+        ra = null
+        raMenu = null
+        refreshMenu()
     }
 
     // Companion pack consent

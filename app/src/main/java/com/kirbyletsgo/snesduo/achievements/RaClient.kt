@@ -113,9 +113,12 @@ class RaClient(
         native.loginWithPassword(user, password)
     }
 
-    /** Forgets the login; a running game's achievements stop, and unlocks still waiting to be retried are dropped. */
-    fun logOut() = onRaThread {
-        native.logout()
+    /**
+     * Forgets the login; a running game's achievements stop, and unlocks still waiting to be retried are dropped. Works
+     * without the native library too (then there's no native login to end), so the stored login is always forgotten.
+     */
+    fun logOut() = onRaThread(needsNative = false) {
+        if (initialized) native.logout()
         logins.clear()
         stopTicker()
         accountState.value = RaAccount.LoggedOut
@@ -145,22 +148,34 @@ class RaClient(
         gameAttached = sessions.isNotEmpty()
     }
 
-    private fun onRaThread(block: () -> Unit) {
+    private fun onRaThread(needsNative: Boolean = true, block: () -> Unit) {
         executor.execute {
             try {
-                ensureInit()
+                if (needsNative) ensureInit()
                 block()
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: RuntimeException
             ) {
                 log("RetroAchievements task failed: ${e.javaClass.simpleName}")
+            } catch (e: LinkageError) {
+                unavailable(e)
             }
         }
     }
 
+    /**
+     * The native library is missing or broken (retroachievements thread): Settings says so instead of waiting on a
+     * login that can never finish, and the idle ticker stops. Every later native call fails the same way.
+     */
+    private fun unavailable(e: LinkageError) {
+        log("RetroAchievements isn't available: ${e.javaClass.simpleName}")
+        stopTicker()
+        accountState.value = RaAccount.Failed(RaTexts.UNAVAILABLE, canRetry = false)
+    }
+
     private fun receive(reply: RaReply) {
         inbox.add(reply)
-        onRaThread(::pump)
+        onRaThread(block = ::pump)
     }
 
     /** Hands queued replies to rcheevos (retroachievements thread). */
@@ -216,8 +231,13 @@ class RaClient(
         ticker = null
     }
 
+    /** Runs on the retroachievements thread; an error thrown here would silently cancel the schedule. */
     private fun tick() {
-        if (!gameAttached) native.idle()
+        try {
+            if (!gameAttached) native.idle()
+        } catch (e: LinkageError) {
+            unavailable(e)
+        }
     }
 
     private companion object {

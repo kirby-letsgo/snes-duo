@@ -17,6 +17,12 @@ class FakeRaNative : RaNative {
     var achievementsFlat: Array<String?> = emptyArray()
     var summaryValues = IntArray(5)
     var presence = ""
+
+    /** The native library is missing: [init] throws, as NativeRa's System.loadLibrary would. */
+    var failInit = false
+
+    /** The native library breaks after init: [idle] throws. */
+    var failIdle = false
     private var nextId = 1
 
     fun request(post: String) {
@@ -39,6 +45,7 @@ class FakeRaNative : RaNative {
     fun count(call: String) = calls.count { it == call }
 
     override fun init(listener: NativeRa.Listener): Boolean {
+        if (failInit) throw UnsatisfiedLinkError("no snesduo")
         this.listener = listener
         calls += "init"
         return true
@@ -83,6 +90,7 @@ class FakeRaNative : RaNative {
 
     override fun idle() {
         calls += "idle"
+        if (failIdle) throw UnsatisfiedLinkError("broken")
     }
 
     override fun reset() {
