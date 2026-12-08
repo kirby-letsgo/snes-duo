@@ -62,6 +62,14 @@ target_link_libraries(test_ra_mem PRIVATE sd_host m)
 set_target_properties(test_ra_mem PROPERTIES LINKER_LANGUAGE CXX)
 add_test(NAME ra_mem COMMAND test_ra_mem "${CMAKE_CURRENT_BINARY_DIR}/tmp")
 
+# sd_ra against a fake server (no network): login, hash, load, unlocks, retries, softcore only.
+add_executable(test_ra test_ra.c rom_builder.c "${ENGINE_SRC}/sd_ra.c" "${ENGINE_SRC}/sd_ra_mem.c")
+target_link_libraries(test_ra PRIVATE sd_host sd_rcheevos m)
+# rhash's md5.h, to check the hash independently.
+target_include_directories(test_ra PRIVATE "${SD_RC_ROOT}/src/rhash")
+set_target_properties(test_ra PROPERTIES LINKER_LANGUAGE CXX)
+add_test(NAME ra COMMAND test_ra "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+
 add_library(sd_script STATIC
   "${ENGINE_SRC}/sd_bus.c" "${ENGINE_SRC}/pack_script.c" "${ENGINE_SRC}/pack_helpers.c"
   "${ENGINE_SRC}/sd_utf.c")
