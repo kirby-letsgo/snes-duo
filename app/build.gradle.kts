@@ -94,7 +94,7 @@ dependencies {
 }
 
 /**
- * Zips each bundled pack (`packs/<id>/`, without `sample-snapshot.json` or hidden files) into
+ * Zips each bundled pack (`packs/<id>/`, without `sample-snapshot.json`, hidden files or hidden folders) into
  * `<outputDir>/packs/<id>.zip`, which the variant serves as `assets/packs/`. Entries are sorted, carry a fixed time
  * and are STORED (not deflated), so the bytes don't depend on the JDK's zlib: the same sources always give the same
  * zip. (The APK compresses assets itself.)
@@ -116,6 +116,7 @@ abstract class ZipPacksTask : DefaultTask() {
         val packs = packsDir.get().asFile.listFiles { f -> f.isDirectory && !f.name.startsWith(".") }.orEmpty()
         for (pack in packs.sortedBy { it.name }) {
             val files = pack.walkTopDown()
+                .onEnter { it == pack || !it.name.startsWith(".") } // skip hidden folders (.git, .idea, ...)
                 .filter { it.isFile && it.name != "sample-snapshot.json" && !it.name.startsWith(".") }
                 .sortedBy { it.relativeTo(pack).invariantSeparatorsPath }
                 .toList()
