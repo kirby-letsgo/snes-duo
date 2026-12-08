@@ -209,7 +209,6 @@ class PlayerActivity :
         val consent = ConsentSources(
             settingOn = graph.settings.settings.map { it.packsCanWrite },
             store = graph.consents,
-            hardcore = graph.hardcore.on,
             ask = ::askConsent
         )
         val session = CompanionSession(

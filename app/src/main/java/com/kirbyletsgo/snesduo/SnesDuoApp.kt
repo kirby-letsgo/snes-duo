@@ -13,7 +13,6 @@ import com.kirbyletsgo.snesduo.packs.PackLibrary
 import com.kirbyletsgo.snesduo.player.PlayerSessions
 import com.kirbyletsgo.snesduo.settings.ConsentStore
 import com.kirbyletsgo.snesduo.settings.GameSettingsStore
-import com.kirbyletsgo.snesduo.settings.HardcoreState
 import com.kirbyletsgo.snesduo.settings.SettingsRepository
 import com.kirbyletsgo.snesduo.ui.companion.CompanionPackActivity
 import com.kirbyletsgo.snesduo.ui.library.shelf.AppShelfData
@@ -66,9 +65,6 @@ class AppGraph(private val app: Application) {
 
     /** Answers to "may this pack change this game?". */
     val consents: ConsentStore by lazy { ConsentStore(database.packConsent()) }
-
-    /** RetroAchievements hardcore (always off until Plan 6); refuses pack memory writes while on. */
-    val hardcore = HardcoreState()
 
     /** Every game's save folder lives here ([com.kirbyletsgo.snesduo.saves.SaveFolders]). */
     val savesRoot: File get() = File(app.filesDir, "saves")

@@ -18,8 +18,7 @@ data class WriteTarget(val crc32: Long, val packId: String, val fingerprint: Str
 
 /**
  * Whether [target] may change its game, live: the manifest's permission, the "Packs can change games" setting
- * ([settingOn]), the player's stored answer for these pack files ([consents]) and RetroAchievements hardcore
- * ([hardcore]), combined by [WritePolicy].
+ * ([settingOn]) and the player's stored answer for these pack files ([consents]), combined by [WritePolicy].
  *
  * An answer is stored keyed by the copy's fingerprint, so it no longer applies once the pack's files change. When it
  * can't be stored (no fingerprint, or the write failed) it is kept here, for this game only, until the player
@@ -28,8 +27,7 @@ data class WriteTarget(val crc32: Long, val packId: String, val fingerprint: Str
 class PackWriteAccess(
     private val target: WriteTarget,
     private val settingOn: Flow<Boolean>,
-    private val consents: ConsentStore,
-    private val hardcore: Flow<Boolean>
+    private val consents: ConsentStore
 ) {
     private val local = MutableStateFlow<Boolean?>(null)
 
@@ -44,13 +42,13 @@ class PackWriteAccess(
     val decisions: Flow<WriteDecision> = if (!target.canWrite) {
         flowOf(WriteDecision.Denied(WritePolicy.NO_PERMISSION))
     } else {
-        combine(settingOn, consents.observeRow(target.crc32, target.packId), local, hardcore) { on, row, here, hc ->
+        combine(settingOn, consents.observeRow(target.crc32, target.packId), local) { on, row, here ->
             val revoked = row == null && hadRow
             hadRow = row != null
             if (revoked) local.value = null
             val stored = row?.takeIf { ConsentStore.stillApplies(it, target.fingerprint) }?.allowed
             val mine = if (revoked) null else here
-            WritePolicy.decide(canWrite = true, settingOn = on, consent = mine ?: stored, hardcore = hc)
+            WritePolicy.decide(canWrite = true, settingOn = on, consent = mine ?: stored)
         }.distinctUntilChanged()
     }
 

@@ -19,10 +19,9 @@ class PackWriteAccessTest {
     private val dao = FakeConsentDao()
     private val store = ConsentStore(dao) { 7L }
     private val setting = MutableStateFlow(true)
-    private val hardcore = MutableStateFlow(false)
 
     private fun access(fingerprint: String? = "f1", canWrite: Boolean = true) =
-        PackWriteAccess(WriteTarget(1L, "p", fingerprint, canWrite), setting, store, hardcore)
+        PackWriteAccess(WriteTarget(1L, "p", fingerprint, canWrite), setting, store)
 
     @Test fun `a pack that doesn't ask is refused without looking further`() = runTest {
         assertEquals(WriteDecision.Denied(WritePolicy.NO_PERMISSION), access(canWrite = false).decisions.first())
@@ -68,14 +67,13 @@ class PackWriteAccessTest {
         assertTrue(dao.rows.value.isEmpty())
     }
 
-    @Test fun `the setting and hardcore apply live`() = runTest {
+    @Test fun `the setting applies live`() = runTest {
         val a = access()
         a.answer(true)
         setting.value = false
         assertEquals(WriteDecision.Denied(WritePolicy.SETTING_OFF), a.decisions.first())
         setting.value = true
-        hardcore.value = true
-        assertEquals(WriteDecision.Denied(WritePolicy.HARDCORE), a.decisions.first())
+        assertEquals(WriteDecision.Allowed, a.decisions.first())
     }
 
     @Test fun `revoking in Game settings also forgets an answer kept only for this game`() = runTest {
