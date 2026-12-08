@@ -7,6 +7,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_VOLUME_UP
+import com.kirbyletsgo.snesduo.achievements.AchievementRow
 import com.kirbyletsgo.snesduo.player.AspectMode
 import com.kirbyletsgo.snesduo.saves.SlotInfo
 import com.kirbyletsgo.snesduo.saves.StateSlots
@@ -160,5 +161,55 @@ class QuickMenuModelTest {
         withSafety.onKey(KEYCODE_BACK)
         withSafety.select(withSafety.state.items.indexOf(MenuItem.SaveState))
         assertEquals(slots.map { MenuItem.Slot(it) }, withSafety.state.items)
+    }
+
+    private val row = AchievementRow(5501, 5, false, "Locked", "Press A", "Hold A", "", 0f, null)
+
+    private fun raValues(rows: List<AchievementRow> = listOf(row)) =
+        values.copy(ra = RaMenu("0 of 1 unlocked · 0 of 5 points", "Testing", rows))
+
+    @Test fun `with achievements the main page adds Achievements, and nothing else changes`() {
+        val m = QuickMenuModel(raValues())
+        assertEquals(
+            listOf(
+                MenuItem.Resume,
+                MenuItem.SaveState,
+                MenuItem.LoadState,
+                MenuItem.Achievements,
+                MenuItem.FastForward(2),
+                MenuItem.Aspect(AspectMode.FOUR_THREE),
+                MenuItem.IntegerScale(false),
+                MenuItem.Reset,
+                MenuItem.Quit
+            ),
+            m.state.items
+        )
+    }
+
+    @Test fun `the achievements page lists the rows and B goes back to its item`() {
+        val m = QuickMenuModel(raValues())
+        m.select(m.state.items.indexOf(MenuItem.Achievements))
+        assertEquals(MenuPage.ACHIEVEMENTS, m.state.page)
+        assertEquals(listOf(MenuItem.Achievement(row)), m.state.items)
+        assertEquals(MenuEffect.None, m.select(0))
+        m.onKey(KEYCODE_BUTTON_B)
+        assertEquals(MenuPage.MAIN, m.state.page)
+        assertEquals(MenuItem.Achievements, m.state.items[m.state.selected])
+    }
+
+    @Test fun `an empty achievement list shows Back`() {
+        val m = QuickMenuModel(raValues(rows = emptyList()))
+        m.select(m.state.items.indexOf(MenuItem.Achievements))
+        assertEquals(listOf(MenuItem.Back), m.state.items)
+        m.select(0)
+        assertEquals(MenuPage.MAIN, m.state.page)
+    }
+
+    @Test fun `new values keep the selected item`() {
+        val m = QuickMenuModel(values)
+        repeat(3) { m.onKey(KEYCODE_DPAD_DOWN) }
+        assertEquals(MenuItem.FastForward(2), m.state.items[m.state.selected])
+        m.values = raValues() // Achievements is inserted above it
+        assertEquals(MenuItem.FastForward(2), m.state.items[m.state.selected])
     }
 }

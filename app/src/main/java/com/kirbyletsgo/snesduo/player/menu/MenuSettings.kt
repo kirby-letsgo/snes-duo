@@ -7,8 +7,8 @@ import com.kirbyletsgo.snesduo.settings.VideoSettings
 
 /** The settings the quick menu shows and changes, as the running player has them. */
 data class PlayerSettings(val ffSpeed: Int, val video: VideoSettings) {
-    fun menuValues(slots: List<SlotInfo>, safety: List<SlotInfo> = emptyList()): MenuValues =
-        MenuValues(ffSpeed, video.aspect, video.integerScale, slots, safety)
+    fun menuValues(slots: List<SlotInfo>, safety: List<SlotInfo> = emptyList(), ra: RaMenu? = null): MenuValues =
+        MenuValues(ffSpeed, video.aspect, video.integerScale, slots, safety, ra)
 }
 
 /**

@@ -1,5 +1,6 @@
 package com.kirbyletsgo.snesduo.player.menu
 
+import com.kirbyletsgo.snesduo.achievements.AchievementRow
 import com.kirbyletsgo.snesduo.player.AspectMode
 import com.kirbyletsgo.snesduo.saves.SlotInfo
 import com.kirbyletsgo.snesduo.saves.StateSlots
@@ -28,5 +29,13 @@ class MenuLabelsTest {
     @Test fun `page titles`() {
         assertEquals("Paused", MenuLabels.title(MenuPage.MAIN))
         assertEquals("Load state", MenuLabels.title(MenuPage.LOAD))
+    }
+
+    @Test fun `RetroAchievements labels`() {
+        val row = AchievementRow(1, 5, false, "Locked", "Press A", "", "", 0f, null)
+        val fmt: (Long) -> String = { "t" }
+        assertEquals("Achievements", MenuLabels.label(MenuItem.Achievements, fmt))
+        assertEquals("Press A", MenuLabels.label(MenuItem.Achievement(row), fmt))
+        assertEquals("Achievements", MenuLabels.title(MenuPage.ACHIEVEMENTS))
     }
 }
