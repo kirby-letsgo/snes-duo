@@ -47,7 +47,7 @@ The packs in `packs/` ship inside the APK. On every app start, `BundledPacks` ch
 - Not installed yet: it is installed.
 - Installed, and the installed files are exactly what the APK installed last time (same fingerprint, recorded in `bundled-packs.json`): it is replaced whenever the bundled files differ. Bundled packs therefore update with the app, even without a `version` bump.
 - Installed, but the player replaced it (an imported pack with the same `id`, so a different fingerprint): it is replaced only when the bundled `version` is strictly newer under semver precedence (`1.0.0` > `1.0.0-beta`; `1.10` > `1.9`).
-- Deleted by the player: it stays deleted (even when a newer version ships) until the player reinstalls it from the pack chooser, or imports it again.
+- Deleted by the player: it stays deleted (even when a newer version ships) until the player imports it again (a Reinstall action is planned).
 - Nothing is done when the app version and every bundled zip are unchanged since the last start.
 
 So pack authors bump `version` when they want an update to replace players' own copies; plain fixes reach untouched copies anyway.

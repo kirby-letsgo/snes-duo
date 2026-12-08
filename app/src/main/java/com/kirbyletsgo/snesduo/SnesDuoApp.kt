@@ -33,7 +33,8 @@ class SnesDuoApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Before the sweep below: it calls into graph.packs, which waits for this install.
+        // As early as possible: PackLibrary's reads of the packs folder wait for it (the sweep below doesn't, it only
+        // removes old run copies).
         graph.installBundledPacks()
         // Pack copies left by the last run (no session exists yet). Off the main thread; a failure is only clutter.
         graph.writes.launch(Dispatchers.IO) { runCatching { graph.packs.sweep() } }
