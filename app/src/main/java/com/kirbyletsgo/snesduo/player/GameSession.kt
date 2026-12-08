@@ -23,6 +23,8 @@ import java.io.IOException
  * switched off for the rest of the game ([onCompanionError]) and the game goes on. Before the pack's first action
  * that may change the game, the game is saved to the safety state ([StateSlots.SAFETY], then [onSafetySaved]), keeping
  * the previous one; the player loads them like slots. [close] before unloading the game.
+ * RetroAchievements ([achievements]) run after each frame and while paused, and start over after a console reset, a
+ * state load or a rewind step.
  */
 @Suppress("LongParameterList") // all but the first three have defaults; tests inject the clocks and files
 class GameSession(
@@ -37,7 +39,11 @@ class GameSession(
     private var companion: CompanionRuntime? = null,
     private val onCompanionError: (String) -> Unit = {},
     /** A safety state was saved before the companion's first write (see [StateSlots.SAFETY]). */
-    private val onSafetySaved: () -> Unit = {}
+    private val onSafetySaved: () -> Unit = {},
+    /** RetroAchievements for this game; null when not logged in. */
+    private var achievements: AchievementRuntime? = null,
+    /** Achievements stopped because their runtime failed (the game goes on). */
+    private val onAchievementsError: (String) -> Unit = {}
 ) {
     private var failing = false
 
@@ -72,16 +78,25 @@ class GameSession(
         if (r != null && r.shouldCapture() && core.rewindCapture()) r.recordCapture(nanoClock() - start, speed)
         if (policy.onFrame(core::sramChanged)) flushSram()
         frame++
+        withAchievements { it.afterFrame() }
         withCompanion { it.afterFrame(frame) }
     }
 
     /** Called about every 16 ms while paused: the companion still answers taps. */
-    fun idle() = withCompanion { it.whilePaused(frame) }
+    fun idle() {
+        withAchievements { it.whilePaused() }
+        withCompanion { it.whilePaused(frame) }
+    }
 
-    /** The game is ending: the companion saves its store and unloads its script. Never throws. */
+    /** The game is loaded: identify it for RetroAchievements (once, before the first frame). */
+    fun startAchievements(romPath: String) = withAchievements { it.start(romPath) }
+
+    /** The game is ending: the companion saves its store and unloads its script; achievements stop. Never throws. */
     fun close() {
         withCompanion { it.shutdown() }
         companion = null
+        withAchievements { it.close() }
+        achievements = null
     }
 
     /** A companion that throws (or whose native library is missing) is switched off; the game keeps running. */
@@ -122,6 +137,7 @@ class GameSession(
         core.runFrame(0)
         r.onRewound()
         armBackupIfChanged()
+        withAchievements { it.onProgressRestored() }
         return true
     }
 
@@ -152,11 +168,36 @@ class GameSession(
             is EmuCommand.SaveState -> answer(command.done, command.slot in StateSlots.SLOTS && saveState(command.slot))
             is EmuCommand.LoadState -> answer(command.done, loadable(command.slot) && loadState(command.slot))
             EmuCommand.FlushSram -> flushSramIfChanged()
-            EmuCommand.Reset -> core.reset()
+            EmuCommand.Reset -> reset()
         }
     }
 
     private fun loadable(slot: Int) = slot in StateSlots.SLOTS || slot in StateSlots.SAFETY_STATES
+
+    private fun reset() {
+        core.reset()
+        withAchievements { it.onConsoleReset() }
+    }
+
+    /** Achievements that throw (or whose native library is missing) are switched off; the game keeps running. */
+    private fun withAchievements(block: (AchievementRuntime) -> Unit) {
+        val a = achievements ?: return
+        try {
+            block(a)
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: RuntimeException
+        ) {
+            stopAchievements(a, e)
+        } catch (e: LinkageError) {
+            stopAchievements(a, e)
+        }
+    }
+
+    private fun stopAchievements(a: AchievementRuntime, e: Throwable) {
+        achievements = null
+        runCatching { a.close() }
+        onAchievementsError("Achievements stopped: ${e.message}")
+    }
 
     /**
      * The companion is about to run its first action that may write: keep the game as it is now. The last session's
@@ -219,6 +260,7 @@ class GameSession(
         if (state.coreStateSize != core.stateSize() || state.payload.size != state.coreStateSize) return false
         if (!core.loadState(state.payload)) return false
         armBackupIfChanged()
+        withAchievements { it.onProgressRestored() }
         return true
     }
 
