@@ -77,6 +77,8 @@ jobs:
           else
             echo "::warning::DEBUG_KEYSTORE_B64 not set; using a throwaway debug key"
           fi
+      # No SCREENSCRAPER_* secrets here, on purpose: the repo is public and so are its artifacts. CI APKs hide
+      # ScreenScraper; device builds with scraping are made locally from local.properties (Plan 7).
       - name: Check, test, build
         # Robolectric downloads its android-all jar on first use; a network hiccup
         # fails every Robolectric test, so retry the unit tests once.
