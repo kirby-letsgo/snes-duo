@@ -104,7 +104,10 @@ android {
             versionNameSuffix = "-dev"
         }
         release {
-            isMinifyEnabled = false
+            // R8 (Plan 8). The JNI keep rules live with the native code, in engine/consumer-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Unsigned without the release key (CI's smoke build, forks): app-release-unsigned.apk.
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
