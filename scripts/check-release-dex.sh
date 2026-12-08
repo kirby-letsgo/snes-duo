@@ -31,7 +31,15 @@ fi
 listener='Lcom/kirbyletsgo/snesduo/engine/NativeRa$Listener;'
 # From dexdump: "M <class descriptor> <member>" for every method and field, and "I <class descriptor>" for every
 # class whose Interfaces list names NativeRa.Listener.
-for dex in "$work"/classes*.dex; do "$dexdump" "$dex"; done 2> /dev/null | awk -v q="'" -v listener="$listener" '
+# dexdump's warnings go to a file, shown only if it fails: a failed dump must not pass as "no names found".
+for dex in "$work"/classes*.dex; do
+  if ! "$dexdump" "$dex" >> "$work/dexdump.txt" 2> "$work/dexdump.err"; then
+    echo "check-release-dex: dexdump failed on $(basename "$dex"):" >&2
+    cat "$work/dexdump.err" >&2
+    exit 2
+  fi
+done
+awk -v q="'" -v listener="$listener" '
   function quoted(s,   a) { a = index(s, q); s = substr(s, a + 1); return substr(s, 1, index(s, q) - 1) }
   /^  Class descriptor/ { cur = quoted($0); inInterfaces = 0; next }
   /^  Interfaces/ { inInterfaces = 1; next }
@@ -39,7 +47,7 @@ for dex in "$work"/classes*.dex; do "$dexdump" "$dex"; done 2> /dev/null | awk -
   inInterfaces && /^    #[0-9]/ { if (quoted($0) == listener) print "I " cur; next }
   /\(in L[^;]*;\)/ { cls = $0; sub(/.*\(in /, "", cls); sub(/\).*/, "", cls); next }
   /^ +name +: / && cls != "" { print "M " cls " " quoted($0) }
-' | sort -u > "$work/dex.txt"
+' "$work/dexdump.txt" | sort -u > "$work/dex.txt"
 "$nm" -D --defined-only "$work/lib/arm64-v8a/libsnesduo.so" | awk '{ print $NF }' | sort -u > "$work/symbols.txt"
 
 missing=0

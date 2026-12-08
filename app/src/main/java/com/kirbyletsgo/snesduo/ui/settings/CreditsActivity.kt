@@ -111,8 +111,7 @@ private fun CreditsList(
     }
     SettingsScaffold("Credits & licenses", onBack) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), state = listState) {
-            item { NoteText(CreditsTexts.about(versionName)) }
-            item { NoteText(CreditsTexts.NO_GAMES) }
+            item { TopNotes(versionName) }
             item { SectionHeader("Software") }
             items(Credits.software) { credit ->
                 val modifier = if (credit.name == focusName) Modifier.focusRequester(focus) else Modifier
@@ -126,8 +125,30 @@ private fun CreditsList(
     }
 }
 
-/** The two notes and the "Software" header come before the first software row. */
-private const val FIRST_SOFTWARE_ITEM = 3
+/** The top notes and the "Software" header come before the first software row. */
+private const val FIRST_SOFTWARE_ITEM = 2
+
+/**
+ * The version, the source-code offer and the no-games note. They take focus as one block, so D-pad up from the
+ * first software row scrolls them back on screen.
+ */
+@Composable
+private fun TopNotes(versionName: String) {
+    val interaction = remember { MutableInteractionSource() }
+    val style = MaterialTheme.typography.bodyMedium
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .focusRing(interaction)
+            .focusable(interactionSource = interaction)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Text(CreditsTexts.about(versionName), Modifier.padding(vertical = 4.dp), style = style, color = color)
+        Text(CreditsTexts.NO_GAMES, Modifier.padding(vertical = 4.dp), style = style, color = color)
+    }
+}
 
 /**
  * A credit: its name and license on top, what it is and its address below. Without [onClick] the row only takes

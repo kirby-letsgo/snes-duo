@@ -46,15 +46,23 @@ class LicenseAssetsTest {
     }
 
     @Test fun `extracts keep their source's copyright line`() {
-        val extracts = mapOf(
-            "lua.txt" to ("../engine/third_party/lua/src/lua.h" to "Copyright (C) 1994-2024 Lua.org, PUC-Rio."),
-            "libretro-h.txt" to
-                ("../engine/bsnes/bsnes/target-libretro/libretro.h" to "Copyright (C) 2010-2018 The RetroArch team"),
-            "lzma-sdk.txt" to ("../engine/bsnes/bsnes/lzma/7z.h" to "Igor Pavlov : Public domain"),
-            "blargg.txt" to ("../engine/bsnes/bsnes/sfc/dsp/SPC_DSP.cpp" to "Copyright (C) 2007 Shay Green")
+        // (asset, source, line): blargg.txt carries two notices, so this is a list rather than a map.
+        val extracts = listOf(
+            Triple("lua.txt", "../engine/third_party/lua/src/lua.h", "Copyright (C) 1994-2024 Lua.org, PUC-Rio."),
+            Triple(
+                "libretro-h.txt",
+                "../engine/bsnes/bsnes/target-libretro/libretro.h",
+                "Copyright (C) 2010-2018 The RetroArch team"
+            ),
+            Triple("lzma-sdk.txt", "../engine/bsnes/bsnes/lzma/7z.h", "Igor Pavlov : Public domain"),
+            Triple("blargg.txt", "../engine/bsnes/bsnes/sfc/dsp/SPC_DSP.cpp", "Copyright (C) 2007 Shay Green"),
+            Triple(
+                "blargg.txt",
+                "../engine/bsnes/bsnes/filter/snes_ntsc/snes_ntsc_impl.h",
+                "Copyright (C) 2006 Shay Green"
+            )
         )
-        for ((asset, pair) in extracts) {
-            val (source, line) = pair
+        for ((asset, source, line) in extracts) {
             assertTrue("$source changed: re-extract $asset", line in File(source).readText())
             assertTrue("$asset lacks its notice", line in File(sourceDir, asset).readText())
         }
