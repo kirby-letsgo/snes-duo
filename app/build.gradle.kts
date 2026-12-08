@@ -141,7 +141,7 @@ android {
                 rootProject.files(
                     "LICENSE", "NOTICE", "engine/bsnes/LICENSE.txt", "engine/bsnes/bsnes/gb/LICENSE",
                     "engine/bsnes/bsnes/target-libretro/libretro.h", "engine/bsnes/bsnes/lzma/7z.h",
-                    "engine/bsnes/bsnes/sfc/dsp/SPC_DSP.cpp",
+                    "engine/bsnes/bsnes/sfc/dsp/SPC_DSP.cpp", "engine/bsnes/bsnes/filter/snes_ntsc/snes_ntsc_impl.h",
                     "engine/third_party/lua/src/lua.h", "engine/third_party/lz4/LICENSE",
                     "engine/third_party/rcheevos/LICENSE"
                 )

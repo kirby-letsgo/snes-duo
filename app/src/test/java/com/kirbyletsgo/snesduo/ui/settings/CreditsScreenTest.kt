@@ -4,13 +4,22 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.pressKey
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -19,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34], qualifiers = "w832dp-h468dp-mdpi")
 class CreditsScreenTest {
@@ -64,8 +74,24 @@ class CreditsScreenTest {
 
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Second paragraph of bsnes.txt.").assertDoesNotExist()
-        compose.onNodeWithText("bsnes").assertExists()
+        compose.onNodeWithText("bsnes").assertIsFocused() // the merged row: focus is back on the row that opened
         assertEquals(0, backs) // back closed the license, not the page
+    }
+
+    @Test fun `blargg's notice comes before the LGPL text`() {
+        show()
+        scrollTo("SPC_DSP and snes_ntsc")
+        compose.onNodeWithText("SPC_DSP and snes_ntsc").performClick()
+        compose.onNodeWithText("Second paragraph of LGPL-2.1.txt.").assertExists()
+        assertEquals(listOf("blargg.txt", "LGPL-2.1.txt"), opened)
+    }
+
+    @Test fun `D-pad up from the first software row reaches the top notes`() {
+        show()
+        compose.onNodeWithText(Credits.software.first().name).assertIsFocused()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        compose.onNodeWithText(CreditsTexts.about("1.2.3")).assertIsDisplayed()
+        compose.onNode(hasAnyDescendant(hasText(CreditsTexts.about("1.2.3"))) and isFocused()).assertExists()
     }
 
     @Test fun `back on the list leaves the page`() {
