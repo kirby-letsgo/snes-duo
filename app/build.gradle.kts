@@ -32,6 +32,25 @@ fun javaString(value: String): String = "\"" + value.replace("\\", "\\\\").repla
 val appVersionName: String = providers.gradleProperty("snesduo.versionName").getOrElse("0.1.0")
 val appVersionCode: Int = providers.gradleProperty("snesduo.versionCode").map(String::toInt).getOrElse(1)
 
+// Release signing (Plan 8): keystore.properties at the repo root (gitignored) for local release builds, else the
+// SIGNING_* env vars release.yml sets. Without all four values and the file, the release APK is built unsigned
+// (app-release-unsigned.apk): CI's smoke build and forks have no key. Never printed.
+val keystoreProperties = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+
+fun releaseSigningValue(property: String, env: String): String? =
+    (keystoreProperties.getProperty(property) ?: providers.environmentVariable(env).orNull)?.trim()?.ifEmpty { null }
+
+val releaseStoreFile: File? = releaseSigningValue("storeFile", "SIGNING_KEYSTORE_FILE")?.let { rootProject.file(it) }
+val releaseStorePassword: String? = releaseSigningValue("storePassword", "SIGNING_STORE_PASSWORD")
+val releaseKeyAlias: String? = releaseSigningValue("keyAlias", "SIGNING_KEY_ALIAS")
+val releaseKeyPassword: String? = releaseSigningValue("keyPassword", "SIGNING_KEY_PASSWORD")
+val hasReleaseSigning: Boolean = releaseStoreFile?.isFile == true &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
+
 android {
     namespace = "com.kirbyletsgo.snesduo"
     compileSdk = 35
@@ -69,6 +88,14 @@ android {
                 keyPassword = "android"
             }
         }
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -76,7 +103,11 @@ android {
             signingConfigs.findByName("sharedDebug")?.let { signingConfig = it }
             versionNameSuffix = "-dev"
         }
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            // Unsigned without the release key (CI's smoke build, forks): app-release-unsigned.apk.
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
     }
 
     compileOptions {
