@@ -27,6 +27,11 @@ fun screenScraperSecret(property: String, env: String): String = if (project.has
 
 fun javaString(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+// The app's version (Plan 8). release.yml passes -Psnesduo.versionName / -Psnesduo.versionCode from the tag
+// (scripts/release-version.sh); every other build uses these defaults, and debug builds add "-dev".
+val appVersionName: String = providers.gradleProperty("snesduo.versionName").getOrElse("0.1.0")
+val appVersionCode: Int = providers.gradleProperty("snesduo.versionCode").map(String::toInt).getOrElse(1)
+
 android {
     namespace = "com.kirbyletsgo.snesduo"
     compileSdk = 35
@@ -35,8 +40,8 @@ android {
         applicationId = "com.kirbyletsgo.snesduo"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField(
@@ -67,7 +72,10 @@ android {
     }
 
     buildTypes {
-        debug { signingConfigs.findByName("sharedDebug")?.let { signingConfig = it } }
+        debug {
+            signingConfigs.findByName("sharedDebug")?.let { signingConfig = it }
+            versionNameSuffix = "-dev"
+        }
         release { isMinifyEnabled = false }
     }
 
