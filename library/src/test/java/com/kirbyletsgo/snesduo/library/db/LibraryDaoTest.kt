@@ -83,4 +83,19 @@ class LibraryDaoTest {
         assertEquals(GameSettingsEntity(7, "STRETCH", true), settings.get(7))
         assertEquals(GameSettingsEntity(7, "STRETCH", true), settings.observe(7).first())
     }
+
+    @Test fun `cover state and the games Scrape library looks at`() = runTest {
+        dao.putGame(game(1, "b"))
+        dao.putGame(game(2, "a"))
+        dao.putGame(game(3, "c"))
+        dao.putGame(game(4, "d"))
+        dao.setCover(1, "/covers/00000001-5.webp", CoverState.SET)
+        dao.setCover(3, null, CoverState.REMOVED)
+        dao.setCover(4, null, CoverState.NOT_FOUND)
+        assertEquals(listOf(2L, 4L), dao.gamesToScrape().map { it.crc32 }) // NONE and NOT_FOUND, by title
+        val one = dao.observeGame(1).first()!!
+        assertEquals("/covers/00000001-5.webp", one.coverPath)
+        assertEquals(CoverState.SET, one.coverState)
+        assertNull(dao.observeGame(99).first())
+    }
 }

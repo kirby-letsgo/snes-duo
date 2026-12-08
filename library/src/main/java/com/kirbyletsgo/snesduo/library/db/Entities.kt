@@ -11,7 +11,7 @@ data class RomFolderEntity(@PrimaryKey val uri: String, val name: String, val ad
 /**
  * One playable game, keyed by the headerless CRC32 of its ROM. [title] is the file name without extension; the
  * header fields come from `SnesHeader`. [sizeBytes] and [lastModified] are the file's, used to skip unchanged files
- * on rescans. [coverPath] / [coverState] are filled by the artwork plan (7).
+ * on rescans. [coverPath] is the cached cover (Plan 7) and [coverState] one of [CoverState].
  */
 @Entity(tableName = "game", indices = [Index("folderUri"), Index("fileUri")])
 data class GameEntity(

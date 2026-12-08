@@ -110,4 +110,18 @@ class RomFilesTest {
         assertFalse(RomFiles.isRomEntry("dir/._Game.sfc"))
         assertTrue(RomFiles.isRomEntry("dir/Game.sfc"))
     }
+
+    @Test fun `junk is skipped with backslash separators too`() {
+        assertFalse(RomFiles.isRomEntry("__MACOSX\\Game.sfc"))
+        assertFalse(RomFiles.isRomEntry("roms\\__MACOSX\\Game.sfc"))
+        assertFalse(RomFiles.isRomEntry("dir\\._Game.sfc"))
+        assertFalse(RomFiles.isRomEntry("dir\\"))
+        assertTrue(RomFiles.isRomEntry("dir\\Game.sfc"))
+        val rom = TestRoms.loRom(0x8000)
+        val zip = zipOf("__MACOSX\\Game.sfc" to ByteArray(4), "dir\\._Game.sfc" to ByteArray(4), "dir\\Game.sfc" to rom)
+        RomFiles.withRomEntry(ByteArrayInputStream(zip), "g.zip") { name, stream ->
+            assertEquals("Game.sfc", name)
+            assertArrayEquals(rom, stream.readBytes())
+        }
+    }
 }

@@ -32,7 +32,10 @@ class LibraryActions(
     val onSelect: (LibraryItem?) -> Unit = {},
 
     /** The Folders page opened (the second-screen chooser closes). */
-    val onFolders: () -> Unit = {}
+    val onFolders: () -> Unit = {},
+
+    /** ⋮ › Cover: the game's cover page. */
+    val onCover: (GameEntity) -> Unit = {}
 )
 
 data class LibraryUiState(

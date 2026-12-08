@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- RetroAchievements while logged in (spec §7, §9). -->
+    <!-- RetroAchievements while logged in; ScreenScraper covers when the player scrapes (spec §7–§9). -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
@@ -48,6 +48,11 @@
 
         <activity
             android:name=".ui.companion.CompanionPackActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.cover.CoverActivity"
             android:configChanges="keyboard|keyboardHidden|navigation"
             android:exported="false" />
 

@@ -14,7 +14,9 @@ class RomFolders(
     private val dao: LibraryDao,
     private val scanner: LibraryScanner,
     private val source: SafRomSource,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** Other folders holding read grants (the artwork folder), so removing a ROM folder never drops theirs. */
+    private val otherGrants: suspend () -> List<String> = { emptyList() }
 ) {
     /** Throws SecurityException if the picker's grant can't be persisted. */
     suspend fun add(treeUri: Uri) = withContext(Dispatchers.IO) {
@@ -24,10 +26,13 @@ class RomFolders(
 
     suspend fun remove(uri: String) = withContext(Dispatchers.IO) {
         scanner.removeFolder(uri)
-        try {
-            resolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (ignored: SecurityException) {
-            // Already gone (e.g. revoked in system settings).
+        val stillConfigured = dao.folders().map { it.uri } + otherGrants()
+        if (SafGrants.mayRelease(uri, stillConfigured)) {
+            try {
+                resolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (ignored: SecurityException) {
+                // Already gone (e.g. revoked in system settings).
+            }
         }
     }
 }

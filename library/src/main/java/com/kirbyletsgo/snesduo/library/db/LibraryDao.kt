@@ -64,6 +64,31 @@ abstract class LibraryDao {
     /** Deletes the games read from these files (by file, so a rename that kept the CRC isn't undone). */
     suspend fun deleteGameFiles(uris: List<String>) = uris.chunked(IN_CHUNK).forEach { deleteGameFilesChunk(it) }
 
+    // Covers
+
+    @Query("SELECT * FROM game WHERE crc32 = :crc32")
+    abstract fun observeGame(crc32: Long): Flow<GameEntity?>
+
+    /** The games Scrape library looks at: no cover yet, or not on ScreenScraper (artwork folder only). */
+    @Query(
+        "SELECT * FROM game WHERE coverState IN (${CoverState.NONE}, ${CoverState.NOT_FOUND}) " +
+            "ORDER BY title COLLATE NOCASE"
+    )
+    abstract suspend fun gamesToScrape(): List<GameEntity>
+
+    @Query("UPDATE game SET coverPath = :path, coverState = :state WHERE crc32 = :crc32")
+    abstract suspend fun setCover(crc32: Long, path: String?, state: Int)
+
+    /**
+     * Scrape library's write: only while the game still waits for a cover (NONE or NOT_FOUND), so a Remove or a
+     * cover picked on the Cover page during a run is never overwritten. Returns the rows changed (0 or 1).
+     */
+    @Query(
+        "UPDATE game SET coverPath = :path, coverState = :state WHERE crc32 = :crc32 " +
+            "AND coverState IN (${CoverState.NONE}, ${CoverState.NOT_FOUND})"
+    )
+    abstract suspend fun setCoverIfWaiting(crc32: Long, path: String?, state: Int): Int
+
     // Scan errors
 
     @Query("SELECT * FROM scan_error ORDER BY fileName COLLATE NOCASE")

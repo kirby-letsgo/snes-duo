@@ -1,0 +1,15 @@
+{
+  "response": {
+    "jeu": {
+      "id": "90002",
+      "noms": [ { "region": "wor", "text": "Test Quest II" } ],
+      "medias": [
+        { "type": "box-2D", "parent": "jeu", "region": "wor", "format": "png",
+          "url": "https://neoclone.screenscraper.fr/api2/mediaJeu.php?devid=x&media=box-2D(wor)" },
+        { "type": "box-2D", "parent": "jeu", "region": "ss", "format": "png",
+          "url": "https://neoclone.screenscraper.fr/api2/mediaJeu.php?devid=x&media=box-2D(ss)" },
+        { "type": "box-2D", "parent": "jeu", "region": null, "format": null, "url": null }
+      ]
+    }
+  }
+}

@@ -33,7 +33,10 @@ data class GlobalSettings(
     val rewind: Boolean = true,
     val rewindBufferMb: Int = DEFAULT_REWIND_BUFFER_MB,
     /** "Packs can change games": packs that ask may change game memory once the player allows them (default off). */
-    val packsCanWrite: Boolean = false
+    val packsCanWrite: Boolean = false,
+    /** The artwork folder (a SAF tree URI with a persisted read grant) and its name, or null (Plan 7). */
+    val artworkFolder: String? = null,
+    val artworkFolderName: String? = null
 ) {
     /** The rewind memory budget a game starts with: 0 when rewind is off. */
     val rewindBudgetMb: Int get() = if (rewind) rewindBufferMb else 0
@@ -84,6 +87,18 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { it[REWIND_BUFFER_MB] = mb }
     }
 
+    suspend fun setArtworkFolder(uri: String?, name: String?) {
+        store.edit {
+            if (uri == null) {
+                it.remove(ARTWORK_FOLDER)
+                it.remove(ARTWORK_FOLDER_NAME)
+            } else {
+                it[ARTWORK_FOLDER] = uri
+                it[ARTWORK_FOLDER_NAME] = name ?: uri
+            }
+        }
+    }
+
     private fun read(p: Preferences) = GlobalSettings(
         aspect = AspectMode.fromName(p[ASPECT]) ?: AspectMode.FOUR_THREE,
         integerScale = p[INTEGER_SCALE] ?: false,
@@ -92,7 +107,9 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         rewind = p[REWIND] ?: true,
         rewindBufferMb = p[REWIND_BUFFER_MB]?.takeIf { it in GlobalSettings.REWIND_BUFFER_SIZES_MB }
             ?: GlobalSettings.DEFAULT_REWIND_BUFFER_MB,
-        packsCanWrite = p[PACKS_CAN_WRITE] ?: false
+        packsCanWrite = p[PACKS_CAN_WRITE] ?: false,
+        artworkFolder = p[ARTWORK_FOLDER],
+        artworkFolderName = p[ARTWORK_FOLDER_NAME]
     )
 
     companion object {
@@ -103,6 +120,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         private val REWIND = booleanPreferencesKey("rewind")
         private val REWIND_BUFFER_MB = intPreferencesKey("rewind_buffer_mb")
         private val PACKS_CAN_WRITE = booleanPreferencesKey("packs_can_write")
+        private val ARTWORK_FOLDER = stringPreferencesKey("artwork_folder")
+        private val ARTWORK_FOLDER_NAME = stringPreferencesKey("artwork_folder_name")
 
         /** A corrupt settings file is replaced by defaults instead of crashing every read. */
         fun createStore(scope: CoroutineScope, produceFile: () -> File): DataStore<Preferences> =

@@ -1,5 +1,6 @@
 import java.util.Calendar
 import java.util.GregorianCalendar
+import java.util.Properties
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -9,6 +10,22 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// ScreenScraper developer credentials (spec §8): local.properties (screenscraper.devid / screenscraper.devpassword,
+// gitignored), else the env vars SCREENSCRAPER_DEVID / SCREENSCRAPER_DEVPASSWORD. CI sets neither: the repo is public
+// and so are its artifacts. Empty values hide ScreenScraper in the app; builds and tests don't need them.
+// -PnoScreenScraper forces them empty, since local.properties would otherwise win. Never printed.
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+
+fun screenScraperSecret(property: String, env: String): String = if (project.hasProperty("noScreenScraper")) {
+    ""
+} else {
+    (localProperties.getProperty(property) ?: providers.environmentVariable(env).orNull).orEmpty().trim()
+}
+
+fun javaString(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
     namespace = "com.kirbyletsgo.snesduo"
@@ -22,6 +39,17 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
+        buildConfigField(
+            "String",
+            "SS_DEV_ID",
+            javaString(screenScraperSecret("screenscraper.devid", "SCREENSCRAPER_DEVID"))
+        )
+        buildConfigField(
+            "String",
+            "SS_DEV_PASSWORD",
+            javaString(screenScraperSecret("screenscraper.devpassword", "SCREENSCRAPER_DEVPASSWORD"))
+        )
+        buildConfigField("String", "SS_SOFTNAME", "\"SNESDuo\"")
     }
 
     // One debug key for local and CI builds, so a newer debug APK installs over an older one without wiping saves.
@@ -48,7 +76,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     // Robolectric tests start activities from the merged manifest.
     testOptions {
         unitTests.isIncludeAndroidResources = true

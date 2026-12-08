@@ -2,10 +2,12 @@ package com.kirbyletsgo.snesduo.ui.settings
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,25 +17,48 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.kirbyletsgo.snesduo.graph
+import com.kirbyletsgo.snesduo.library.artwork.ScreenScraperClient
+import com.kirbyletsgo.snesduo.library.artwork.SsFailure
+import com.kirbyletsgo.snesduo.library.artwork.SsResult
+import com.kirbyletsgo.snesduo.library.artwork.SsUser
+import com.kirbyletsgo.snesduo.library.scan.SafGrants
 import com.kirbyletsgo.snesduo.player.AspectMode
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.ui.ControllerNav
 import com.kirbyletsgo.snesduo.ui.library.shelf.HostsShelf
+import java.io.IOException
+import java.security.GeneralSecurityException
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Settings: global video defaults, fast-forward speed, rewind, the way to the Controls page, RetroAchievements, and
- * whether companion packs may change games.
+ * Settings: global video defaults, fast-forward speed, rewind, the way to the Controls page, RetroAchievements,
+ * whether companion packs may change games, and cover art.
  */
 class SettingsActivity :
     ComponentActivity(),
     HostsShelf {
+    private var showLogin by mutableStateOf(false)
+    private var loginBusy by mutableStateOf(false)
+    private var loginError by mutableStateOf<String?>(null)
+    private var artworkError by mutableStateOf<String?>(null)
+
+    private val pickArtworkFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) graph.writes.launch { setArtworkFolder(uri) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val repo = graph.settings
@@ -53,9 +78,103 @@ class SettingsActivity :
             MaterialTheme(colorScheme = darkColorScheme()) {
                 // Nothing is drawn until the saved settings arrive, so initial focus lands on the selected row.
                 val settings by repo.settings.collectAsStateWithLifecycle(initialValue = null)
-                settings?.let { SettingsScreen(it, actions) }
+                val scrape by graph.libraryScrape.progress.collectAsStateWithLifecycle()
+                val login by graph.scraperLogin.user.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) { withContext(Dispatchers.IO) { graph.scraperLogin.load() } }
+                settings?.let { s ->
+                    val scraping =
+                        ScrapingUi(graph.hasScreenScraper, login?.ssid, scrape, scrapingActions(s), artworkError)
+                    SettingsScreen(s, actions, scraping)
+                }
+                if (showLogin) {
+                    AccountLoginDialog("ScreenScraper account", loginBusy, loginError, ::logIn) { showLogin = false }
+                }
             }
         }
+    }
+
+    private fun scrapingActions(settings: GlobalSettings) = ScrapingActions(
+        onPickFolder = { pickArtworkFolder.launch(null) },
+        onClearFolder = { settings.artworkFolder?.let(::clearArtworkFolder) },
+        onAccount = {
+            loginError = null
+            showLogin = true
+        },
+        onLogOut = { graph.writes.launch(Dispatchers.IO) { graph.scraperLogin.clear() } },
+        onScrape = { graph.libraryScrape.start() },
+        onStop = { graph.libraryScrape.cancel() }
+    )
+
+    /** Uses [uri] as the artwork folder; the previous one's read grant goes unless something still uses it. */
+    private suspend fun setArtworkFolder(uri: Uri) {
+        val previous = graph.settings.current().artworkFolder
+        val name = try {
+            withContext(Dispatchers.IO) {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                graph.romSource.folderName(uri)
+            }
+        } catch (ignored: SecurityException) {
+            // The picker's grant can't be kept (some providers refuse persistable grants): say so, keep the old one.
+            artworkError = ScrapingTexts.FOLDER_NOT_GRANTED
+            return
+        }
+        artworkError = null
+        graph.settings.setArtworkFolder(uri.toString(), name)
+        previous?.let { releaseArtworkGrant(it) }
+    }
+
+    private fun clearArtworkFolder(uri: String) {
+        artworkError = null
+        graph.writes.launch {
+            graph.settings.setArtworkFolder(null, null)
+            releaseArtworkGrant(uri)
+        }
+    }
+
+    /** Releases an old artwork folder's grant unless a ROM folder or the current artwork folder has the same URI. */
+    private suspend fun releaseArtworkGrant(uri: String) = withContext(Dispatchers.IO) {
+        val stillConfigured = graph.database.library().folders().map { it.uri } +
+            listOfNotNull(graph.settings.current().artworkFolder)
+        if (SafGrants.mayRelease(uri, stillConfigured)) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            runCatching { contentResolver.releasePersistableUriPermission(Uri.parse(uri), flags) }
+        }
+    }
+
+    /** Checks the login with ScreenScraper before keeping it (encrypted). */
+    private fun logIn(name: String, password: String) {
+        val client = graph.screenScraper ?: return
+        loginBusy = true
+        loginError = null
+        lifecycleScope.launch {
+            try {
+                loginError = checkAndSave(client, SsUser(name, password))
+                if (loginError == null) showLogin = false
+            } finally {
+                loginBusy = false
+            }
+        }
+    }
+
+    /** Checks the login, then keeps it encrypted; returns the error to show in the dialog, or null. */
+    @Suppress("TooGenericExceptionCaught") // a Keystore or disk failure is shown in the dialog, never a crash
+    private suspend fun checkAndSave(client: ScreenScraperClient, user: SsUser): String? = try {
+        when (val result = withContext(Dispatchers.IO) { client.checkLogin(user) }) {
+            is SsResult.Ok -> {
+                withContext(Dispatchers.IO) { graph.scraperLogin.save(user) }
+                null
+            }
+            is SsResult.Failed -> result.reason.message
+            SsResult.NotFound -> SsFailure.LOGIN.message
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (ignored: IOException) {
+        ScrapingTexts.LOGIN_NOT_SAVED
+    } catch (ignored: GeneralSecurityException) {
+        ScrapingTexts.LOGIN_NOT_SAVED
+    } catch (ignored: RuntimeException) {
+        ScrapingTexts.LOGIN_NOT_SAVED
     }
 
     // androidx marks ComponentActivity.dispatchKeyEvent @RestrictTo, but overriding it is the intended way.
@@ -80,9 +199,12 @@ class SettingsActions(
 )
 
 @Composable
-fun SettingsScreen(settings: GlobalSettings, actions: SettingsActions) {
+fun SettingsScreen(settings: GlobalSettings, actions: SettingsActions, scraping: ScrapingUi? = null) {
     val initialFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { initialFocus.requestFocus() }
+    LaunchedEffect(Unit) {
+        withFrameNanos {} // the lazy list lays out its rows first, so the focus target exists
+        initialFocus.requestFocus()
+    }
     SettingsScaffold("Settings", actions.onBack) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
             item { NoteText(NEXT_LAUNCH_NOTE) }
@@ -113,6 +235,7 @@ fun SettingsScreen(settings: GlobalSettings, actions: SettingsActions) {
             item { SectionHeader("Companion packs") }
             item { SwitchRow("Packs can change games", settings.packsCanWrite, actions.onPacksCanWrite) }
             item { NoteText(PACKS_CAN_WRITE_NOTE) }
+            if (scraping != null) scrapingSection(settings, scraping)
         }
     }
 }

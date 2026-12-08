@@ -1,0 +1,32 @@
+{
+  "header": { "APIversion": "2.0", "success": "true", "error": "" },
+  "response": {
+    "serveurs": { "cpu1": "12", "threadsmin": "1" },
+    "ssuser": {
+      "id": "tester", "maxthreads": "1", "requeststoday": "41", "requestskotoday": "2",
+      "maxrequestspermin": "20", "maxrequestsperday": "20000", "maxrequestskoperday": "2000"
+    },
+    "jeu": {
+      "id": "90001",
+      "noms": [
+        { "region": "ss", "text": "Test Quest" },
+        { "region": "us", "text": "Test Quest USA" },
+        { "region": "jp", "text": "Tesuto Kuesuto" }
+      ],
+      "systeme": { "id": "4", "text": "Super Nintendo" },
+      "medias": [
+        { "type": "ss", "parent": "jeu", "region": "wor", "format": "png",
+          "url": "https://neoclone.screenscraper.fr/api2/mediaJeu.php?devid=x&media=ss(wor)" },
+        { "type": "box-2D", "parent": "jeu", "region": "jp", "format": "png",
+          "url": "https://neoclone.screenscraper.fr/api2/mediaJeu.php?devid=x&media=box-2D(jp)" },
+        { "type": "box-2D", "parent": "jeu", "region": "us", "format": "png",
+          "url": "https://neoclone.screenscraper.fr/api2/mediaJeu.php?devid=x&media=box-2D(us)" },
+        { "type": "box-2D", "parent": "jeu", "region": "eu", "format": "jpg",
+          "url": "https://neoclone.screenscraper.fr/api2/mediaJeu.php?devid=x&media=box-2D(eu)" },
+        { "type": "box-3D", "parent": "jeu", "region": "us", "format": "png",
+          "url": "https://neoclone.screenscraper.fr/api2/mediaJeu.php?devid=x&media=box-3D(us)" },
+        { "type": "box-2D", "parent": "jeu", "region": "fr", "format": "png", "url": "" }
+      ]
+    }
+  }
+}
