@@ -53,6 +53,7 @@ sealed interface PreparedPack {
  * deleting packs while it plays can't change the code, modules or images it uses. Does file IO: call off the main
  * thread.
  */
+@Suppress("LongParameterList") // all but the first three have defaults: test seams and the bundled-install hooks
 class PackLibrary(
     private val packsDir: File,
     private val dataDir: File,

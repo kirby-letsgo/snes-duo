@@ -7,6 +7,7 @@ import com.kirbyletsgo.snesduo.companion.PackManifest
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -152,23 +153,19 @@ class BundledPacks(
         val temp = File.createTempFile("bundled", ".zip", cacheDir)
         var done = false
         try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            open("$ASSET_DIR/$name").use { input ->
-                temp.outputStream().use { out ->
-                    val buffer = ByteArray(COPY_BUFFER)
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        digest.update(buffer, 0, n)
-                        out.write(buffer, 0, n)
-                    }
-                }
-            }
+            val sha = copyHashed("$ASSET_DIR/$name", temp)
             done = true
-            return temp to digest.digest().joinToString("") { String.format(Locale.ROOT, "%02x", it) }
+            return temp to sha
         } finally {
             if (!done) temp.delete()
         }
+    }
+
+    /** Copies asset [path] to [to]; returns the bytes' SHA-256 in hex. */
+    private fun copyHashed(path: String, to: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        DigestInputStream(open(path), digest).use { input -> to.outputStream().use { input.copyTo(it, COPY_BUFFER) } }
+        return digest.digest().joinToString("") { String.format(Locale.ROOT, "%02x", it) }
     }
 
     /** Installs [zip] when the rules above say so; records the new fingerprint; returns the id when installed. */

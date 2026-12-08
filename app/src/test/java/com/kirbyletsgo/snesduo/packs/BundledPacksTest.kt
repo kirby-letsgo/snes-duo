@@ -37,7 +37,7 @@ class BundledPacksTest {
         names = { assets.list().orEmpty().toList() },
         open = { path ->
             val name = path.removePrefix("${BundledPacks.ASSET_DIR}/")
-            if (name in brokenStreams) throw IllegalStateException("stream for $name broke")
+            check(name !in brokenStreams) { "stream for $name broke" }
             File(assets, name).inputStream()
         },
         packsDir = packsDir,
@@ -115,20 +115,24 @@ class BundledPacksTest {
         assertFalse(bundled().installNewer().skipped) // failed bundles are retried on the next start
     }
 
+    /** Zips [dir]'s files (without the sample snapshot) the way the Gradle task does. */
+    private fun zipDir(dir: File, zipFile: File) {
+        val files = dir.walkTopDown().filter { it.isFile && it.name != "sample-snapshot.json" }
+        ZipOutputStream(zipFile.outputStream()).use { zip ->
+            for (f in files) {
+                zip.putNextEntry(ZipEntry(f.relativeTo(dir).invariantSeparatorsPath))
+                f.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+    }
+
     /** The real packs, zipped the way the Gradle task does, all install. */
     @Test
     fun theRepoPacksInstall() {
         val dirs = File("../packs").listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }
         assertTrue("expected 8 packs, found ${dirs.size}", dirs.size >= 8)
-        for (dir in dirs) {
-            ZipOutputStream(File(assets, "${dir.name}.zip").outputStream()).use { zip ->
-                dir.walkTopDown().filter { it.isFile && it.name != "sample-snapshot.json" }.forEach { f ->
-                    zip.putNextEntry(ZipEntry(f.relativeTo(dir).invariantSeparatorsPath))
-                    f.inputStream().use { it.copyTo(zip) }
-                    zip.closeEntry()
-                }
-            }
-        }
+        for (dir in dirs) zipDir(dir, File(assets, "${dir.name}.zip"))
         val result = bundled().installNewer()
         assertEquals(result.failed.toString(), emptyMap<String, String>(), result.failed)
         assertEquals(dirs.map { it.name }, result.installed.sorted())
