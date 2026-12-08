@@ -4,6 +4,7 @@ project(snesduo_native_tests C CXX)
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/bsnes.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/lz4.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/lua.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/rcheevos.cmake")
 # Test-only accessors in bsnes_libretro.cpp (never defined for the Android build).
 target_compile_definitions(bsnes_core PUBLIC SD_TEST_HOOKS)
 set(ENGINE_SRC "${CMAKE_CURRENT_LIST_DIR}/../../main/cpp")
@@ -24,6 +25,10 @@ add_executable(test_resampler test_resampler.c "${ENGINE_SRC}/resampler.c")
 target_include_directories(test_resampler PRIVATE "${ENGINE_SRC}")
 target_link_libraries(test_resampler PRIVATE m)
 add_test(NAME resampler COMMAND test_resampler)
+
+add_executable(test_utf test_utf.c "${ENGINE_SRC}/sd_utf.c")
+target_include_directories(test_utf PRIVATE "${ENGINE_SRC}")
+add_test(NAME utf COMMAND test_utf)
 
 add_executable(test_rewind_ring test_rewind_ring.c "${ENGINE_SRC}/rewind.c")
 target_include_directories(test_rewind_ring PRIVATE "${ENGINE_SRC}")
@@ -51,6 +56,19 @@ add_executable(test_rewind test_rewind.c rom_builder.c rom_builder_handshake.c)
 target_link_libraries(test_rewind PRIVATE sd_host m)
 set_target_properties(test_rewind PROPERTIES LINKER_LANGUAGE CXX)
 add_test(NAME rewind COMMAND test_rewind "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+
+add_executable(test_ra_mem test_ra_mem.c rom_builder.c "${ENGINE_SRC}/sd_ra_mem.c")
+target_link_libraries(test_ra_mem PRIVATE sd_host m)
+set_target_properties(test_ra_mem PROPERTIES LINKER_LANGUAGE CXX)
+add_test(NAME ra_mem COMMAND test_ra_mem "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+
+# sd_ra against a fake server (no network): login, hash, load, unlocks, retries, softcore only.
+add_executable(test_ra test_ra.c rom_builder.c "${ENGINE_SRC}/sd_ra.c" "${ENGINE_SRC}/sd_ra_mem.c")
+target_link_libraries(test_ra PRIVATE sd_host sd_rcheevos m)
+# rhash's md5.h, to check the hash independently.
+target_include_directories(test_ra PRIVATE "${SD_RC_ROOT}/src/rhash")
+set_target_properties(test_ra PROPERTIES LINKER_LANGUAGE CXX)
+add_test(NAME ra COMMAND test_ra "${CMAKE_CURRENT_BINARY_DIR}/tmp")
 
 add_library(sd_script STATIC
   "${ENGINE_SRC}/sd_bus.c" "${ENGINE_SRC}/pack_script.c" "${ENGINE_SRC}/pack_helpers.c"
@@ -88,7 +106,8 @@ find_path(SD_JNI_INCLUDE jni.h HINTS "$ENV{JAVA_HOME}/include" NO_CACHE)
 find_path(SD_JNI_MD_INCLUDE jni_md.h
   HINTS "$ENV{JAVA_HOME}/include/linux" "$ENV{JAVA_HOME}/include/darwin" NO_CACHE)
 if(SD_JNI_INCLUDE AND SD_JNI_MD_INCLUDE)
-  add_library(sd_jni_check OBJECT "${ENGINE_SRC}/jni_core.c" "${ENGINE_SRC}/jni_script.c")
+  add_library(sd_jni_check OBJECT "${ENGINE_SRC}/jni_core.c" "${ENGINE_SRC}/jni_script.c"
+    "${ENGINE_SRC}/jni_ra.c")
   target_include_directories(sd_jni_check SYSTEM PRIVATE "${SD_JNI_INCLUDE}" "${SD_JNI_MD_INCLUDE}")
   target_include_directories(sd_jni_check PRIVATE "${ENGINE_SRC}")
   target_link_libraries(sd_jni_check PRIVATE sd_lua sd_lz4)

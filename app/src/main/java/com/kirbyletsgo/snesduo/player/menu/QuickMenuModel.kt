@@ -1,11 +1,12 @@
 package com.kirbyletsgo.snesduo.player.menu
 
 import android.view.KeyEvent
+import com.kirbyletsgo.snesduo.achievements.AchievementRow
 import com.kirbyletsgo.snesduo.player.AspectMode
 import com.kirbyletsgo.snesduo.saves.SlotInfo
 import com.kirbyletsgo.snesduo.saves.StateSlots
 
-enum class MenuPage { MAIN, SAVE, LOAD, RESET, OVERWRITE }
+enum class MenuPage { MAIN, SAVE, LOAD, RESET, OVERWRITE, ACHIEVEMENTS }
 
 sealed interface MenuItem {
     data object Resume : MenuItem
@@ -31,6 +32,13 @@ sealed interface MenuItem {
     data class ConfirmOverwrite(val slot: Int) : MenuItem
 
     data object Back : MenuItem
+
+    /** RetroAchievements items, listed only while the game has a session ([MenuValues.ra]). */
+    sealed interface Ra : MenuItem
+
+    data object Achievements : Ra
+
+    data class Achievement(val row: AchievementRow) : Ra
 }
 
 /** What the player should do after a key or tap. */
@@ -55,13 +63,17 @@ sealed interface MenuEffect {
     data object Quit : MenuEffect
 }
 
-/** The values the menu shows. [safety]: the safety states ([StateSlots.SAFETY_STATES]); saved ones can be loaded. */
+/**
+ * The values the menu shows. [safety]: the safety states ([StateSlots.SAFETY_STATES]); saved ones can be loaded.
+ * [ra]: the game's RetroAchievements, or null without a session (then no RetroAchievements items).
+ */
 data class MenuValues(
     val ffSpeed: Int,
     val aspect: AspectMode,
     val integerScale: Boolean,
     val slots: List<SlotInfo>,
-    val safety: List<SlotInfo> = emptyList()
+    val safety: List<SlotInfo> = emptyList(),
+    val ra: RaMenu? = null
 )
 
 data class QuickMenuState(val page: MenuPage, val items: List<MenuItem>, val selected: Int)
@@ -69,13 +81,15 @@ data class QuickMenuState(val page: MenuPage, val items: List<MenuItem>, val sel
 /**
  * The quick menu as a state machine: D-pad up/down move, A / D-pad centre / Enter activate, B / BACK go back (closing
  * from the main page). Taps call [select]. Setting items keep the menu open and report an effect; the player applies it
- * and sets [values] so the labels update. Main thread only.
+ * and sets [values] so the labels update (the selected item stays selected). Main thread only.
  */
 class QuickMenuModel(initial: MenuValues) {
     var values: MenuValues = initial
         set(value) {
             field = value
-            state = build(page, state.selected)
+            val current = state.items.getOrNull(state.selected)
+            val again = items(page).indexOf(current)
+            state = build(page, if (again >= 0) again else state.selected)
         }
 
     private var page = MenuPage.MAIN
@@ -116,6 +130,12 @@ class QuickMenuModel(initial: MenuValues) {
         MenuItem.ConfirmReset -> MenuEffect.Reset
         is MenuItem.ConfirmOverwrite -> confirmOverwrite(item.slot)
         MenuItem.Back -> back()
+        is MenuItem.Ra -> activateRa(item)
+    }
+
+    private fun activateRa(item: MenuItem.Ra): MenuEffect = when (item) {
+        MenuItem.Achievements -> open(MenuPage.ACHIEVEMENTS)
+        is MenuItem.Achievement -> MenuEffect.None
     }
 
     /** Saving over an occupied slot asks first (the confirm page starts on Cancel). */
@@ -168,20 +188,28 @@ class QuickMenuModel(initial: MenuValues) {
     }
 
     private fun items(page: MenuPage): List<MenuItem> = when (page) {
-        MenuPage.MAIN -> listOf(
-            MenuItem.Resume,
-            MenuItem.SaveState,
-            MenuItem.LoadState,
-            MenuItem.FastForward(values.ffSpeed),
-            MenuItem.Aspect(values.aspect),
-            MenuItem.IntegerScale(values.integerScale),
-            MenuItem.Reset,
-            MenuItem.Quit
-        )
+        MenuPage.MAIN -> mainItems()
         MenuPage.SAVE -> values.slots.map { MenuItem.Slot(it) }
         MenuPage.LOAD -> (values.slots + values.safety.filter { it.savedAt != null }).map { MenuItem.Slot(it) }
         MenuPage.RESET -> listOf(MenuItem.ConfirmReset, MenuItem.Back)
         MenuPage.OVERWRITE -> listOf(MenuItem.ConfirmOverwrite(overwriteSlot), MenuItem.Back)
+        MenuPage.ACHIEVEMENTS ->
+            values.ra?.rows.orEmpty().map { MenuItem.Achievement(it) }.ifEmpty { listOf(MenuItem.Back) }
+    }
+
+    private fun mainItems(): List<MenuItem> {
+        val ra = values.ra
+        return buildList {
+            add(MenuItem.Resume)
+            add(MenuItem.SaveState)
+            add(MenuItem.LoadState)
+            if (ra != null) add(MenuItem.Achievements)
+            add(MenuItem.FastForward(values.ffSpeed))
+            add(MenuItem.Aspect(values.aspect))
+            add(MenuItem.IntegerScale(values.integerScale))
+            add(MenuItem.Reset)
+            add(MenuItem.Quit)
+        }
     }
 
     private companion object {
@@ -198,7 +226,8 @@ class QuickMenuModel(initial: MenuValues) {
             MenuPage.SAVE to MenuItem.SaveState,
             MenuPage.LOAD to MenuItem.LoadState,
             MenuPage.RESET to MenuItem.Reset,
-            MenuPage.OVERWRITE to MenuItem.SaveState
+            MenuPage.OVERWRITE to MenuItem.SaveState,
+            MenuPage.ACHIEVEMENTS to MenuItem.Achievements
         )
     }
 }

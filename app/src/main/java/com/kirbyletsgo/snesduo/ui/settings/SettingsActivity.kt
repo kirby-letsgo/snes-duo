@@ -28,8 +28,8 @@ import com.kirbyletsgo.snesduo.ui.library.shelf.HostsShelf
 import kotlinx.coroutines.launch
 
 /**
- * Settings: global video defaults, fast-forward speed, rewind, the way to the Controls page, and whether companion
- * packs may change games.
+ * Settings: global video defaults, fast-forward speed, rewind, the way to the Controls page, RetroAchievements, and
+ * whether companion packs may change games.
  */
 class SettingsActivity :
     ComponentActivity(),
@@ -45,6 +45,7 @@ class SettingsActivity :
             onRewind = { graph.writes.launch { repo.setRewind(it) } },
             onRewindBuffer = { graph.writes.launch { repo.setRewindBufferMb(it) } },
             onControls = { startActivity(Intent(this, ControlsActivity::class.java)) },
+            onRetroAchievements = { startActivity(Intent(this, RetroAchievementsActivity::class.java)) },
             onPacksCanWrite = { graph.writes.launch { repo.setPacksCanWrite(it) } },
             onBack = ::finish
         )
@@ -64,7 +65,7 @@ class SettingsActivity :
         ControllerNav.dispatch(event) { super.dispatchKeyEvent(it) }
 }
 
-@Suppress("LongParameterList") // one callback per setting
+@Suppress("LongParameterList") // one callback per settings row (9 with RetroAchievements); all named at the call site
 class SettingsActions(
     val onAspect: (AspectMode) -> Unit,
     val onIntegerScale: (Boolean) -> Unit,
@@ -73,7 +74,9 @@ class SettingsActions(
     val onRewindBuffer: (Int) -> Unit,
     val onControls: () -> Unit,
     val onPacksCanWrite: (Boolean) -> Unit,
-    val onBack: () -> Unit
+    val onBack: () -> Unit,
+    /** Last and defaulted, so positional callers (Plan 7's tests) keep compiling. */
+    val onRetroAchievements: () -> Unit = {}
 )
 
 @Composable
@@ -105,6 +108,8 @@ fun SettingsScreen(settings: GlobalSettings, actions: SettingsActions) {
             }
             item { SectionHeader("Controller") }
             item { LinkRow("Button mapping and hotkeys", onClick = actions.onControls) }
+            item { SectionHeader("RetroAchievements") }
+            item { LinkRow("Account", onClick = actions.onRetroAchievements) }
             item { SectionHeader("Companion packs") }
             item { SwitchRow("Packs can change games", settings.packsCanWrite, actions.onPacksCanWrite) }
             item { NoteText(PACKS_CAN_WRITE_NOTE) }

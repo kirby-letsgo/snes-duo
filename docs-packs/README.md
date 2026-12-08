@@ -38,7 +38,7 @@ The eight bundled packs in `packs/` are worked examples.
 - Pages: return `ui = { navigate = "battle" }` (or `{ back = true }`) when the game changes state, usually on an `edge(...)`. After a tap the companion holds such switches for 4 seconds.
 - `update` gets `ui` (the companion's UI state, e.g. `ui.page`); it is `nil` before the first tap.
 - Budgets: 1,000,000 instructions or 25 ms per call; string/table library work, sorting, long string compares, metatable hops and metamethod calls are charged. Weak keys are ignored. Strings over 256 bytes don't convert to numbers, and a result holds at most 100,000 values.
-- Writes (`mem.write8/16/writeBytes`) work only inside the `actions.*` listed in `writes`, only to WRAM, and need `"memory-write"`, the "Packs can change games" setting, the player's yes for this game, and hardcore off. The bundled packs don't write.
+- Writes (`mem.write8/16/writeBytes`) work only inside the `actions.*` listed in `writes`, only to WRAM, and need `"memory-write"`, the "Packs can change games" setting, and the player's yes for this game. The bundled packs don't write.
 
 ## How bundled packs are installed and updated
 

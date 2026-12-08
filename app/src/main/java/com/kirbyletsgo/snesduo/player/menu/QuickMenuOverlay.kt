@@ -21,6 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.kirbyletsgo.snesduo.achievements.RaImages
+import com.kirbyletsgo.snesduo.ui.achievements.AchievementMenuRow
+import com.kirbyletsgo.snesduo.ui.achievements.AchievementsHeader
 
 private const val SCRIM_ALPHA = 0.6f
 
@@ -29,7 +32,13 @@ private const val SCRIM_ALPHA = 0.6f
  * a dialog, so they keep reaching it); rows can also be tapped.
  */
 @Composable
-fun QuickMenuOverlay(state: QuickMenuState, label: (MenuItem) -> String, onTap: (Int) -> Unit) {
+fun QuickMenuOverlay(
+    state: QuickMenuState,
+    label: (MenuItem) -> String,
+    onTap: (Int) -> Unit,
+    ra: RaMenu? = null,
+    images: RaImages? = null
+) {
     val list = rememberLazyListState()
     LaunchedEffect(state.page, state.selected) { list.animateScrollToItem(state.selected) }
     Box(
@@ -47,9 +56,15 @@ fun QuickMenuOverlay(state: QuickMenuState, label: (MenuItem) -> String, onTap: 
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
                 )
+                if (state.page == MenuPage.ACHIEVEMENTS && ra != null) AchievementsHeader(ra.summary, ra.presence)
                 LazyColumn(state = list) {
                     itemsIndexed(state.items) { index, item ->
-                        MenuRow(label(item), selected = index == state.selected) { onTap(index) }
+                        val selected = index == state.selected
+                        if (item is MenuItem.Achievement) {
+                            AchievementMenuRow(item.row, selected, images) { onTap(index) }
+                        } else {
+                            MenuRow(label(item), selected) { onTap(index) }
+                        }
                     }
                 }
             }

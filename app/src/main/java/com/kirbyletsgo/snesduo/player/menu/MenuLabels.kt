@@ -10,6 +10,7 @@ object MenuLabels {
         MenuPage.LOAD -> "Load state"
         MenuPage.RESET -> "Reset the game?"
         MenuPage.OVERWRITE -> "Overwrite this slot?"
+        MenuPage.ACHIEVEMENTS -> "Achievements"
     }
 
     fun label(item: MenuItem, format: (Long) -> String): String = when (item) {
@@ -23,6 +24,7 @@ object MenuLabels {
         MenuItem.Quit -> "Quit"
         MenuItem.ConfirmReset, is MenuItem.ConfirmOverwrite, MenuItem.Back -> confirmLabel(item)
         is MenuItem.Slot -> slotName(item.info.slot) + " — " + (item.info.savedAt?.let(format) ?: "empty")
+        is MenuItem.Ra -> raLabel(item)
     }
 
     fun slotName(slot: Int) = when (slot) {
@@ -33,6 +35,11 @@ object MenuLabels {
 
     /** How the safety state ([StateSlots.SAFETY]) is called in the menu and notices. */
     const val SAFETY_NAME = "Before a pack changed the game"
+
+    private fun raLabel(item: MenuItem.Ra): String = when (item) {
+        MenuItem.Achievements -> "Achievements"
+        is MenuItem.Achievement -> item.row.title
+    }
 
     private fun confirmLabel(item: MenuItem): String = when (item) {
         MenuItem.ConfirmReset -> "Reset (unsaved progress is lost)"

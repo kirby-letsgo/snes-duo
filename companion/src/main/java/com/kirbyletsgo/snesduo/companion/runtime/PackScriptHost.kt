@@ -36,7 +36,7 @@ interface PackScriptHost {
     fun unload()
 }
 
-/** Whether an action may change game memory right now (decided by the app: manifest, setting, consent, hardcore). */
+/** Whether an action may change game memory right now (decided by the app: manifest, setting, consent). */
 sealed interface WriteDecision {
     data object Allowed : WriteDecision
 

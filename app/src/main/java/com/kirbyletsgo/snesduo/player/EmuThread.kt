@@ -35,8 +35,10 @@ interface EmuEvents {
  * between frames, writes the battery save when it changes and when paused, and unloads the game (writing the save
  * again) when [quit] is called. All NativeCore and AudioOut calls happen on this thread: it reads
  * [InputMapper.fastForward] and [InputMapper.rewind] each frame and applies the speed and mute itself.
- * [rewindBufferMb] is the rewind history's memory budget; 0 turns rewind off.
+ * [rewindBufferMb] is the rewind history's memory budget; 0 turns rewind off. [achievements] runs after every frame
+ * and while paused (GameSession), and is closed before the game unloads.
  */
+@Suppress("LongParameterList") // all but the first five have defaults
 class EmuThread(
     private val romPath: String,
     private val saveDir: File,
@@ -45,7 +47,9 @@ class EmuThread(
     private val events: EmuEvents,
     private val rewindBufferMb: Int = 0,
     /** The companion pack's script, run between frames ([GameSession]); null without a companion. */
-    private val companion: CompanionRuntime? = null
+    private val companion: CompanionRuntime? = null,
+    /** RetroAchievements for this game ([GameSession]); null when not logged in. */
+    private val achievements: AchievementRuntime? = null
 ) : Thread("emu") {
     @Volatile private var running = true
 
@@ -85,6 +89,7 @@ class EmuThread(
                 failPendingCommands()
             }
         } finally {
+            runCatching { achievements?.close() } // idempotent: covers a game that never started
             events.onExit()
         }
     }
@@ -131,8 +136,11 @@ class EmuThread(
             batterySave = SaveFolders.batterySave(saveDir, File(romPath)),
             companion = companion,
             onCompanionError = events::onNotice,
-            onSafetySaved = { events.onNotice(SAFETY_NOTICE) }
+            onSafetySaved = { events.onNotice(SAFETY_NOTICE) },
+            achievements = achievements,
+            onAchievementsError = events::onNotice
         )
+        session.startAchievements(romPath)
         var created: AudioOut? = null
         try {
             val audio = AudioOut().also { created = it }

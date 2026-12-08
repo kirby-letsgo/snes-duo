@@ -27,7 +27,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONTokener
@@ -43,7 +42,7 @@ import org.json.JSONTokener
  * The emulation thread unloads the script when the game ends. The owner MUST call [close] from its onDestroy.
  *
  * Pack writes ([consent]; without it every write is refused): the running copy's permission, the setting, the
- * player's answer for the copy's fingerprint and hardcore decide each action ([PackWriteAccess]). An action that
+ * player's answer for the copy's fingerprint decide each action ([PackWriteAccess]). An action that
  * needs the player's answer waits while [ConsentSources.ask] shows the question.
  */
 @Suppress("LongParameterList") // the last two are test seams
@@ -169,7 +168,7 @@ class CompanionSession(
         val sources = consent ?: return
         val manifest = ready.pack.manifest
         val target = WriteTarget(game.crc32, manifest.id, ready.fingerprint, manifest.canWriteMemory)
-        val access = PackWriteAccess(target, sources.settingOn, sources.store, sources.hardcore)
+        val access = PackWriteAccess(target, sources.settingOn, sources.store)
         val warning = ConsentText.warning(manifest.match(game.crc32, game.headerTitle), ready.byTitle)
         writer = Writer(manifest.name, target, warning, access)
         decisionKnown = false
@@ -184,15 +183,8 @@ class CompanionSession(
         }
     }
 
-    /**
-     * What the runtime asks before each action (emulation thread). Hardcore is read here directly, so it refuses
-     * writes from the moment it's on rather than once the decision flow catches up.
-     */
-    private fun currentDecision(): WriteDecision {
-        val d = decision
-        val noPermission = d == WriteDecision.Denied(WritePolicy.NO_PERMISSION)
-        return if (!noPermission && consent?.hardcore?.value == true) WriteDecision.Denied(WritePolicy.HARDCORE) else d
-    }
+    /** What the runtime asks before each action (emulation thread): the latest decision from [PackWriteAccess]. */
+    private fun currentDecision(): WriteDecision = decision
 
     /** The runtime holds actions for an answer about [packId]: ask the player once. Main thread. */
     private fun askPlayer(packId: String) {
@@ -272,8 +264,6 @@ class ConsentSources(
     /** Settings › Packs can change games. */
     val settingOn: Flow<Boolean>,
     val store: ConsentStore,
-    /** RetroAchievements hardcore for the running game; read directly before each action too. */
-    val hardcore: StateFlow<Boolean>,
     /**
      * Shows [ConsentRequest] (main thread) and calls its answer once; one that can't be shown is answered
      * [ConsentAnswer.NOT_NOW]. While a question is showing, another may be dropped: the one on screen answers for
