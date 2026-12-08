@@ -37,6 +37,11 @@
             android:exported="false" />
 
         <activity
+            android:name=".ui.settings.RetroAchievementsActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation"
+            android:exported="false" />
+
+        <activity
             android:name=".ui.settings.GameSettingsActivity"
             android:configChanges="keyboard|keyboardHidden|navigation"
             android:exported="false" />
