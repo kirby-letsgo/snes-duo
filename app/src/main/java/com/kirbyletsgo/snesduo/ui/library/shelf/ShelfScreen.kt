@@ -49,6 +49,8 @@ import com.kirbyletsgo.snesduo.ui.ButtonHint
 import com.kirbyletsgo.snesduo.ui.FocusRingWidth
 import com.kirbyletsgo.snesduo.ui.companion.DELETE_PACK_NOTE
 import com.kirbyletsgo.snesduo.ui.companion.IMPORT_PACK_LABEL
+import com.kirbyletsgo.snesduo.ui.cover.CoverImage
+import com.kirbyletsgo.snesduo.ui.cover.CoverLetter
 import com.kirbyletsgo.snesduo.ui.library.LibraryItem
 import com.kirbyletsgo.snesduo.ui.settings.SectionHeader
 import kotlinx.coroutines.flow.first
@@ -150,7 +152,7 @@ private fun GameDetails(item: LibraryItem.Game, details: ShelfDetails?, clock: S
         val coverWidth = if (maxWidth >= WideLayout) 200.dp else 150.dp
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.weight(1f).fillMaxWidth()) {
-                CoverSlot(item.title, Modifier.width(coverWidth).aspectRatio(COVER_ASPECT))
+                CoverSlot(item.title, item.game.coverPath, Modifier.width(coverWidth).aspectRatio(COVER_ASPECT))
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -190,18 +192,10 @@ private fun Fact(label: String, value: String) {
     }
 }
 
-/** Where the cover art goes (Plan 7 fills it from GameEntity.coverPath); until then the title's first letter. */
+/** The selected game's cover (Plan 7), or the title's first letter when it has none. */
 @Composable
-private fun CoverSlot(title: String, modifier: Modifier) {
-    Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                title.trim().take(1).uppercase().ifEmpty { "?" },
-                style = MaterialTheme.typography.displayMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
+private fun CoverSlot(title: String, coverPath: String?, modifier: Modifier) {
+    CoverImage(coverPath, title, 200.dp, modifier) { CoverLetter(title, modifier) }
 }
 
 /** The companion-pack line; a tap changes the pack (X does the same from the controller). */

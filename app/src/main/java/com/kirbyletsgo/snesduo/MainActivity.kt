@@ -23,6 +23,7 @@ import com.kirbyletsgo.snesduo.player.PlayerActivity
 import com.kirbyletsgo.snesduo.player.RunningGame
 import com.kirbyletsgo.snesduo.ui.ControllerNav
 import com.kirbyletsgo.snesduo.ui.companion.CompanionPackActivity
+import com.kirbyletsgo.snesduo.ui.cover.CoverActivity
 import com.kirbyletsgo.snesduo.ui.library.LibraryActions
 import com.kirbyletsgo.snesduo.ui.library.LibraryApp
 import com.kirbyletsgo.snesduo.ui.library.LibraryViewModel
@@ -61,7 +62,8 @@ class MainActivity :
             onCompanionPack = ::openCompanionPack,
             onSettings = { startActivity(Intent(this, SettingsActivity::class.java)) },
             onSelect = graph.shelf::select,
-            onFolders = graph.shelf::closeChooser
+            onFolders = graph.shelf::closeChooser,
+            onCover = { startActivity(CoverActivity.intent(this, it.crc32)) }
         )
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {

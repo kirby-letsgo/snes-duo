@@ -3,6 +3,7 @@ package com.kirbyletsgo.snesduo.ui.library
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -23,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,8 +53,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +75,8 @@ import com.kirbyletsgo.snesduo.ui.ControllerDialog
 import com.kirbyletsgo.snesduo.ui.DialogButton
 import com.kirbyletsgo.snesduo.ui.FocusRingWidth
 import com.kirbyletsgo.snesduo.ui.NavButton
+import com.kirbyletsgo.snesduo.ui.cover.CardCoverSize
+import com.kirbyletsgo.snesduo.ui.cover.rememberCover
 import kotlinx.coroutines.flow.Flow
 
 private const val CARTRIDGE_ASPECT = 1.4f
@@ -81,6 +87,15 @@ private val LabelPadding = 14.dp
 /** The slot in a cartridge's top-right corner for the ⋮ menu (its touch target) or the ! badge, and its inset. */
 private val CornerSlot = 48.dp
 private val CornerInset = 4.dp
+
+/** Inset of a cover from the card's edge, so the focus ring stays clear of the art. */
+private val CoverInset = 6.dp
+
+/** Opacity of the disc behind the ⋮ on a cover. */
+private const val MENU_SCRIM_ALPHA = 0.6f
+
+/** A game's ⋮ menu (and X): its companion pack, settings and cover pages. Unreadable files have none. */
+private class GameMenu(val onGameSettings: () -> Unit, val onCompanionPack: () -> Unit, val onCover: () -> Unit)
 
 /** The library and its folders page. [busy] is true while a game is being prepared. */
 @Composable
@@ -295,8 +310,11 @@ private fun GridCartridge(
             item,
             onTap = { focused -> tap(focused) { actions.onPlay(item.game) } },
             onInfo = { onInfo(item.game) },
-            onGameSettings = { actions.onGameSettings(item.game) },
-            onCompanionPack = { actions.onCompanionPack(item.game) },
+            menu = GameMenu(
+                onGameSettings = { actions.onGameSettings(item.game) },
+                onCompanionPack = { actions.onCompanionPack(item.game) },
+                onCover = { actions.onCover(item.game) }
+            ),
             onSelected = { actions.onSelect(item) },
             modifier = cell
         )
@@ -306,8 +324,7 @@ private fun GridCartridge(
                 item,
                 onTap = { focused -> tap(focused, show) },
                 onInfo = show,
-                onGameSettings = null,
-                onCompanionPack = null,
+                menu = null,
                 onSelected = { actions.onSelect(item) },
                 modifier = cell
             )
@@ -319,18 +336,17 @@ private fun GridCartridge(
  * A cartridge label: title and region. A plays; a tap plays too, or on two screens first selects ([onTap] decides);
  * Y, or the ⋮ menu on touch, shows details; X opens the companion pack. The focused cartridge is the library's
  * selection ([onSelected]) and gets a thick ring. Unreadable files get a ! badge and explain themselves instead.
+ * With a cover the art fills the label ([CartridgeFace]).
  */
 @Composable
 private fun Cartridge(
     item: LibraryItem,
     onTap: (focused: Boolean) -> Unit,
     onInfo: () -> Unit,
-    onGameSettings: (() -> Unit)?,
-    onCompanionPack: (() -> Unit)?,
+    menu: GameMenu?,
     onSelected: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val error = item is LibraryItem.Unreadable
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val select by rememberUpdatedState(onSelected)
@@ -345,46 +361,80 @@ private fun Cartridge(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(CARTRIDGE_ASPECT)
-            .onPreviewKeyEvent { event -> cartridgeKey(event.nativeKeyEvent, onInfo, onCompanionPack) }
+            .onPreviewKeyEvent { event -> cartridgeKey(event.nativeKeyEvent, onInfo, menu?.onCompanionPack) }
     ) {
-        Column(Modifier.fillMaxSize().padding(start = LabelPadding, bottom = LabelPadding)) {
-            // The title and the corner slot share a row, so a long title wraps short of the ⋮ instead of running
-            // under it, and every title starts at the same height.
-            Row(Modifier.fillMaxWidth().weight(1f)) {
-                Text(
-                    item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(top = LabelPadding).testTag(CartridgeTags.TITLE)
-                )
-                Box(
-                    Modifier.padding(top = CornerInset, end = CornerInset).size(CornerSlot),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (error) {
-                        Text(
-                            "!",
-                            color = colors.error,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    } else {
-                        InfoMenu(onInfo, onGameSettings, onCompanionPack)
-                    }
+        CartridgeFace(item, onInfo, menu)
+    }
+}
+
+/** The cover when the game has one (decoded off the main thread), else the text label. */
+@Composable
+private fun CartridgeFace(item: LibraryItem, onInfo: () -> Unit, menu: GameMenu?) {
+    val image = rememberCover((item as? LibraryItem.Game)?.game?.coverPath, CardCoverSize)
+    if (image != null) CoverFace(item, image, onInfo, menu) else TextFace(item, onInfo, menu)
+}
+
+/** The box art fills the label; the ⋮ sits in a dark disc in the corner. The title is the image's description. */
+@Composable
+private fun CoverFace(item: LibraryItem, image: ImageBitmap, onInfo: () -> Unit, menu: GameMenu?) {
+    Box(Modifier.fillMaxSize()) {
+        Image(
+            image,
+            contentDescription = item.title,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().padding(CoverInset)
+        )
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.scrim.copy(alpha = MENU_SCRIM_ALPHA),
+            modifier = Modifier.align(Alignment.TopEnd).padding(CornerInset).size(CornerSlot)
+        ) {
+            InfoMenu(onInfo, menu)
+        }
+    }
+}
+
+@Composable
+private fun TextFace(item: LibraryItem, onInfo: () -> Unit, menu: GameMenu?) {
+    val error = item is LibraryItem.Unreadable
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().padding(start = LabelPadding, bottom = LabelPadding)) {
+        // The title and the corner slot share a row, so a long title wraps short of the ⋮ instead of running
+        // under it, and every title starts at the same height.
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+            Text(
+                item.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(top = LabelPadding).testTag(CartridgeTags.TITLE)
+            )
+            Box(
+                Modifier.padding(top = CornerInset, end = CornerInset).size(CornerSlot),
+                contentAlignment = Alignment.Center
+            ) {
+                if (error) {
+                    Text(
+                        "!",
+                        color = colors.error,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    InfoMenu(onInfo, menu)
                 }
             }
-            // The region line spans the full width along the bottom.
-            Text(
-                item.subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (error) colors.error else colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp, end = LabelPadding).testTag(CartridgeTags.SUBTITLE)
-            )
         }
+        // The region line spans the full width along the bottom.
+        Text(
+            item.subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (error) colors.error else colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp, end = LabelPadding).testTag(CartridgeTags.SUBTITLE)
+        )
     }
 }
 
@@ -408,7 +458,7 @@ internal object CartridgeTags {
 
 /** The touch-only ⋮ menu, filling the cartridge's corner slot; the D-pad skips it (Y and X open the same choices). */
 @Composable
-private fun InfoMenu(onInfo: () -> Unit, onGameSettings: (() -> Unit)?, onCompanionPack: (() -> Unit)?) {
+private fun InfoMenu(onInfo: () -> Unit, menu: GameMenu?) {
     var open by remember { mutableStateOf(false) }
     TextButton(
         onClick = { open = true },
@@ -416,22 +466,18 @@ private fun InfoMenu(onInfo: () -> Unit, onGameSettings: (() -> Unit)?, onCompan
         modifier = Modifier.fillMaxSize().focusProperties { canFocus = false }.testTag(CartridgeTags.MENU)
     ) { Text("⋮") }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        if (onCompanionPack != null) {
-            DropdownMenuItem(text = { Text("Companion pack") }, onClick = {
+        val entry: @Composable (String, () -> Unit) -> Unit = { label, action ->
+            DropdownMenuItem(text = { Text(label) }, onClick = {
                 open = false
-                onCompanionPack()
+                action()
             })
         }
-        if (onGameSettings != null) {
-            DropdownMenuItem(text = { Text("Game settings") }, onClick = {
-                open = false
-                onGameSettings()
-            })
+        if (menu != null) {
+            entry("Companion pack", menu.onCompanionPack)
+            entry("Game settings", menu.onGameSettings)
+            entry("Cover", menu.onCover)
         }
-        DropdownMenuItem(text = { Text("Game info") }, onClick = {
-            open = false
-            onInfo()
-        })
+        entry("Game info", onInfo)
     }
 }
 
