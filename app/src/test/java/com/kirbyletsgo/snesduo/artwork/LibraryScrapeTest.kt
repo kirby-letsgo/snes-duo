@@ -294,4 +294,16 @@ class LibraryScrapeTest {
             runBlocking { finder().fromFolderOnly(dao.game(1)!!) }
         )
     }
+
+    @Test fun `a cover picked while the rom is being read spends no ScreenScraper quota`() {
+        addGame(1, "a.sfc", rom)
+        http.replies += jeuInfos(box)
+        http.replies += HttpReply(200, byteArrayOf(9))
+        roms.onOpen = { runBlocking { covers.store(1, byteArrayOf(7)) } }
+        val progress = run()
+        assertTrue(http.urls.isEmpty())
+        assertEquals(1, progress.done)
+        assertEquals(0, progress.found)
+        assertArrayEquals(byteArrayOf(7), coverBytes(1))
+    }
 }

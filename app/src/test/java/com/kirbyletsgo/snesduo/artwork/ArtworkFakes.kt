@@ -16,9 +16,15 @@ import java.util.zip.ZipOutputStream
 class MapRomSource : RomSource {
     val files = mutableMapOf<String, ByteArray>()
 
+    /** Runs as each file is opened (on an IO thread), e.g. to change a game mid-lookup. */
+    @Volatile var onOpen: () -> Unit = {}
+
     override fun list(folderUri: String): List<RomDocument> = emptyList()
 
-    override fun open(fileUri: String): InputStream = ByteArrayInputStream(files[fileUri] ?: throw IOException("gone"))
+    override fun open(fileUri: String): InputStream {
+        onOpen()
+        return ByteArrayInputStream(files[fileUri] ?: throw IOException("gone"))
+    }
 }
 
 class MapArtworkSource : ArtworkFolderSource {
