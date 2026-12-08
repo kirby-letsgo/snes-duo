@@ -8,6 +8,7 @@ import com.kirbyletsgo.snesduo.library.db.LibraryDatabase
 import com.kirbyletsgo.snesduo.library.scan.LibraryScanner
 import com.kirbyletsgo.snesduo.library.scan.RomFolders
 import com.kirbyletsgo.snesduo.library.scan.SafRomSource
+import com.kirbyletsgo.snesduo.packs.BundledPacks
 import com.kirbyletsgo.snesduo.packs.PackLibrary
 import com.kirbyletsgo.snesduo.player.PlayerSessions
 import com.kirbyletsgo.snesduo.settings.ConsentStore
@@ -20,15 +21,20 @@ import com.kirbyletsgo.snesduo.ui.library.shelf.LibraryShelf
 import java.io.File
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 class SnesDuoApp : Application() {
     val graph: AppGraph by lazy { AppGraph(this) }
 
     override fun onCreate() {
         super.onCreate()
+        // Before the sweep below: it calls into graph.packs, which waits for this install.
+        graph.installBundledPacks()
         // Pack copies left by the last run (no session exists yet). Off the main thread; a failure is only clutter.
         graph.writes.launch(Dispatchers.IO) { runCatching { graph.packs.sweep() } }
         // The second screen over our non-player screens; closed while a game runs or is starting.
@@ -72,15 +78,46 @@ class AppGraph(private val app: Application) {
         }
     }
 
+    private val packsDir: File get() = File(app.filesDir, "packs")
+
+    /** The APK's packs (Decision 7). One instance, so the startup install and a reinstall share its lock. */
+    private val bundledPacks: BundledPacks by lazy {
+        BundledPacks.fromAssets(
+            app,
+            packsDir,
+            File(app.cacheDir, "pack-bundled"),
+            File(app.filesDir, "bundled-packs.json")
+        )
+    }
+
+    /** The bundled-pack install, started once per process; [packs] waits for it. Never fails. */
+    private val bundledInstall: Deferred<BundledPacks.Result> by lazy {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).async {
+            runCatching {
+                bundledPacks.installNewer()
+            }.getOrElse { e ->
+                Log.w("BundledPacks", "Bundled pack install failed", e)
+                BundledPacks.Result(emptyList(), mapOf("all" to (e.message ?: e.javaClass.simpleName)))
+            }
+        }
+    }
+
     /** Installed companion packs and their per-game data. Does file IO: call off the main thread. */
     val packs: PackLibrary by lazy {
         PackLibrary(
-            packsDir = File(app.filesDir, "packs"),
+            packsDir = packsDir,
             dataDir = File(app.filesDir, "pack-data"),
             cacheDir = File(app.cacheDir, "pack-import"),
             // Not in the cache: Android may clear that while a game runs from it.
-            runDir = File(app.noBackupFilesDir, "pack-run")
+            runDir = File(app.noBackupFilesDir, "pack-run"),
+            awaitBundled = { runBlocking { bundledInstall.await() } },
+            bundledReinstall = { id -> bundledPacks.reinstall(id) }
         )
+    }
+
+    /** Starts the bundled-pack install in the background (from [SnesDuoApp.onCreate]). */
+    fun installBundledPacks() {
+        bundledInstall.start()
     }
 
     /** Main-thread scope for app-scoped UI work (the shelf); lives as long as the process. */

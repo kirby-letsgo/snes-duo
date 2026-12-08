@@ -57,6 +57,8 @@ android {
             test.systemProperty("snesduo.recordScreenshots", project.findProperty("recordScreenshots") != null)
             // A file tree, not inputs.dir: the folder may not exist yet before the first recording.
             test.inputs.files(fileTree("src/test/screenshots")).withPropertyName("screenshots")
+            // BundledPacksTest reads the repo's packs/ folder.
+            test.inputs.files(fileTree("../packs")).withPropertyName("bundledPacks")
         }
     }
     // The instrumented NativePackScriptHost test reads the demo pack from its test APK's assets.

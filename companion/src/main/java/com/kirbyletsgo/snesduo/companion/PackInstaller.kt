@@ -26,6 +26,20 @@ object PackInstaller {
         val maxTotalBytes: Long = 64L * 1024 * 1024
     )
 
+    /** Decides, under the install lock, whether a freshly extracted and valid pack replaces what is installed. */
+    fun interface ReplacePolicy {
+        /**
+         * [existingDir]/[existing]: the installed pack with the incoming id (both null when none, [existing] null
+         * when its manifest can't be read); [incomingDir]/[incoming]: the extracted pack about to be swapped in.
+         */
+        fun shouldReplace(
+            existingDir: File?,
+            existing: PackManifest?,
+            incomingDir: File,
+            incoming: PackManifest
+        ): Boolean
+    }
+
     /** Serializes installs and [recoverStale] (in this process): two installs never swap the same folder at once. */
     private val lock = Any()
 
@@ -36,14 +50,24 @@ object PackInstaller {
     /** Android 14+'s ZipPathValidator rejects ".." and absolute entry names itself, with this message. */
     private const val ANDROID_UNSAFE_PATH = "Invalid zip entry path"
 
-    @Suppress("TooGenericExceptionCaught") // a malformed zip may throw anything; installFailure() sorts it out
-    fun install(zipFile: File, packsDir: File, limits: Limits = Limits()): PackManifest = synchronized(lock) {
-        try {
-            installLocked(zipFile, packsDir, limits)
-        } catch (e: Throwable) {
-            throw installFailure(e)
+    fun install(zipFile: File, packsDir: File, limits: Limits = Limits()): PackManifest =
+        installIf(zipFile, packsDir, limits) { _, _, _, _ -> true }
+            ?: throw InstallException("Couldn't install the pack")
+
+    /**
+     * [install], except that [replace] decides, while the install lock is held, whether the pack replaces the
+     * installed one with its id. Returns null (and changes nothing) when it says no. A throwing [replace] is an
+     * [InstallException], like any other failure.
+     */
+    @Suppress("TooGenericExceptionCaught") // a malformed zip or a policy may throw anything; see installFailure()
+    fun installIf(zipFile: File, packsDir: File, limits: Limits = Limits(), replace: ReplacePolicy): PackManifest? =
+        synchronized(lock) {
+            try {
+                installLocked(zipFile, packsDir, limits, replace)
+            } catch (e: Throwable) {
+                throw installFailure(e)
+            }
         }
-    }
 
     /**
      * Cleans up after an install that was interrupted (process killed): removes leftover `.tmp-*` folders, and puts
@@ -104,7 +128,7 @@ object PackInstaller {
         else -> InstallException("Couldn't read the pack (${e.message ?: e.javaClass.simpleName})", e)
     }
 
-    private fun installLocked(zipFile: File, packsDir: File, limits: Limits): PackManifest {
+    private fun installLocked(zipFile: File, packsDir: File, limits: Limits, replace: ReplacePolicy): PackManifest? {
         packsDir.mkdirs()
         recoverStale(packsDir)
         val temp = File(packsDir, "$TEMP_PREFIX${UUID.randomUUID()}")
@@ -116,7 +140,13 @@ object PackInstaller {
                 is PackLoader.Result.Ok -> result.pack
                 is PackLoader.Result.Failed -> refuse("${result.problem.file}: ${result.problem.message}")
             }
-            swapIn(root, File(packsDir, pack.manifest.id))
+            val target = File(packsDir, pack.manifest.id)
+            val existingDir = target.takeIf { it.isDirectory }
+            val existing = existingDir?.let { dir ->
+                runCatching { PackManifest.parse(File(dir, "manifest.json").readText()) }.getOrNull()
+            }
+            if (!replace.shouldReplace(existingDir, existing, root, pack.manifest)) return null
+            swapIn(root, target)
             return pack.manifest
         } finally {
             temp.deleteRecursively()
