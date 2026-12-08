@@ -62,6 +62,7 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["appLabel"] = "SNES Duo"
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField(
             "String",
@@ -102,6 +103,9 @@ android {
         debug {
             signingConfigs.findByName("sharedDebug")?.let { signingConfig = it }
             versionNameSuffix = "-dev"
+            // Installs beside the release (Plan 8): com.kirbyletsgo.snesduo.debug, "SNES Duo (debug)".
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "SNES Duo (debug)"
         }
         release {
             // R8 (Plan 8). The JNI keep rules live with the native code, in engine/consumer-rules.pro.

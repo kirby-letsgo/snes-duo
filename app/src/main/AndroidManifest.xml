@@ -7,7 +7,7 @@
     <application
         android:name=".SnesDuoApp"
         android:allowBackup="false"
-        android:label="SNES Duo"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
