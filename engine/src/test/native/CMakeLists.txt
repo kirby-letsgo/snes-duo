@@ -25,6 +25,10 @@ target_include_directories(test_resampler PRIVATE "${ENGINE_SRC}")
 target_link_libraries(test_resampler PRIVATE m)
 add_test(NAME resampler COMMAND test_resampler)
 
+add_executable(test_utf test_utf.c "${ENGINE_SRC}/sd_utf.c")
+target_include_directories(test_utf PRIVATE "${ENGINE_SRC}")
+add_test(NAME utf COMMAND test_utf)
+
 add_executable(test_rewind_ring test_rewind_ring.c "${ENGINE_SRC}/rewind.c")
 target_include_directories(test_rewind_ring PRIVATE "${ENGINE_SRC}")
 target_link_libraries(test_rewind_ring PRIVATE sd_lz4)

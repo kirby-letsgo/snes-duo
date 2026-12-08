@@ -40,3 +40,61 @@ size_t sd_utf16_to_utf8(const uint16_t *in, size_t n, char *out) {
   }
   return len;
 }
+
+/* Length of the well-formed UTF-8 sequence at [s] ([n] bytes left) with its code point in *cp;
+ * 0 when it is malformed. */
+static size_t utf8_sequence(const unsigned char *s, size_t n, uint32_t *cp) {
+  unsigned char b = s[0];
+  size_t len;
+  uint32_t min;
+  if (b < 0x80) {
+    *cp = b;
+    return 1;
+  }
+  if (b >= 0xC2 && b <= 0xDF) {
+    len = 2;
+    *cp = b & 0x1Fu;
+    min = 0x80;
+  } else if (b >= 0xE0 && b <= 0xEF) {
+    len = 3;
+    *cp = b & 0x0Fu;
+    min = 0x800;
+  } else if (b >= 0xF0 && b <= 0xF4) {
+    len = 4;
+    *cp = b & 0x07u;
+    min = 0x10000;
+  } else {
+    return 0;
+  }
+  if (len > n) return 0;
+  for (size_t i = 1; i < len; i++) {
+    if ((s[i] & 0xC0u) != 0x80u) return 0;
+    *cp = (*cp << 6) | (s[i] & 0x3Fu);
+  }
+  if (*cp < min || *cp > 0x10FFFFu || (*cp >= 0xD800u && *cp <= 0xDFFFu)) return 0;
+  return len;
+}
+
+size_t sd_utf8_to_utf16(const char *in, size_t n, uint16_t *out) {
+  const unsigned char *s = (const unsigned char *)in;
+  size_t i = 0;
+  size_t w = 0;
+  while (i < n) {
+    uint32_t cp = 0;
+    size_t len = utf8_sequence(s + i, n - i, &cp);
+    if (len == 0) {
+      out[w++] = 0xFFFDu;
+      i++;
+      continue;
+    }
+    i += len;
+    if (cp >= 0x10000u) {
+      cp -= 0x10000u;
+      out[w++] = (uint16_t)(0xD800u | (cp >> 10));
+      out[w++] = (uint16_t)(0xDC00u | (cp & 0x3FFu));
+    } else {
+      out[w++] = (uint16_t)cp;
+    }
+  }
+  return w;
+}
