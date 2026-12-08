@@ -53,6 +53,7 @@ class SettingsActivity :
     private var showLogin by mutableStateOf(false)
     private var loginBusy by mutableStateOf(false)
     private var loginError by mutableStateOf<String?>(null)
+    private var artworkError by mutableStateOf<String?>(null)
 
     private val pickArtworkFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) graph.writes.launch { setArtworkFolder(uri) }
@@ -81,7 +82,8 @@ class SettingsActivity :
                 val login by graph.scraperLogin.user.collectAsStateWithLifecycle()
                 LaunchedEffect(Unit) { withContext(Dispatchers.IO) { graph.scraperLogin.load() } }
                 settings?.let { s ->
-                    val scraping = ScrapingUi(graph.hasScreenScraper, login?.ssid, scrape, scrapingActions(s))
+                    val scraping =
+                        ScrapingUi(graph.hasScreenScraper, login?.ssid, scrape, scrapingActions(s), artworkError)
                     SettingsScreen(s, actions, scraping)
                 }
                 if (showLogin) {
@@ -106,15 +108,23 @@ class SettingsActivity :
     /** Uses [uri] as the artwork folder; the previous one's read grant goes unless something still uses it. */
     private suspend fun setArtworkFolder(uri: Uri) {
         val previous = graph.settings.current().artworkFolder
-        val name = withContext(Dispatchers.IO) {
-            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            graph.romSource.folderName(uri)
+        val name = try {
+            withContext(Dispatchers.IO) {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                graph.romSource.folderName(uri)
+            }
+        } catch (ignored: SecurityException) {
+            // The picker's grant can't be kept (some providers refuse persistable grants): say so, keep the old one.
+            artworkError = ScrapingTexts.FOLDER_NOT_GRANTED
+            return
         }
+        artworkError = null
         graph.settings.setArtworkFolder(uri.toString(), name)
         previous?.let { releaseArtworkGrant(it) }
     }
 
     private fun clearArtworkFolder(uri: String) {
+        artworkError = null
         graph.writes.launch {
             graph.settings.setArtworkFolder(null, null)
             releaseArtworkGrant(uri)

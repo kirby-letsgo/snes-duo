@@ -1,6 +1,12 @@
 package com.kirbyletsgo.snesduo.ui.settings
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.kirbyletsgo.snesduo.artwork.ScrapeProgress
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
 
@@ -9,7 +15,9 @@ class ScrapingUi(
     val screenScraper: Boolean,
     val account: String?,
     val progress: ScrapeProgress,
-    val actions: ScrapingActions
+    val actions: ScrapingActions,
+    /** Why the last folder picked couldn't be used, shown under the Artwork folder row; null when fine. */
+    val folderError: String? = null
 )
 
 class ScrapingActions(
@@ -24,6 +32,8 @@ class ScrapingActions(
 object ScrapingTexts {
     const val NOTHING_TO_SCRAPE = "Choose an artwork folder to look for covers."
     const val NOTHING_LEFT = "No games are waiting for a cover. Reset one on its Cover page to look again."
+    const val FOLDER_NOT_GRANTED =
+        "SNES Duo couldn't keep access to that folder. Pick it again, or choose another folder."
     const val LOGIN_NOT_SAVED = "Couldn't store the login on this device. Try again"
     const val ACCOUNT_NOTE =
         "Optional. A free ScreenScraper account gives a bigger daily quota. Its password is stored encrypted on " +
@@ -66,6 +76,7 @@ fun LazyListScope.scrapingSection(settings: GlobalSettings, ui: ScrapingUi) {
             onClick = ui.actions.onPickFolder
         )
     }
+    ui.folderError?.let { text -> item { ErrorText(text) } }
     if (ui.screenScraper) {
         item {
             ValueRow(
@@ -86,4 +97,15 @@ fun LazyListScope.scrapingSection(settings: GlobalSettings, ui: ScrapingUi) {
         }
     }
     ScrapingTexts.summary(ui.progress)?.let { text -> item { NoteText(text) } }
+}
+
+/** Like [NoteText], in the error colour. */
+@Composable
+private fun ErrorText(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+    )
 }

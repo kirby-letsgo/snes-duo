@@ -26,13 +26,13 @@ class ScrapingSectionTest {
     private val settingsActions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {})
     private val scrapingActions = ScrapingActions({}, {}, {}, {}, {}, {})
 
-    private fun show(screenScraper: Boolean, settings: GlobalSettings = GlobalSettings()) {
+    private fun show(screenScraper: Boolean, settings: GlobalSettings = GlobalSettings(), folderError: String? = null) {
         compose.setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 SettingsScreen(
                     settings,
                     settingsActions,
-                    ScrapingUi(screenScraper, account = null, progress = ScrapeProgress(), actions = scrapingActions)
+                    ScrapingUi(screenScraper, null, ScrapeProgress(), scrapingActions, folderError)
                 )
             }
         }
@@ -57,6 +57,12 @@ class ScrapingSectionTest {
         show(screenScraper = false)
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(ScrapingTexts.NOTHING_TO_SCRAPE))
         compose.onNodeWithText("Scrape library").assertDoesNotExist()
+    }
+
+    @Test fun `a folder whose access couldn't be kept says so`() {
+        show(screenScraper = false, folderError = ScrapingTexts.FOLDER_NOT_GRANTED)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(ScrapingTexts.FOLDER_NOT_GRANTED))
+        compose.onNodeWithText(ScrapingTexts.FOLDER_NOT_GRANTED).assertExists()
     }
 
     @Test fun `summaries`() {
