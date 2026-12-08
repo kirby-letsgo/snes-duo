@@ -17,6 +17,7 @@ object RomFiles {
     private const val LATIN1_MAX = 0xFF
     private const val COPIER_MASK = 0x7FFFL
     private const val ZIP = "zip"
+    private const val MACOS_FORKS = "__MACOSX"
     private val ROM_EXTENSIONS = setOf("sfc", "smc")
 
     private fun extension(name: String) = name.substringAfterLast('.', "").lowercase()
@@ -26,11 +27,17 @@ object RomFiles {
     /** Files the library looks at: `.sfc`, `.smc` and `.zip`. */
     fun isScannable(name: String): Boolean = isRomName(name) || extension(name) == ZIP
 
-    /** A zip entry that is a ROM; macOS resource forks (`__MACOSX/`, AppleDouble `._name`) are not. */
-    fun isRomEntry(name: String): Boolean = !name.endsWith("/") &&
-        !name.startsWith("__MACOSX/") &&
-        !name.substringAfterLast('/').startsWith("._") &&
-        isRomName(name)
+    /**
+     * A zip entry that is a ROM; folders and macOS resource forks (`__MACOSX/`, AppleDouble `._name`) are not. Paths
+     * split on `/` or `\`, as [entryFileName] does, so zips written with Windows separators are judged the same.
+     */
+    fun isRomEntry(name: String): Boolean {
+        val parts = name.split('/', '\\')
+        return parts.last().isNotEmpty() &&
+            parts.none { it == MACOS_FORKS } &&
+            !parts.last().startsWith("._") &&
+            isRomName(parts.last())
+    }
 
     /**
      * A copier header is 512 extra bytes in front of the ROM. This is bsnes's own rule (`size & 0x7fff == 512`,
