@@ -4,11 +4,20 @@ package com.kirbyletsgo.snesduo.packs
  * Compares pack `version` strings with semver precedence: the core (`1.10.0`) part by part, numerically (missing
  * parts are 0); then a release beats its prerelease (`1.0.0` > `1.0.0-beta`); prereleases compare identifier by
  * identifier (numeric ones numerically and below alphanumeric ones; more identifiers win when all else is equal).
+ * `+build` metadata is ignored. A version that isn't of that form ranks below every one that is (two such are equal),
+ * so a bundled update always beats an imported copy with a junk version.
  */
 object PackVersion {
+    private val VALID = Regex("^[0-9]+(\\.[0-9]+)*(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$")
+
     fun compare(a: String, b: String): Int {
-        val (coreA, preA) = split(a)
-        val (coreB, preB) = split(b)
+        val x = a.substringBefore('+').trim()
+        val y = b.substringBefore('+').trim()
+        val validX = VALID.matches(x)
+        val validY = VALID.matches(y)
+        if (!validX || !validY) return validX.compareTo(validY)
+        val (coreA, preA) = split(x)
+        val (coreB, preB) = split(y)
         val core = compareCore(coreA.split('.'), coreB.split('.'))
         return when {
             core != 0 -> core
