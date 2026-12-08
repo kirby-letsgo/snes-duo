@@ -94,7 +94,13 @@ class AppGraph(private val app: Application) {
     private val bundledInstall: Deferred<BundledPacks.Result> by lazy {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).async {
             runCatching {
-                bundledPacks.installNewer()
+                bundledPacks.installNewer().also { r ->
+                    // One line per start, for the device check: `adb logcat -s BundledPacks`.
+                    Log.i(
+                        "BundledPacks",
+                        if (r.skipped) "unchanged, skipped" else "installed ${r.installed}, failed ${r.failed.keys}"
+                    )
+                }
             }.getOrElse { e ->
                 Log.w("BundledPacks", "Bundled pack install failed", e)
                 BundledPacks.Result(emptyList(), mapOf("all" to (e.message ?: e.javaClass.simpleName)))
