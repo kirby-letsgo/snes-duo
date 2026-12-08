@@ -132,6 +132,16 @@ android {
             test.inputs.files(fileTree("src/test/screenshots")).withPropertyName("screenshots")
             // BundledPacksTest reads the repo's packs/ folder.
             test.inputs.files(fileTree("../packs")).withPropertyName("bundledPacks")
+            // LicenseAssetsTest compares the bundled license texts with their sources, and reads NOTICE.
+            test.inputs.files(
+                rootProject.files(
+                    "LICENSE", "NOTICE", "engine/bsnes/LICENSE.txt", "engine/bsnes/bsnes/gb/LICENSE",
+                    "engine/bsnes/bsnes/target-libretro/libretro.h", "engine/bsnes/bsnes/lzma/7z.h",
+                    "engine/bsnes/bsnes/sfc/dsp/SPC_DSP.cpp",
+                    "engine/third_party/lua/src/lua.h", "engine/third_party/lz4/LICENSE",
+                    "engine/third_party/rcheevos/LICENSE"
+                )
+            ).withPropertyName("licenseSources")
         }
     }
     // The instrumented NativePackScriptHost test reads the demo pack from its test APK's assets.
