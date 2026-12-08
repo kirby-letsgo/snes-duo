@@ -10,7 +10,14 @@ import com.kirbyletsgo.snesduo.achievements.RaClient
 import com.kirbyletsgo.snesduo.achievements.RaHttp
 import com.kirbyletsgo.snesduo.achievements.RaImages
 import com.kirbyletsgo.snesduo.achievements.RaUserAgent
+import com.kirbyletsgo.snesduo.artwork.CoverFinder
+import com.kirbyletsgo.snesduo.artwork.Covers
+import com.kirbyletsgo.snesduo.artwork.LibraryScrape
 import com.kirbyletsgo.snesduo.launch.GameLauncher
+import com.kirbyletsgo.snesduo.library.artwork.OkHttpScraperHttp
+import com.kirbyletsgo.snesduo.library.artwork.SafArtworkSource
+import com.kirbyletsgo.snesduo.library.artwork.ScreenScraperClient
+import com.kirbyletsgo.snesduo.library.artwork.SsDevCredentials
 import com.kirbyletsgo.snesduo.library.db.LibraryDatabase
 import com.kirbyletsgo.snesduo.library.scan.LibraryScanner
 import com.kirbyletsgo.snesduo.library.scan.RomFolders
@@ -22,6 +29,7 @@ import com.kirbyletsgo.snesduo.settings.ConsentStore
 import com.kirbyletsgo.snesduo.settings.GameSettingsStore
 import com.kirbyletsgo.snesduo.settings.KeystoreCipher
 import com.kirbyletsgo.snesduo.settings.RaLoginStore
+import com.kirbyletsgo.snesduo.settings.ScraperLoginStore
 import com.kirbyletsgo.snesduo.settings.SettingsRepository
 import com.kirbyletsgo.snesduo.ui.companion.CompanionPackActivity
 import com.kirbyletsgo.snesduo.ui.library.shelf.AppShelfData
@@ -161,6 +169,46 @@ class AppGraph(private val app: Application) {
 
     @Suppress("DEPRECATION") // the PackageInfoFlags overload is API 33+; minSdk is 30
     private fun appVersion(): String = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0"
+
+    /** The player's optional ScreenScraper login, encrypted (Settings › Cover art). */
+    val scraperLogin: ScraperLoginStore by lazy {
+        val file = File(app.noBackupFilesDir, "secrets/screenscraper.bin")
+        ScraperLoginStore(file, KeystoreCipher("screenscraper-login"))
+    }
+
+    private val screenScraperDev: SsDevCredentials? by lazy {
+        SsDevCredentials.of(BuildConfig.SS_DEV_ID, BuildConfig.SS_DEV_PASSWORD, BuildConfig.SS_SOFTNAME)
+    }
+
+    /** Whether this build has ScreenScraper (spec §8). Cheap: UI reads this, never [screenScraper]. */
+    val hasScreenScraper: Boolean get() = screenScraperDev != null
+
+    /** ScreenScraper, when this build has developer credentials; null hides it everywhere. Builds the HTTP client. */
+    val screenScraper: ScreenScraperClient? by lazy {
+        screenScraperDev?.let { dev ->
+            ScreenScraperClient(OkHttpScraperHttp("SNESDuo/${BuildConfig.VERSION_NAME}"), dev, scraperLogin::load)
+        }
+    }
+
+    val covers: Covers by lazy { Covers(File(app.filesDir, "covers"), database.library()) }
+
+    val coverFinder: CoverFinder by lazy {
+        CoverFinder(
+            romSource,
+            SafArtworkSource(app.contentResolver),
+            { settings.current().artworkFolder },
+            screenScraper,
+            covers
+        )
+    }
+
+    /** Scrape library; its own scope, so leaving Settings doesn't stop it. A failure is logged, never a crash. */
+    val libraryScrape: LibraryScrape by lazy {
+        val failures = CoroutineExceptionHandler { _, e ->
+            Log.w("Covers", "Scrape library stopped: ${e.javaClass.simpleName}")
+        }
+        LibraryScrape(database.library(), coverFinder, covers, CoroutineScope(SupervisorJob() + failures))
+    }
 
     private companion object {
         /** The Android Keystore alias of the key that encrypts the RetroAchievements token. */

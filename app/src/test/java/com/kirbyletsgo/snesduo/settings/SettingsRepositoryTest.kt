@@ -99,4 +99,14 @@ class SettingsRepositoryTest {
         repo.setPacksCanWrite(true)
         assertEquals(true, repo.current().packsCanWrite)
     }
+
+    @Test fun `the artwork folder is kept and cleared`() = runTest {
+        val repo = SettingsRepository(store())
+        repo.setArtworkFolder("content://tree/art", "thumbnails")
+        assertEquals("content://tree/art", repo.current().artworkFolder)
+        assertEquals("thumbnails", repo.current().artworkFolderName)
+        repo.setArtworkFolder(null, null)
+        assertEquals(null, repo.current().artworkFolder)
+        assertEquals(null, repo.current().artworkFolderName)
+    }
 }
