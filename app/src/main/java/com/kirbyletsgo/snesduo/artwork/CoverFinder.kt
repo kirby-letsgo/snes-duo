@@ -86,14 +86,8 @@ class CoverFinder(
 
     /** Cover › Find on ScreenScraper (by the ROM's checksums). */
     suspend fun fromScreenScraperOnly(game: GameEntity): CoverOutcome = guarded {
-        val client = screenScraper
-        if (client ==
-            null
-        ) {
-            CoverOutcome.NotFound(byScreenScraper = false)
-        } else {
-            screenScraperLookup(game, client, PLAYER)
-        }
+        val client = screenScraper ?: return@guarded CoverOutcome.NotFound(byScreenScraper = false)
+        screenScraperLookup(game, client, PLAYER)
     }
 
     /** Cover › Search ScreenScraper by name. */
@@ -111,6 +105,8 @@ class CoverFinder(
         byScrape: Boolean
     ): CoverOutcome {
         val rom = identify(game) ?: return CoverOutcome.Failed(UNREADABLE)
+        // Hashing takes a while: a cover picked or removed meanwhile shouldn't cost ScreenScraper quota.
+        if (byScrape && !covers.stillWaiting(game.crc32)) return CoverOutcome.Skipped
         return when (val info = client.gameInfo(rom)) {
             is SsResult.Ok -> boxOf(game, info.value, client, byScrape)
             SsResult.NotFound -> CoverOutcome.NotFound(byScreenScraper = true)

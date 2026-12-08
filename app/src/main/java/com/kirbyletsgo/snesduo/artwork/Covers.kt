@@ -51,6 +51,10 @@ class Covers(
         }
     }
 
+    /** Whether the game still waits for a cover (NONE or NOT_FOUND), as Scrape library's writes require. */
+    suspend fun stillWaiting(crc32: Long): Boolean =
+        dao.game(crc32)?.coverState.let { it == CoverState.NONE || it == CoverState.NOT_FOUND }
+
     /** The player removed it: Scrape library leaves the game alone until [reset]. */
     suspend fun remove(crc32: Long) = change {
         dao.setCover(crc32, null, CoverState.REMOVED)
