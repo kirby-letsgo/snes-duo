@@ -66,7 +66,11 @@ class AppGraph(private val app: Application) {
     val database: LibraryDatabase by lazy { LibraryDatabase.create(app) }
     val romSource: SafRomSource by lazy { SafRomSource(app.contentResolver) }
     val scanner: LibraryScanner by lazy { LibraryScanner(database.library(), romSource) }
-    val folders: RomFolders by lazy { RomFolders(app.contentResolver, database.library(), scanner, romSource) }
+    val folders: RomFolders by lazy {
+        RomFolders(app.contentResolver, database.library(), scanner, romSource, otherGrants = {
+            listOfNotNull(settings.current().artworkFolder)
+        })
+    }
     val sessions = PlayerSessions()
 
     /**
