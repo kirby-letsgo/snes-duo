@@ -4,6 +4,7 @@ project(snesduo_native_tests C CXX)
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/bsnes.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/lz4.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/lua.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/rcheevos.cmake")
 # Test-only accessors in bsnes_libretro.cpp (never defined for the Android build).
 target_compile_definitions(bsnes_core PUBLIC SD_TEST_HOOKS)
 set(ENGINE_SRC "${CMAKE_CURRENT_LIST_DIR}/../../main/cpp")
@@ -55,6 +56,11 @@ add_executable(test_rewind test_rewind.c rom_builder.c rom_builder_handshake.c)
 target_link_libraries(test_rewind PRIVATE sd_host m)
 set_target_properties(test_rewind PROPERTIES LINKER_LANGUAGE CXX)
 add_test(NAME rewind COMMAND test_rewind "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+
+add_executable(test_ra_mem test_ra_mem.c rom_builder.c "${ENGINE_SRC}/sd_ra_mem.c")
+target_link_libraries(test_ra_mem PRIVATE sd_host m)
+set_target_properties(test_ra_mem PROPERTIES LINKER_LANGUAGE CXX)
+add_test(NAME ra_mem COMMAND test_ra_mem "${CMAKE_CURRENT_BINARY_DIR}/tmp")
 
 add_library(sd_script STATIC
   "${ENGINE_SRC}/sd_bus.c" "${ENGINE_SRC}/pack_script.c" "${ENGINE_SRC}/pack_helpers.c"
