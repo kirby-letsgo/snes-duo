@@ -1,0 +1,69 @@
+{
+  "type": "column", "class": "screen",
+  "children": [
+    { "type": "column", "class": "win waiting", "visibleIf": "$waiting", "children": [
+      { "type": "text", "class": "big", "text": "Chrono Trigger" },
+      { "type": "text", "class": "dim", "text": "Your party appears once a game is loaded." }
+    ]},
+    { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "party", "pages": [
+      { "name": "party", "child": { "type": "column", "class": "page", "children": [
+        { "type": "row", "class": "head", "children": [
+          { "type": "text", "class": "win place", "text": "{place} · {time}?" },
+          { "type": "text", "class": "win gold", "text": "G {gold}" }
+        ]},
+        { "type": "list", "class": "members", "items": "$party", "key": "id", "template":
+          { "type": "row", "class": "win member", "children": [
+            { "type": "column", "class": "who", "children": [
+              { "type": "text", "class": "name", "text": "{name}" },
+              { "type": "text", "class": "dim", "text": "Lv {level} · next {next}" },
+              { "type": "text", "class": "dim small", "text": "{weapon}" }
+            ]},
+            { "type": "column", "class": "stat", "children": [
+              { "type": "text", "class": "dim", "text": "HP {hp}/{hpMax}" },
+              { "type": "bar", "class": "hp", "value": "$hp", "maxKey": "$hpMax" }
+            ]},
+            { "type": "column", "class": "stat", "children": [
+              { "type": "text", "class": "dim", "text": "MP {mp}/{mpMax}" },
+              { "type": "bar", "class": "mp", "value": "$mp", "maxKey": "$mpMax" }
+            ]}
+          ]}
+        },
+        { "type": "row", "class": "win reserve", "visibleIf": "$hasReserve", "children": [
+          { "type": "text", "class": "dim", "text": "Reserve ?" },
+          { "type": "list", "class": "reserve-list", "items": "$reserve", "key": "id", "template":
+            { "type": "text", "text": "{name} Lv {level}" } },
+          { "type": "text", "class": "dim small hint", "text": "Battle opens by itself" }
+        ]}
+      ]}},
+      { "name": "battle", "child": { "type": "column", "class": "page", "children": [
+        { "type": "text", "class": "caption", "text": "Party" },
+        { "type": "list", "class": "bars", "items": "$heroes", "key": "id", "template":
+          { "type": "row", "class": "win line", "children": [
+            { "type": "text", "class": "line-name", "text": "{name}" },
+            { "type": "bar", "class": "hp wide", "value": "$hp", "maxKey": "$hpMax", "label": "{hp}/{hpMax}" }
+          ]}
+        },
+        { "type": "text", "class": "caption", "text": "Enemies" },
+        { "type": "list", "class": "bars", "items": "$enemies", "key": "slot", "empty": "No enemies", "template":
+          { "type": "row", "class": "win line", "children": [
+            { "type": "text", "class": "line-name", "text": "{label}" },
+            { "type": "bar", "class": "enemy wide", "value": "$hp", "maxKey": "$hpMax", "label": "{hp}/{hpMax}" }
+          ]}
+        }
+      ]}},
+      { "name": "items", "child": { "type": "column", "class": "page", "children": [
+        { "type": "list", "class": "win inventory", "items": "$items", "key": "slot", "empty": "No items", "template":
+          { "type": "row", "class": "item", "children": [
+            { "type": "text", "class": "item-name", "text": "{name}" },
+            { "type": "text", "class": "dim", "text": "×{count}" }
+          ]}
+        }
+      ]}}
+    ]},
+    { "type": "row", "class": "nav", "children": [
+      { "type": "button", "class": "win navbtn", "text": "Party", "classIf": { "on": "$tab.party" }, "onClick": { "navigate": "party" } },
+      { "type": "button", "class": "win navbtn", "text": "Battle", "classIf": { "on": "$tab.battle" }, "onClick": { "navigate": "battle" } },
+      { "type": "button", "class": "win navbtn", "text": "Items", "classIf": { "on": "$tab.items" }, "onClick": { "navigate": "items" } }
+    ]}
+  ]
+}

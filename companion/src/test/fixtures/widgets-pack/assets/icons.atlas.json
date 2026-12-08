@@ -1,0 +1,8 @@
+{
+  "palette": { ".": "transparent", "k": "#f8f8f8", "r": "#f83838", "d": "#000818" },
+  "sprites": {
+    "heart": [".kk...kk.", "krrk.krrk", "krrrkrrrk", "krrrrrrrk", ".krrrrrk.", "..krrrk..", "...krk...", "....k...."],
+    "heart-half": [".kk...kk.", "krrk.kddk", "krrrkdddk", "krrrrdddk", ".krrrddk.", "..krrdk..", "...krk...", "....k...."],
+    "heart-empty": [".kk...kk.", "kddk.kddk", "kdddkdddk", "kdddddddk", ".kdddddk.", "..kdddk..", "...kdk...", "....k...."]
+  }
+}

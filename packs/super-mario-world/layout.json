@@ -1,0 +1,73 @@
+{
+  "type": "column", "class": "screen",
+  "children": [
+    { "type": "column", "class": "box waiting", "visibleIf": "$waiting", "children": [
+      { "type": "text", "class": "big", "text": "SUPER MARIO WORLD" },
+      { "type": "text", "text": "PICK A FILE TO START" }
+    ]},
+    { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "level", "pages": [
+      { "name": "level", "child": { "type": "column", "class": "page", "children": [
+        { "type": "row", "class": "head", "children": [
+          { "type": "column", "class": "title-col", "children": [
+            { "type": "text", "class": "ol gold small", "text": "{world}" },
+            { "type": "text", "class": "ol level-name", "text": "{levelName}" }
+          ]},
+          { "type": "column", "class": "time-col", "visibleIf": "$inLevel", "children": [
+            { "type": "text", "class": "ol gold small", "text": "TIME" },
+            { "type": "text", "class": "ol time", "classIf": { "low": "$timeLow" }, "text": "{time}" }
+          ]},
+          { "type": "box", "class": "reserve-box", "children": [
+            { "type": "image", "class": "reserve-icon", "src": "$reserveIcon" }
+          ]}
+        ]},
+        { "type": "box", "class": "box stats", "children": [
+          { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "MARIO" }, { "type": "text", "class": "stat", "text": "×{lives}" } ] },
+          { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "COINS" }, { "type": "text", "class": "stat", "text": "{coins}" } ] },
+          { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "BONUS ★" }, { "type": "text", "class": "stat", "text": "{bonus}" } ] },
+          { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "POWER" }, { "type": "text", "class": "stat2 red", "text": "{power}" } ] },
+          { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "YOSHI ?" }, { "type": "text", "class": "stat2 green", "text": "{yoshi}" } ] },
+          { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "SCORE" }, { "type": "text", "class": "stat2", "text": "{score}" } ] }
+        ]},
+        { "type": "row", "class": "box dragon", "visibleIf": "$inLevel", "children": [
+          { "type": "text", "class": "gold small dragon-label", "text": "DRAGON COINS" },
+          { "type": "pips", "class": "coins", "value": "$dragon", "max": 5,
+            "icon": "atlas:icons#coin", "iconEmpty": "atlas:icons#coin-empty" },
+          { "type": "text", "class": "stat", "text": "{dragonText}" },
+          { "type": "text", "class": "small dim", "visibleIf": "$allFiveBefore", "text": "5/5 BEFORE?" }
+        ]},
+        { "type": "row", "class": "timers", "visibleIf": "$inLevel", "children": [
+          { "type": "column", "class": "box timer", "children": [
+            { "type": "text", "class": "small blue", "text": "P-SWITCH ?" },
+            { "type": "bar", "class": "tbar pbar", "value": "$pswitch", "maxKey": "$pswitchMax" }
+          ]},
+          { "type": "column", "class": "box timer", "children": [
+            { "type": "text", "class": "small gold", "text": "STAR ?" },
+            { "type": "bar", "class": "tbar sbar", "value": "$star", "maxKey": "$starMax" }
+          ]}
+        ]}
+      ]}},
+      { "name": "world", "child": { "type": "column", "class": "page", "children": [
+        { "type": "column", "class": "box", "children": [
+          { "type": "text", "class": "gold small", "text": "EXITS FOUND" },
+          { "type": "text", "class": "stat", "text": "{exitsText}" },
+          { "type": "bar", "class": "tbar xbar", "value": "$exits", "maxKey": "$exitsMax" }
+        ]},
+        { "type": "row", "class": "box", "children": [
+          { "type": "text", "class": "gold small grow", "text": "LEVELS BEATEN" },
+          { "type": "text", "class": "stat", "text": "{beaten}" }
+        ]},
+        { "type": "column", "class": "box", "children": [
+          { "type": "text", "class": "gold small", "text": "SWITCH PALACES" },
+          { "type": "list", "class": "palaces", "items": "$palaces", "key": "name", "template":
+            { "type": "box", "class": "palace", "classIf": { "on": "$on" }, "children": [
+              { "type": "text", "class": "small", "text": "{name}" } ] } }
+        ]},
+        { "type": "text", "class": "ol gold", "text": "NOW: {world}" }
+      ]}}
+    ]},
+    { "type": "row", "class": "nav", "children": [
+      { "type": "button", "class": "navbtn", "text": "LEVEL", "classIf": { "on": "$tab.level" }, "onClick": { "navigate": "level" } },
+      { "type": "button", "class": "navbtn", "text": "WORLD", "classIf": { "on": "$tab.world" }, "onClick": { "navigate": "world" } }
+    ]}
+  ]
+}

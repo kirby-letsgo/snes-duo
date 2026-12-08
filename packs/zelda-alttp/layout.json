@@ -1,0 +1,98 @@
+{
+  "type": "column", "class": "screen",
+  "children": [
+    { "type": "column", "class": "waiting", "visibleIf": "$waiting", "children": [
+      { "type": "text", "class": "waiting-title", "text": "A Link to the Past" },
+      { "type": "text", "class": "waiting-body", "text": "Load a file to see your items." }
+    ]},
+    { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "items", "pages": [
+      { "name": "items", "child": { "type": "column", "class": "page", "children": [
+        { "type": "row", "class": "top", "children": [
+          { "type": "column", "class": "frame magicbox", "children": [
+            { "type": "text", "class": "caption", "text": "MAGIC" },
+            { "type": "bar", "class": "magic-mini", "value": "$magic", "maxKey": "$magicMax" }
+          ]},
+          { "type": "column", "class": "frame life", "children": [
+            { "type": "text", "class": "caption", "text": "- LIFE -" },
+            { "type": "pips", "class": "hearts", "value": "$health", "maxKey": "$healthMax", "per": 8,
+              "icon": "atlas:icons#heart", "iconPart": "atlas:icons#heart-half", "iconEmpty": "atlas:icons#heart-empty" },
+            { "type": "row", "class": "counts", "children": [
+              { "type": "text", "class": "rupees", "text": "RUPEES {rupees}" },
+              { "type": "text", "text": "BOMBS {bombs}" },
+              { "type": "text", "text": "ARROWS {arrows}" }
+            ]}
+          ]},
+          { "type": "column", "class": "frame yitem", "children": [
+            { "type": "text", "class": "caption", "text": "Y ITEM" },
+            { "type": "text", "class": "yname", "text": "{yItem}" }
+          ]}
+        ]},
+        { "type": "list", "class": "frame grid", "items": "$items", "key": "slot", "template":
+          { "type": "box", "class": "cell", "classIf": { "owned": "$owned", "equipped": "$equipped" }, "children": [
+            { "type": "text", "class": "cell-name", "text": "{name}" }
+          ]}
+        },
+        { "type": "row", "class": "frame prizes", "children": [
+          { "type": "text", "class": "caption", "text": "PENDANTS" },
+          { "type": "list", "class": "gems", "items": "$pendants", "template":
+            { "type": "image", "class": "gem", "src": "$icon" } },
+          { "type": "text", "class": "caption", "text": "CRYSTALS" },
+          { "type": "pips", "class": "crystals", "value": "$crystalCount", "max": 7,
+            "icon": "atlas:icons#crystal", "iconEmpty": "atlas:icons#crystal-empty" }
+        ]}
+      ]}},
+      { "name": "status", "child": { "type": "column", "class": "page", "children": [
+        { "type": "row", "class": "frame stat-row", "children": [
+          { "type": "text", "class": "caption label-w", "text": "MAGIC" },
+          { "type": "bar", "class": "magic", "value": "$magic", "maxKey": "$magicMax" },
+          { "type": "text", "class": "note", "text": "{magicCost}" }
+        ]},
+        { "type": "row", "class": "frame stat-row", "children": [
+          { "type": "text", "class": "caption label-w", "text": "PIECES" },
+          { "type": "pips", "class": "pieces", "value": "$heartPieces", "max": 4 },
+          { "type": "text", "class": "note", "text": "LIFE {hearts}" }
+        ]},
+        { "type": "row", "class": "frame counters", "children": [
+          { "type": "text", "class": "rupees", "text": "RUPEES {rupees}" },
+          { "type": "text", "text": "BOMBS {bombs}/{bombsMax}?" },
+          { "type": "text", "text": "ARROWS {arrows}/{arrowsMax}?" }
+        ]},
+        { "type": "row", "class": "columns", "children": [
+          { "type": "column", "class": "frame half", "children": [
+            { "type": "text", "class": "caption", "text": "EQUIPMENT" },
+            { "type": "list", "class": "lines", "items": "$gear", "template": { "type": "text", "class": "line", "text": "{name}" } }
+          ]},
+          { "type": "column", "class": "frame half", "children": [
+            { "type": "text", "class": "caption", "text": "BOTTLES" },
+            { "type": "list", "class": "lines", "items": "$bottles", "empty": "No bottles", "template":
+              { "type": "text", "class": "line", "text": "{name}" } },
+            { "type": "text", "class": "caption world", "text": "{world}" }
+          ]}
+        ]}
+      ]}},
+      { "name": "dungeons", "child": { "type": "column", "class": "page", "children": [
+        { "type": "row", "class": "dungeon-head", "children": [
+          { "type": "text", "class": "col-name", "text": "DUNGEON" },
+          { "type": "text", "class": "col", "text": "MAP" },
+          { "type": "text", "class": "col", "text": "CMP" },
+          { "type": "text", "class": "col", "text": "BIG" },
+          { "type": "text", "class": "col", "text": "KEYS" }
+        ]},
+        { "type": "list", "class": "dungeons", "items": "$dungeons", "key": "slot", "template":
+          { "type": "row", "class": "dungeon", "classIf": { "here": "$here" }, "children": [
+            { "type": "text", "class": "col-name", "text": "{name}{mark}" },
+            { "type": "box", "class": "col", "children": [ { "type": "box", "class": "mark", "classIf": { "on": "$map" } } ] },
+            { "type": "box", "class": "col", "children": [ { "type": "box", "class": "mark", "classIf": { "on": "$compass" } } ] },
+            { "type": "box", "class": "col", "children": [ { "type": "box", "class": "mark", "classIf": { "on": "$bigKey" } } ] },
+            { "type": "text", "class": "col", "text": "{keys}" }
+          ]}
+        }
+      ]}}
+    ]},
+    { "type": "row", "class": "nav", "children": [
+      { "type": "button", "class": "navbtn", "text": "ITEMS", "classIf": { "on": "$tab.items" }, "onClick": { "navigate": "items" } },
+      { "type": "button", "class": "navbtn", "text": "STATUS", "classIf": { "on": "$tab.status" }, "onClick": { "navigate": "status" } },
+      { "type": "button", "class": "navbtn", "text": "DUNGEONS", "classIf": { "on": "$tab.dungeons" }, "onClick": { "navigate": "dungeons" } }
+    ]}
+  ]
+}

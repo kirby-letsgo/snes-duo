@@ -1,0 +1,67 @@
+{
+  "type": "column", "class": "screen",
+  "children": [
+    { "type": "column", "class": "stone waiting", "visibleIf": "$waiting", "children": [
+      { "type": "text", "class": "gold big", "text": "SUPER CASTLEVANIA IV" },
+      { "type": "text", "text": "PRESS START" }
+    ]},
+    { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "status", "pages": [
+      { "name": "status", "child": { "type": "column", "class": "page", "children": [
+        { "type": "row", "class": "stone hud", "children": [
+          { "type": "column", "class": "hud-cell", "children": [ { "type": "text", "text": "SCORE" }, { "type": "text", "class": "gold", "text": "{score}" } ] },
+          { "type": "column", "class": "hud-cell mid", "children": [ { "type": "text", "text": "TIME" }, { "type": "text", "class": "gold", "text": "{time}" } ] },
+          { "type": "column", "class": "hud-cell end", "children": [ { "type": "text", "text": "STAGE ?" }, { "type": "text", "class": "gold", "text": "{stage}" } ] }
+        ]},
+        { "type": "column", "class": "stone bars", "children": [
+          { "type": "row", "class": "bar-row", "children": [
+            { "type": "text", "class": "bar-label", "text": "PLAYER" },
+            { "type": "pips", "class": "hp", "value": "$hp", "max": 16 }
+          ]},
+          { "type": "row", "class": "bar-row", "children": [
+            { "type": "text", "class": "bar-label", "text": "ENEMY" },
+            { "type": "pips", "class": "foe", "value": "$enemy", "max": 16 }
+          ]}
+        ]},
+        { "type": "row", "class": "boxes", "children": [
+          { "type": "row", "class": "stone sub", "children": [
+            { "type": "box", "class": "sub-frame", "children": [ { "type": "image", "class": "sub-icon", "src": "$subIcon" } ] },
+            { "type": "column", "children": [
+              { "type": "text", "class": "small", "text": "{sub}" },
+              { "type": "text", "class": "gold shot", "text": "{shot}" }
+            ]}
+          ]},
+          { "type": "column", "class": "stone count-box", "children": [
+            { "type": "text", "class": "small", "text": "HEARTS" },
+            { "type": "text", "class": "count pink", "text": "{hearts}" }
+          ]},
+          { "type": "column", "class": "stone count-box", "children": [
+            { "type": "text", "class": "small", "text": "P" },
+            { "type": "text", "class": "count gold", "text": "{lives}" }
+          ]}
+        ]},
+        { "type": "row", "class": "stone whip", "children": [
+          { "type": "text", "class": "small", "text": "WHIP" },
+          { "type": "pips", "class": "whip-pips", "value": "$whipLevel", "max": 3 },
+          { "type": "text", "class": "gold small", "text": "{whipName}" },
+          { "type": "text", "class": "grey tiny grow", "text": "BOSS BAR OPENS ITSELF" }
+        ]}
+      ]}},
+      { "name": "boss", "child": { "type": "column", "class": "page", "children": [
+        { "type": "column", "class": "stone boss", "children": [
+          { "type": "text", "class": "gold big", "text": "ENEMY" },
+          { "type": "pips", "class": "foe big-pips", "value": "$enemy", "max": 16 },
+          { "type": "text", "class": "grey small", "text": "BOSS HP {bossHp} ?" },
+          { "type": "text", "class": "grey small", "visibleIf": "$arena", "text": "IN THE ARENA" }
+        ]},
+        { "type": "column", "class": "stone boss", "children": [
+          { "type": "text", "class": "big", "text": "PLAYER" },
+          { "type": "pips", "class": "hp big-pips", "value": "$hp", "max": 16 }
+        ]}
+      ]}}
+    ]},
+    { "type": "row", "class": "nav", "children": [
+      { "type": "button", "class": "navbtn", "text": "STATUS", "classIf": { "on": "$tab.status" }, "onClick": { "navigate": "status" } },
+      { "type": "button", "class": "navbtn", "text": "BOSS", "classIf": { "on": "$tab.boss" }, "onClick": { "navigate": "boss" } }
+    ]}
+  ]
+}

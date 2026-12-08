@@ -1,0 +1,14 @@
+{
+  "palette": {
+    ".": "transparent", "r": "#e83820", "w": "#f8f8f8", "s": "#f8d8a8", "o": "#f87820", "y": "#f8d030",
+    "g": "#38a830", "k": "#c87800", "e": "#505050"
+  },
+  "sprites": {
+    "mushroom": ["..rrrr..", ".rwrrwr.", "rrrrrrrr", "rwrrrrwr", "..ssss..", "..ssss..", "..ssss..", "........"],
+    "flower": ["..oooo..", ".oyyyyo.", ".oyyyyo.", "..oooo..", "...gg...", ".g.gg.g.", "..gggg..", "...gg..."],
+    "star": ["...yy...", "...yy...", "yyyyyyyy", ".yyyyyy.", "..yyyy..", ".yy..yy.", "yy....yy", "........"],
+    "feather": ["......wy", ".....wyy", "....wyy.", "...wyy..", "..wyy...", ".wyy....", "wyy.....", "y......."],
+    "coin": [".kkkk.", "kyyyyk", "kywyyk", "kywyyk", "kywyyk", "kywyyk", "kyyyyk", ".kkkk."],
+    "coin-empty": [".eeee.", "e....e", "e....e", "e....e", "e....e", "e....e", "e....e", ".eeee."]
+  }
+}

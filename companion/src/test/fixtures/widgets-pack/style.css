@@ -1,0 +1,14 @@
+/* Widget test pack: original styles. */
+:root { background: #14182a; color: #eef1ff; font-size: 14px; font-family: monospace; }
+.screen { padding: 12px; gap: 6px; }
+.h { color: #ffcf4a; font-size: 12px; }
+.hearts { gap: 4px; }
+.hearts pip { width: 27px; height: 24px; }
+.bars { gap: 3px; }
+.bars pip { width: 14px; height: 22px; background: #3c1808; }
+.bars pip.full { background: #f87800; }
+.map { width: 160px; height: 80px; background: #001018; }
+.rows { gap: 4px; }
+.racer { gap: 12px; padding: 4px 8px; background: #262c45; border-radius: 6px; }
+.racer.you { background: #a00000; }
+.pos { color: #ffcf4a; width: 20px; }

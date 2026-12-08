@@ -53,6 +53,7 @@ sealed interface PreparedPack {
  * deleting packs while it plays can't change the code, modules or images it uses. Does file IO: call off the main
  * thread.
  */
+@Suppress("LongParameterList") // all but the first three have defaults: test seams and the bundled-install hooks
 class PackLibrary(
     private val packsDir: File,
     private val dataDir: File,
@@ -60,24 +61,43 @@ class PackLibrary(
     private val maxZipBytes: Long = 32L * 1024 * 1024,
     private val runDir: File = File(cacheDir, "running"),
     /** Puts one file of a copy in place; a test seam (default [linkOrCopy]). */
-    private val placeFile: (from: File, to: File) -> Unit = { from, to -> linkOrCopy(from, to) }
+    private val placeFile: (from: File, to: File) -> Unit = { from, to -> linkOrCopy(from, to) },
+    /** Blocks until the bundled-pack install (if any) has finished, so no read sees a folder mid-swap. */
+    private val awaitBundled: () -> Unit = {},
+    /** Reinstalls a deleted bundled pack (`BundledPacks.reinstall`); null on success, else why not. */
+    private val bundledReinstall: (String) -> String? = { "no bundled packs" }
 ) {
     /** Copies sessions still use; [sweep] leaves them alone. Guarded by the install lock. */
     private val live = HashSet<File>()
 
     private val store = PackStore(packsDir)
 
-    /** The installed packs for a game (CRC matches, "may work", the rest). Plan 5 adds its bundled-install wait. */
-    fun choicesFor(crc32: Long, headerTitle: String): PackChoices = store.forGame(crc32, headerTitle)
+    /** The installed packs for a game (CRC matches, "may work", the rest), after the bundled install. */
+    fun choicesFor(crc32: Long, headerTitle: String): PackChoices {
+        awaitBundled()
+        return store.forGame(crc32, headerTitle)
+    }
 
-    /** An installed pack's manifest; null when it isn't installed. Plan 5 adds its bundled-install wait. */
-    fun byId(id: String): PackManifest? = store.byId(id)
+    /** An installed pack's manifest; null when it isn't installed. Waits for the bundled install. */
+    fun byId(id: String): PackManifest? {
+        awaitBundled()
+        return store.byId(id)
+    }
 
-    fun resolve(choice: String?, crc32: Long, headerTitle: String): PackManifest? = when (choice) {
-        null -> store.forGame(crc32, headerTitle).automatic
-        PACK_NONE -> null
-        // A chosen pack that was removed: automatic, which is also what the chooser shows as selected.
-        else -> store.byId(choice) ?: store.forGame(crc32, headerTitle).automatic
+    /** Brings back a bundled pack the player deleted, after the startup install has finished. Off the main thread. */
+    fun reinstallBundled(id: String): String? {
+        awaitBundled()
+        return bundledReinstall(id)
+    }
+
+    fun resolve(choice: String?, crc32: Long, headerTitle: String): PackManifest? {
+        awaitBundled()
+        return when (choice) {
+            null -> store.forGame(crc32, headerTitle).automatic
+            PACK_NONE -> null
+            // A chosen pack that was removed: automatic, which is also what the chooser shows as selected.
+            else -> store.byId(choice) ?: store.forGame(crc32, headerTitle).automatic
+        }
     }
 
     /**
@@ -87,6 +107,7 @@ class PackLibrary(
      * (id, name, tickHz, script) comes from the copy's own manifest.
      */
     fun prepare(game: CompanionGame): PreparedPack {
+        awaitBundled()
         brokenChoice(game.packChoice)?.let { return it }
         val chosen = resolve(game.packChoice, game.crc32, game.headerTitle) ?: return PreparedPack.None
         // A pick the player didn't make (automatic, or a chosen pack that's gone) that only matches by title.
@@ -193,6 +214,7 @@ class PackLibrary(
 
     /** Copies the zip [open] provides (at most [maxZipBytes]) and installs it; throws InstallException with why. */
     fun import(open: () -> InputStream?): PackManifest {
+        awaitBundled()
         cacheDir.mkdirs()
         val temp = File.createTempFile("import", ".zip", cacheDir)
         try {
@@ -209,15 +231,20 @@ class PackLibrary(
      * when the pack isn't installed or can't be read. Like [PackStore.byId], first cleans up an interrupted install.
      */
     fun fingerprint(packId: String): String? {
+        awaitBundled()
         store.byId(packId) ?: return null
         return fingerprintDir(store.dir(packId))
     }
 
     /**
      * Deletes installed pack [packId]; its per-game store data stays (a re-import picks it up again). False if it
-     * wasn't installed. Plan 5 records a deleted bundled pack here so it isn't reinstalled automatically.
+     * wasn't installed. A deleted bundled pack is then recorded by the next `BundledPacks.installNewer` run, so it
+     * isn't reinstalled automatically ([reinstallBundled] brings it back).
      */
-    fun delete(packId: String): Boolean = PackInstaller.uninstall(packsDir, packId)
+    fun delete(packId: String): Boolean {
+        awaitBundled()
+        return PackInstaller.uninstall(packsDir, packId)
+    }
 
     /** [packId] must be a valid pack id (they come from installed manifests), so the file stays inside [dataDir]. */
     fun storeFile(packId: String, crc32: Long): File {

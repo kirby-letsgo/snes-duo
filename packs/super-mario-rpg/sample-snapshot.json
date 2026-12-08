@@ -1,0 +1,17 @@
+{
+  "screen": "field", "ready": true, "waiting": false, "tab": { "party": true },
+  "fp": 18, "fpMax": 20, "coins": 1284, "frog": 36, "room": 5,
+  "members": [
+    { "name": "Mario", "initial": "M", "tint": "mario", "note": "", "isMario": true, "level": 12, "hp": 84, "hpMax": 96, "exp": 1420 },
+    { "name": "Mallow", "initial": "M", "tint": "mallow", "note": "(?)", "isMario": false, "level": 11, "hp": 31, "hpMax": 72, "exp": 960 },
+    { "name": "Geno", "initial": "G", "tint": "geno", "note": "(?)", "isMario": false, "level": 11, "hp": 70, "hpMax": 74, "exp": 1210 },
+    { "name": "Bowser", "initial": "B", "tint": "bowser", "note": "(?)", "isMario": false, "level": 13, "hp": 120, "hpMax": 140, "exp": 1630 },
+    { "name": "Toadstool", "initial": "T", "tint": "toadstool", "note": "(?)", "isMario": false, "level": 12, "hp": 66, "hpMax": 80, "exp": 1505 }
+  ],
+  "slots": [
+    { "slot": 1, "label": "Mario", "hp": 84, "hpMax": 96 },
+    { "slot": 2, "label": "Mallow ?", "hp": 31, "hpMax": 72 }
+  ],
+  "stats": { "speed": 20, "attack": 33, "defense": 9, "magicAttack": 10, "magicDefense": 2 },
+  "weapon": "#05", "armor": "-", "accessory": "-"
+}

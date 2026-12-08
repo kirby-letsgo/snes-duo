@@ -1,0 +1,81 @@
+{
+  "type": "column", "class": "screen",
+  "children": [
+    { "type": "pips", "class": "checker", "value": "$zero", "max": 30 },
+    { "type": "column", "class": "waiting", "visibleIf": "$waiting", "children": [
+      { "type": "text", "class": "sh yellow big", "text": "SUPER MARIO KART" },
+      { "type": "text", "text": "PICK A RACE" }
+    ]},
+    { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "race", "pages": [
+      { "name": "race", "child": { "type": "row", "class": "race", "children": [
+        { "type": "column", "class": "left", "children": [
+          { "type": "row", "class": "pair", "children": [
+            { "type": "text", "class": "yellow small", "visibleIf": "$isGP", "text": "{cup}" },
+            { "type": "text", "class": "yellow small", "text": "{cc}" }
+          ]},
+          { "type": "text", "class": "course", "text": "{course}" },
+          { "type": "column", "class": "place-box", "visibleIf": "$isRace", "children": [
+            { "type": "text", "class": "sh yellow place", "text": "{place}" },
+            { "type": "text", "class": "small", "text": "{suffix} PLACE" }
+          ]},
+          { "type": "row", "class": "pair", "children": [
+            { "type": "column", "class": "mini", "visibleIf": "$isRace", "children": [ { "type": "text", "class": "grey tiny", "text": "LAP" }, { "type": "text", "class": "mid", "text": "{lap}" } ] },
+            { "type": "column", "class": "mini", "children": [ { "type": "text", "class": "grey tiny", "text": "COINS" }, { "type": "text", "class": "mid yellow", "text": "{coins}" } ] }
+          ]},
+          { "type": "text", "class": "item", "text": "ITEM {item}" },
+          { "type": "column", "class": "times", "visibleIf": "$isRace", "children": [
+            { "type": "list", "class": "lap-list", "items": "$laps", "key": "n", "template":
+              { "type": "row", "class": "time-row", "children": [
+                { "type": "text", "class": "grey", "text": "{label}" },
+                { "type": "text", "classIf": { "best": "$best" }, "text": "{time}" }
+              ]}
+            },
+            { "type": "row", "class": "time-row", "children": [
+              { "type": "text", "class": "grey", "text": "TOTAL" },
+              { "type": "text", "text": "{totalShown}" }
+            ]}
+          ]}
+        ]},
+        { "type": "list", "class": "standings", "visibleIf": "$isRace", "items": "$standings", "key": "slot", "template":
+          { "type": "row", "class": "racer", "classIf": { "you": "$you", "top": "$top" }, "children": [
+            { "type": "text", "class": "pos", "text": "{pos}" },
+            { "type": "text", "class": "racer-name", "text": "{name}" },
+            { "type": "text", "class": "racer-lap", "text": "LAP {lap}" }
+          ]}
+        }
+      ]}},
+      { "name": "cup", "child": { "type": "column", "class": "page", "children": [
+        { "type": "text", "class": "grey", "visibleIf": "$notGP", "text": "Cup standings are for Grand Prix races." },
+        { "type": "row", "class": "pair", "visibleIf": "$isGP", "children": [
+          { "type": "text", "class": "yellow grow", "text": "{cup} · {round}" },
+          { "type": "text", "text": "KARTS ×{lives}" }
+        ]},
+        { "type": "list", "class": "standings", "visibleIf": "$isGP", "items": "$cupStandings", "key": "slot", "template":
+          { "type": "row", "class": "racer", "classIf": { "you": "$you" }, "children": [
+            { "type": "text", "class": "racer-name", "text": "{name}" },
+            { "type": "text", "class": "pts", "text": "{points} PTS" }
+          ]}
+        }
+      ]}},
+      { "name": "records", "child": { "type": "column", "class": "page", "children": [
+        { "type": "column", "class": "boxed", "children": [
+          { "type": "text", "class": "yellow", "text": "{course}" },
+          { "type": "text", "text": "BEST LAP  {recordLap}" },
+          { "type": "text", "text": "BEST RACE {recordRace}" },
+          { "type": "text", "class": "green", "visibleIf": "$newRecord", "text": "NEW RECORD!" }
+        ]},
+        { "type": "list", "class": "rec-list", "items": "$records", "key": "id", "empty": "Finish a race to set a record", "template":
+          { "type": "row", "class": "time-row", "children": [
+            { "type": "text", "class": "grow", "text": "{course}" },
+            { "type": "text", "class": "grey", "text": "{lap}  {race}" }
+          ]}
+        }
+      ]}}
+    ]},
+    { "type": "row", "class": "nav", "children": [
+      { "type": "button", "class": "navbtn", "text": "RACE", "classIf": { "on": "$tab.race" }, "onClick": { "navigate": "race" } },
+      { "type": "button", "class": "navbtn", "text": "CUP", "classIf": { "on": "$tab.cup" }, "onClick": { "navigate": "cup" } },
+      { "type": "button", "class": "navbtn", "text": "RECORDS", "classIf": { "on": "$tab.records" }, "onClick": { "navigate": "records" } }
+    ]}
+  ]
+}

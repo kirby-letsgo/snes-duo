@@ -1,0 +1,11 @@
+{
+  "screen": "level", "ready": true, "waiting": false, "tab": { "level": true },
+  "world": "YOSHI'S ISLAND", "levelName": "YOSHI'S ISLAND 2", "time": 287, "timeLow": false,
+  "lives": 5, "coins": 43, "bonus": 27, "score": 12450, "power": "FIRE", "reserve": "MUSHROOM",
+  "reserveIcon": "atlas:icons#mushroom", "yoshi": "RIDING",
+  "dragon": 3, "dragonText": "3/5", "allFiveBefore": false,
+  "pswitch": 109, "pswitchMax": 176, "star": 0, "starMax": 255,
+  "exits": 2, "exitsText": "2/96", "exitsMax": 96, "beaten": 2, "inLevel": true,
+  "palaces": [ { "name": "YELLOW", "on": true }, { "name": "GREEN", "on": false },
+               { "name": "RED", "on": false }, { "name": "BLUE", "on": false } ]
+}

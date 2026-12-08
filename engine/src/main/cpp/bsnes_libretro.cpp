@@ -7,6 +7,11 @@
 
 #include <cstring>
 
+namespace {
+// WRAM/VRAM power-on fill ("Hacks/Entropy"). Always "Low" in the app; test builds may pin it.
+const char *entropy_level = "Low";
+}  // namespace
+
 extern "C" void sd_bsnes_before_load(void) {
   // Program::load() (target-libretro/program.cpp) changes these for specific titles and never
   // restores them. Defaults are from sfc/interface/configuration.hpp. flush_variables() runs
@@ -14,7 +19,7 @@ extern "C" void sd_bsnes_before_load(void) {
   emulator->configure("Hacks/PPU/Fast", true);
   emulator->configure("Hacks/DSP/Fast", true);
   emulator->configure("Hacks/PPU/RenderCycle", 512);
-  emulator->configure("Hacks/Entropy", "Low");
+  emulator->configure("Hacks/Entropy", entropy_level);
 
   // retro_serialize makes "synchronized" states: no coroutine stacks are saved, and loading one
   // restarts every thread at the top of its Enter() loop, so System::runToSave must first park
@@ -67,6 +72,10 @@ extern "C" bool sd_bsnes_fast_state_load(const void *buf, size_t size) {
 extern "C" void sd_bsnes_audio_batch(unsigned *index, unsigned *max) {
   *index = audio_buffer_index;
   *max = audio_buffer_max;
+}
+
+extern "C" void sd_bsnes_test_entropy(const char *level) {
+  entropy_level = level ? level : "Low";
 }
 
 extern "C" void sd_bsnes_test_configure(const char *name, const char *value) {

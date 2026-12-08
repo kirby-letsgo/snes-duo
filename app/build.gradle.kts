@@ -1,3 +1,9 @@
+import java.util.Calendar
+import java.util.GregorianCalendar
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -51,6 +57,8 @@ android {
             test.systemProperty("snesduo.recordScreenshots", project.findProperty("recordScreenshots") != null)
             // A file tree, not inputs.dir: the folder may not exist yet before the first recording.
             test.inputs.files(fileTree("src/test/screenshots")).withPropertyName("screenshots")
+            // BundledPacksTest reads the repo's packs/ folder.
+            test.inputs.files(fileTree("../packs")).withPropertyName("bundledPacks")
         }
     }
     // The instrumented NativePackScriptHost test reads the demo pack from its test APK's assets.
@@ -83,4 +91,61 @@ dependencies {
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+/**
+ * Zips each bundled pack (`packs/<id>/`, without `sample-snapshot.json`, hidden files or hidden folders) into
+ * `<outputDir>/packs/<id>.zip`, which the variant serves as `assets/packs/`. Entries are sorted, carry a fixed time
+ * and are STORED (not deflated), so the bytes don't depend on the JDK's zlib: the same sources always give the same
+ * zip. (The APK compresses assets itself.)
+ */
+abstract class ZipPacksTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val packsDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun zipPacks() {
+        val out = outputDir.get().asFile.resolve("packs")
+        out.deleteRecursively()
+        out.mkdirs()
+        val fixedTime = GregorianCalendar(1980, Calendar.FEBRUARY, 1, 0, 0, 0).timeInMillis
+        val packs = packsDir.get().asFile.listFiles { f -> f.isDirectory && !f.name.startsWith(".") }.orEmpty()
+        for (pack in packs.sortedBy { it.name }) {
+            val files = pack.walkTopDown()
+                .onEnter { it == pack || !it.name.startsWith(".") } // skip hidden folders (.git, .idea, ...)
+                .filter { it.isFile && it.name != "sample-snapshot.json" && !it.name.startsWith(".") }
+                .sortedBy { it.relativeTo(pack).invariantSeparatorsPath }
+                .toList()
+            ZipOutputStream(out.resolve("${pack.name}.zip").outputStream()).use { zip ->
+                for (file in files) {
+                    val bytes = file.readBytes()
+                    val entry = ZipEntry(file.relativeTo(pack).invariantSeparatorsPath).apply {
+                        method = ZipEntry.STORED
+                        size = bytes.size.toLong()
+                        compressedSize = bytes.size.toLong()
+                        crc = CRC32().apply { update(bytes) }.value
+                        time = fixedTime
+                    }
+                    zip.putNextEntry(entry)
+                    zip.write(bytes)
+                    zip.closeEntry()
+                }
+            }
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val name = variant.name.replaceFirstChar { it.uppercase() }
+        val zipPacks = tasks.register<ZipPacksTask>("zip${name}BundledPacks") {
+            packsDir.set(rootProject.layout.projectDirectory.dir("packs"))
+        }
+        // AGP sets the task's outputDir and adds it to this variant's assets.
+        variant.sources.assets?.addGeneratedSourceDirectory(zipPacks, ZipPacksTask::outputDir)
+    }
 }

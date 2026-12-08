@@ -1,0 +1,42 @@
+/* Chrono Trigger companion: original styles echoing the game's blue gradient windows. No game art. */
+:root { background: #000000; color: #ffffff; font-family: sans-serif; font-size: 14px; }
+.screen { padding: 12px 14px 8px; gap: 8px; }
+.win {
+  background: linear-gradient(180deg, #2c48b8 0%, #1c2c88 60%, #101c58 100%);
+  border: 3px solid #d8d8e8; border-radius: 6px; padding: 6px 10px;
+  text-shadow: 1px 1px 0 #000000;
+}
+.waiting { flex: 1; justify-content: center; align-items: center; gap: 8px; }
+.big { font-size: 24px; font-weight: bold; }
+.dim { color: #a8b8f0; font-weight: bold; }
+.small { font-size: 12px; }
+.body { flex: 1; }
+.page { gap: 8px; }
+.head { gap: 8px; }
+.place { flex: 1; font-size: 16px; font-weight: bold; }
+.gold { font-size: 16px; font-weight: bold; }
+.members { gap: 8px; }
+.member { gap: 12px; align-items: center; }
+.who { width: 130px; gap: 2px; }
+.name { font-size: 20px; font-weight: bold; }
+.stat { flex: 1; gap: 4px; }
+.hp, .mp, .enemy { height: 9px; background: #000000; border: 1px solid #d8d8e8; }
+.hp .fill { background: #58e858; }
+.mp .fill { background: #58b8f8; }
+.enemy .fill { background: #f86858; }
+.reserve { gap: 12px; align-items: center; }
+.reserve-list { flex-direction: row; gap: 12px; flex: 1; }
+.hint { text-align: right; }
+.caption { color: #a8b8f0; font-weight: bold; }
+.bars { gap: 6px; }
+.line { gap: 10px; align-items: center; }
+.line-name { width: 110px; font-weight: bold; }
+.wide { flex: 1; height: 16px; }
+.wide .label { font-size: 12px; }
+.inventory { flex: 1; overflow: auto; gap: 2px; }
+.item { justify-content: space-between; padding: 2px 0; }
+.item-name { font-weight: bold; }
+.nav { gap: 8px; height: 44px; }
+.navbtn { flex: 1; padding: 0; }
+.navbtn .label { font-size: 16px; font-weight: bold; color: #ffffff; }
+.navbtn.on .label { color: #f8e080; }

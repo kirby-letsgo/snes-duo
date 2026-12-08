@@ -1,0 +1,12 @@
+{
+  "id": "zelda-alttp",
+  "name": "A Link to the Past",
+  "version": "1.0.0",
+  "author": "SNES Duo",
+  "formatVersion": 3,
+  "match": { "crc32": ["777AAC2F", "3322EFFC"], "title": ["THE LEGEND OF ZELDA"] },
+  "tickHz": 10,
+  "layout": "layout.json",
+  "styles": ["style.css"],
+  "script": "main.lua"
+}

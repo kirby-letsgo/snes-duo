@@ -1,0 +1,10 @@
+{
+  "id": "widgets-test",
+  "name": "Widget test",
+  "version": "1.0.0",
+  "author": "SNES Duo",
+  "formatVersion": 3,
+  "match": { "crc32": ["00000000"] },
+  "layout": "layout.json",
+  "styles": ["style.css"]
+}

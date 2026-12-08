@@ -1,0 +1,50 @@
+/* Super Mario World companion: sky, grass and ground backdrop with black HUD boxes (after the board). No game art. */
+:root {
+  background-color: #5c94fc; /* sky blue under (and instead of, should the gradient not draw) the bands */
+  background-image: linear-gradient(180deg, #5c94fc 0%, #5c94fc 70%, #48a848 70%, #48a848 74%, #c88c3c 74%, #c88c3c 100%);
+  color: #ffffff; font-family: monospace; font-size: 13px;
+}
+.screen { padding: 12px 16px 0; gap: 8px; }
+.box { background: #000000; border: 3px solid #ffffff; padding: 8px 12px; gap: 4px; }
+.waiting { flex: 1; justify-content: center; align-items: center; gap: 8px; margin-bottom: 12px; }
+.big { font-size: 20px; color: #ffe14d; }
+.body { flex: 1; }
+.page { gap: 8px; }
+.ol { text-shadow: 2px 2px 0 #000000; }
+.gold { color: #ffe14d; }
+.small { font-size: 12px; }
+.ol.small { text-shadow: 1px 1px 0 #000000; } /* a 2px shadow smudges 12px text on the Thor */
+.dim { color: #a8a8a8; }
+.red { color: #f87858; }
+.green { color: #58d858; }
+.blue { color: #78b8f8; }
+.grow { flex: 1; }
+.head { gap: 12px; align-items: flex-start; }
+.title-col { flex: 1; gap: 4px; }
+.level-name { font-size: 19px; }
+.time-col { align-items: center; gap: 4px; }
+.time { font-size: 26px; }
+.time.low { color: #f85858; }
+.reserve-box { width: 68px; height: 68px; background: #000000; border: 3px solid #ffffff; align-items: center; justify-content: center; }
+.reserve-icon { width: 44px; height: 44px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
+.stat { font-size: 19px; padding-top: 2px; }
+.stat2 { font-size: 15px; padding-top: 4px; }
+.dragon { align-items: center; gap: 10px; }
+.dragon-label { width: 64px; }
+.coins { gap: 6px; }
+.coins pip { width: 24px; height: 32px; }
+.timers { gap: 8px; }
+.timer { flex: 1; }
+.tbar { height: 10px; background: #282828; }
+.pbar .fill { background: #78b8f8; }
+.sbar .fill { background: #f8d878; }
+.xbar .fill { background: #58d858; }
+.palaces { flex-direction: row; gap: 6px; }
+.palace { flex: 1; padding: 4px; border: 2px solid #505050; align-items: center; }
+.palace.on { border-color: #ffe14d; background: #403000; }
+.nav { height: 46px; background: #000000; border-top: 3px solid #ffffff; }
+.navbtn { flex: 1; border-radius: 0; background: #000000; padding: 0; }
+.navbtn .label { font-size: 13px; color: #ffffff; }
+.navbtn.on { background: #ffe14d; }
+.navbtn.on .label { color: #000000; }

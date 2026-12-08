@@ -4,7 +4,9 @@ package com.kirbyletsgo.snesduo.companion.tree
 import androidx.compose.ui.graphics.ImageBitmap
 import com.kirbyletsgo.snesduo.companion.Action
 import com.kirbyletsgo.snesduo.companion.Actions
+import com.kirbyletsgo.snesduo.companion.AtlasRef
 import com.kirbyletsgo.snesduo.companion.Binding
+import com.kirbyletsgo.snesduo.companion.PixelImage
 import com.kirbyletsgo.snesduo.companion.ScopedValues
 import com.kirbyletsgo.snesduo.companion.Widget
 import com.kirbyletsgo.snesduo.companion.WidgetMeta
@@ -38,7 +40,9 @@ class CompanionTree(
     rootWidget: Widget,
     builtIn: List<Stylesheet> = emptyList(),
     pack: List<Stylesheet> = emptyList(),
-    private val loadImage: (String) -> ImageBitmap? = { null }
+    private val loadImage: (String) -> ImageBitmap? = { null },
+    /** Turns a [PixelImage] (a `cells` grid) into a bitmap; null where there's no platform (pure tests). */
+    private val rasterize: (PixelImage) -> ImageBitmap? = { null }
 ) {
     private val resolver = StyleResolver(builtIn, pack)
     private val dirty = LinkedHashSet<CompanionNode>()
@@ -202,6 +206,7 @@ class CompanionTree(
 
     // ---- building ---------------------------------------------------------------
 
+    @Suppress("CyclomaticComplexMethod") // one flat branch per widget type
     private fun typeName(widget: Widget): String = when (widget) {
         is Widget.Column -> "column"
         is Widget.Row -> "row"
@@ -210,6 +215,8 @@ class CompanionTree(
         is Widget.Button -> "button"
         is Widget.Text -> "text"
         is Widget.Bar -> "bar"
+        is Widget.Pips -> "pips"
+        is Widget.Cells -> "cells"
         is Widget.Image -> "image"
         is Widget.Spacer -> "spacer"
         is Widget.ItemList -> "list"
@@ -266,6 +273,8 @@ class CompanionTree(
             is Widget.Image -> bindImage(node, widget.src)
             is Widget.Spacer -> Unit
             is Widget.Bar -> buildBar(node, widget)
+            is Widget.Pips -> buildPips(node, widget)
+            is Widget.Cells -> buildCells(node, widget)
             is Widget.ItemList -> buildList(node, widget)
             is Widget.Input -> buildInput(node, widget)
             is Widget.Tabs -> buildTabs(node, widget)
@@ -405,7 +414,7 @@ class CompanionTree(
 
     private fun bindImage(node: CompanionNode, src: String) {
         when {
-            src.startsWith("asset:") -> showImage(node, src)
+            src.startsWith("asset:") || src.startsWith(AtlasRef.PREFIX) -> showImage(node, src)
             // A literal sprite key only exists once the pack's script has decoded it, so keep trying until it does.
             src.startsWith("gfx:") -> node.bindings += { _ -> showImage(node, src) }
             src.startsWith("$") -> {
@@ -438,11 +447,68 @@ class CompanionTree(
         }
     }
 
+    // ---- pips -------------------------------------------------------------------------
+
+    /** One part per pip, rebuilt only when the count changes; each update switches classes and icons. */
+    private fun buildPips(node: CompanionNode, widget: Widget.Pips) {
+        node.managesChildren = true
+        val pips = mutableListOf<CompanionNode>()
+        node.bindings += { ctx ->
+            val value = Binding.asLong(Binding.resolve(widget.valueKey, ctx))
+            val max = widget.maxKey?.let { Binding.asLong(Binding.resolve(it, ctx)) } ?: widget.max.toLong()
+            // Clamped first, so a huge bound value (Long.MAX_VALUE) can't overflow the rounding below.
+            val capped = max.coerceIn(0L, Widget.Pips.MAX_PIPS.toLong() * widget.per)
+            val count = ((capped + widget.per - 1) / widget.per).toInt()
+            if (count != pips.size) {
+                pips.forEach { remove(it) }
+                pips.clear()
+                repeat(count) {
+                    pips += part(node, "pip", CompanionNode.Kind.PIP).also { it.drawsImage = widget.icon != null }
+                }
+                markDirty(node)
+            }
+            val filled = value.coerceIn(0L, capped) // likewise for `value - i * per`
+            pips.forEachIndexed { i, pip -> showPip(pip, widget, filled - i.toLong() * widget.per) }
+        }
+    }
+
+    private fun showPip(pip: CompanionNode, widget: Widget.Pips, filled: Long) {
+        val classes = when {
+            filled >= widget.per -> PIP_FULL
+            filled <= 0 -> PIP_EMPTY
+            else -> setOf("part", "q${(filled * 4 / widget.per).coerceIn(1, 3)}")
+        }
+        if (classes != pip.style.dynamicClasses) {
+            pip.style.dynamicClasses = classes
+            markDirty(pip)
+        }
+        if (widget.icon != null) {
+            val icon = when {
+                filled >= widget.per -> widget.icon
+                filled <= 0 -> widget.iconEmpty
+                else -> widget.iconPart ?: widget.icon
+            }
+            showImage(pip, icon)
+        }
+    }
+
+    private fun buildCells(node: CompanionNode, widget: Widget.Cells) {
+        node.drawsImage = true
+        var shown: String? = null
+        node.bindings += { ctx ->
+            val cells = Binding.resolve(widget.valueKey, ctx) as? String ?: ""
+            if (cells != shown) {
+                shown = cells
+                node.image = cellsImage(cells, widget.columns, widget.palette)?.let(rasterize)
+            }
+        }
+    }
+
     // ---- list -----------------------------------------------------------------------
 
     /**
-     * Data-driven repeat: rebuilds item nodes only when the resolved list's length
-     * changes; otherwise just re-binds each existing item with its new values.
+     * Data-driven repeat. Unkeyed: rebuilds item nodes only when the list's length changes, otherwise re-binds each
+     * by index. Keyed (`key`): nodes are matched to items by key and moved, so reordering keeps each row's node.
      */
     private fun buildList(node: CompanionNode, widget: Widget.ItemList) {
         node.managesChildren = true
@@ -450,12 +516,16 @@ class CompanionTree(
         empty.text = widget.emptyText.orEmpty()
         empty.hiddenByBinding = true // the binding below decides on the first update
         val items = mutableListOf<CompanionNode>()
+        val byKey = HashMap<Any, CompanionNode>()
         node.bindings += { ctx ->
             // Items resolve against the current list item first, then the snapshot root,
             // so a nested list can iterate its parent item's own list (e.g. `$moves`).
             val snapshotRoot = if (ctx is ScopedValues) ctx.root else ctx
             val values = Binding.asList(Binding.resolve(widget.itemsPath, ctx))
-            if (values.size != items.size) {
+            val keyPath = widget.key
+            if (keyPath != null) {
+                syncKeyed(node, widget, keyPath, values, snapshotRoot, byKey, items)
+            } else if (values.size != items.size) {
                 for (item in items) remove(item)
                 items.clear()
                 repeat(values.size) { items += inflate(widget.template, node) }
@@ -466,6 +536,39 @@ class CompanionTree(
                 updateNode(item, ScopedValues(item = values.getOrNull(index), index = index, root = snapshotRoot))
             }
         }
+    }
+
+    /** Puts [items] in the order of [values]' keys: reuses nodes by key, inflates new keys, removes vanished ones. */
+    private fun syncKeyed(
+        node: CompanionNode,
+        widget: Widget.ItemList,
+        keyPath: String,
+        values: List<Any?>,
+        root: Any?,
+        byKey: MutableMap<Any, CompanionNode>,
+        items: MutableList<CompanionNode>
+    ) {
+        // Keys are the bound text; an empty or repeated one falls back to an [IndexKey], which no text can equal
+        // (bound strings may hold any character, NUL included, so no string prefix would be safe).
+        val keys = LinkedHashSet<Any>()
+        values.forEachIndexed { index, value ->
+            val raw = Binding.interpolate("{$keyPath}", ScopedValues(item = value, index = index, root = root))
+            keys += if (raw.isEmpty() || raw in keys) IndexKey(index) else raw
+        }
+        for (key in byKey.keys - keys) byKey.remove(key)?.let { remove(it) }
+        val ordered = keys.map { key -> byKey.getOrPut(key) { inflate(widget.template, node) } }
+        if (ordered == items) return
+        for (item in ordered) {
+            node.children.remove(item)
+            node.style.remove(item.style)
+        }
+        for (item in ordered) {
+            node.children += item
+            node.style.add(item.style)
+        }
+        items.clear()
+        items += ordered
+        markDirty(node)
     }
 
     private fun remove(node: CompanionNode) {
@@ -562,6 +665,21 @@ class CompanionTree(
 
         /** Script `ui` entries kept while waiting (oldest dropped). */
         private const val MAX_HELD_SCRIPT_UI = 8
+        private val PIP_FULL = setOf("full")
+        private val PIP_EMPTY = setOf("empty")
+
+        /** A keyed list's fallback key for item [index] (empty or repeated key): never equal to a bound string. */
+        private data class IndexKey(val index: Int)
+
+        /** The bitmap for a `cells` string, or null when it's empty. */
+        internal fun cellsImage(cells: String, columns: Int, palette: Map<Char, Int>): PixelImage? {
+            if (cells.isEmpty()) return null
+            val count = minOf(cells.length, columns * Widget.Cells.MAX_ROWS)
+            val rows = (count + columns - 1) / columns
+            val argb = IntArray(columns * rows)
+            for (i in 0 until count) argb[i] = palette[cells[i]] ?: 0
+            return PixelImage(columns, rows, argb)
+        }
         private const val NANOS_PER_MILLI = 1_000_000L
         private val WHOLE_BINDING = Regex("^\\{([^{}]+)\\}$")
 

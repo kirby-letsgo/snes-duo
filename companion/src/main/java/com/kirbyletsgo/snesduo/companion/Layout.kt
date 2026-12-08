@@ -109,6 +109,47 @@ sealed class Widget {
         override val visibleIf: String?,
         override val meta: WidgetMeta = WidgetMeta.NONE
     ) : Widget()
+
+    /**
+     * [max] / [per] pips (rounded up, at most [MAX_PIPS]; [maxKey] overrides [max]) showing [valueKey]. Each pip is a
+     * `pip` part with class `full`, `empty`, or `part` plus `q1`-`q3` (quarters filled). With [icon] the pips are
+     * images ([iconPart] / [iconEmpty] for the other states); without, CSS draws them.
+     */
+    data class Pips(
+        val valueKey: String,
+        val maxKey: String?,
+        val max: Int,
+        val per: Int,
+        val icon: String?,
+        val iconPart: String?,
+        val iconEmpty: String?,
+        override val visibleIf: String?,
+        override val meta: WidgetMeta = WidgetMeta.NONE
+    ) : Widget() {
+        companion object {
+            const val MAX_PIPS = 64
+            const val MAX_PER = 64
+        }
+    }
+
+    /**
+     * A small bitmap painted from data: the string at [valueKey] has one character per cell, [columns] per row, row
+     * after row; [palette] gives each character's colour (others are transparent). For maps and grids too big for a
+     * widget per cell. Drawn like an `image`: size it with CSS.
+     */
+    data class Cells(
+        val valueKey: String,
+        val columns: Int,
+        val palette: Map<Char, Int>,
+        override val visibleIf: String?,
+        override val meta: WidgetMeta = WidgetMeta.NONE
+    ) : Widget() {
+        companion object {
+            const val MAX_COLUMNS = 256
+            const val MAX_ROWS = 256
+        }
+    }
+
     data class Image(
         val src: String,
         val size: Int,
@@ -137,7 +178,9 @@ sealed class Widget {
         val template: Widget,
         val emptyText: String?,
         override val visibleIf: String?,
-        override val meta: WidgetMeta = WidgetMeta.NONE
+        override val meta: WidgetMeta = WidgetMeta.NONE,
+        /** Binding path naming each item (`"key": "id"`): nodes follow their item when the list reorders. */
+        val key: String? = null
     ) : Widget()
 
     /**
@@ -300,7 +343,8 @@ object LayoutParser {
                     itemsPath = bindingKey(obj.optString("items", "")),
                     template = parseWidget(templateObj, warnings),
                     emptyText = if (obj.has("empty")) obj.getString("empty") else null,
-                    visibleIf = visibleIf
+                    visibleIf = visibleIf,
+                    key = if (obj.has("key")) bindingKey(obj.getString("key")) else null
                 )
             }
             "box" -> {
@@ -336,6 +380,8 @@ object LayoutParser {
                     legacyChild = childObj != null
                 )
             }
+            "pips" -> parsePips(obj, visibleIf)
+            "cells" -> parseCells(obj, visibleIf)
             else -> throw InvalidLayoutException("Unknown widget type '$type'")
         }
         return widget.withMeta(parseMeta(obj, type, legacy, warnings))
@@ -423,6 +469,7 @@ object LayoutParser {
         return obj.keys().asSequence().associateWith { obj.get(it).toString() }
     }
 
+    @Suppress("CyclomaticComplexMethod") // one flat branch per widget type
     private fun Widget.withMeta(meta: WidgetMeta): Widget = when (this) {
         is Widget.Column -> copy(meta = meta)
         is Widget.Row -> copy(meta = meta)
@@ -431,6 +478,8 @@ object LayoutParser {
         is Widget.Button -> copy(meta = meta)
         is Widget.Text -> copy(meta = meta)
         is Widget.Bar -> copy(meta = meta)
+        is Widget.Pips -> copy(meta = meta)
+        is Widget.Cells -> copy(meta = meta)
         is Widget.Image -> copy(meta = meta)
         is Widget.Spacer -> copy(meta = meta)
         is Widget.ItemList -> copy(meta = meta)
@@ -441,5 +490,51 @@ object LayoutParser {
     private fun parseChildren(obj: JSONObject, warnings: MutableList<CssWarning>): List<Widget> {
         val array = obj.optJSONArray("children") ?: return emptyList()
         return (0 until array.length()).map { parseWidget(array.getJSONObject(it), warnings) }
+    }
+
+    private fun layoutError(message: String): Nothing = throw InvalidLayoutException(message)
+
+    private fun parsePips(obj: JSONObject, visibleIf: String?): Widget.Pips {
+        val value = bindingKey(obj.optString("value", ""))
+        if (value.isEmpty()) layoutError("pips needs a 'value'")
+        val per = obj.optInt("per", 1)
+        if (per !in 1..Widget.Pips.MAX_PER) layoutError("pips: 'per' must be 1-${Widget.Pips.MAX_PER}")
+        return Widget.Pips(
+            valueKey = value,
+            maxKey = if (obj.has("maxKey")) bindingKey(obj.getString("maxKey")) else null,
+            max = obj.optInt("max", 0).coerceAtLeast(0),
+            per = per,
+            icon = pipIcon(obj, "icon"),
+            iconPart = pipIcon(obj, "iconPart"),
+            iconEmpty = pipIcon(obj, "iconEmpty"),
+            visibleIf = visibleIf
+        )
+    }
+
+    /** An optional pip icon: an `asset:` file or an `atlas:<name>#<sprite>`. */
+    private fun pipIcon(obj: JSONObject, key: String): String? {
+        if (!obj.has(key)) return null
+        val src = obj.getString(key)
+        if (!src.startsWith("asset:") && AtlasRef.parse(src) == null) {
+            layoutError("pips: '$key' must be an asset: path or an atlas:<name>#<sprite>")
+        }
+        return src
+    }
+
+    private fun parseCells(obj: JSONObject, visibleIf: String?): Widget.Cells {
+        val value = bindingKey(obj.optString("value", ""))
+        if (value.isEmpty()) layoutError("cells needs a 'value'")
+        val columns = obj.optInt("columns", 0)
+        if (columns !in 1..Widget.Cells.MAX_COLUMNS) {
+            layoutError("cells: 'columns' must be 1-${Widget.Cells.MAX_COLUMNS}")
+        }
+        val paletteObj = obj.optJSONObject("palette") ?: layoutError("cells needs a 'palette' object")
+        val palette = HashMap<Char, Int>()
+        for (key in paletteObj.keys()) {
+            if (key.length != 1) layoutError("cells: palette key '$key' must be one character")
+            val color = paletteObj.get(key).toString()
+            palette[key[0]] = CssValues.color(color) ?: layoutError("cells: '$color' is not a colour")
+        }
+        return Widget.Cells(value, columns, palette, visibleIf)
     }
 }

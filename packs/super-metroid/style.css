@@ -1,0 +1,38 @@
+/* Super Metroid companion: original sci-fi panels (teal lines on near-black). No game art. */
+:root { background: #000c10; color: #e8f8f0; font-family: monospace; font-size: 13px; }
+.screen { padding: 12px; gap: 8px; }
+.panel { background: #001018; border: 2px solid #28a888; padding: 8px 10px; }
+.waiting { flex: 1; justify-content: center; align-items: center; gap: 8px; }
+.big { font-size: 22px; color: #58f8b8; }
+.dim { color: #78a898; }
+.body { flex: 1; }
+.page { gap: 8px; }
+.label { font-size: 12px; color: #58f8b8; }
+.energy { align-items: center; gap: 14px; }
+.hero { font-size: 40px; }
+.tanks { flex: 1; gap: 4px; }
+.tanks pip { width: 20px; height: 15px; border: 2px solid #e8f8f0; }
+.tanks pip.full { background: #e8f8f0; }
+.tanks pip.empty { background: #284838; }
+.side { align-items: flex-end; gap: 4px; }
+.ammo { flex-direction: row; gap: 8px; }
+.ammo-box { flex: 1; align-items: center; gap: 4px; opacity: 0.4; }
+.ammo-box.have { opacity: 1; }
+.count { font-size: 26px; color: #f87858; }
+.ammo-box:nth-child(2) .count { color: #58f858; }
+.ammo-box:nth-child(3) .count { color: #f8d848; }
+.cols { gap: 8px; align-items: stretch; flex: 1; min-height: 0; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.found { color: #58f8b8; font-size: 16px; }
+.col { flex: 1; gap: 4px; }
+.head { color: #f8d848; font-size: 12px; }
+.rows { gap: 1px; }
+.row-item { color: #2c5848; }
+.row-item.have { color: #78a898; }
+.row-item.on { color: #e8f8f0; }
+.map { width: 512px; height: 256px; padding: 0; }
+.nav { gap: 8px; height: 44px; }
+.navbtn { flex: 1; padding: 0; }
+.navbtn .label { font-size: 13px; color: #78a898; }
+.navbtn.on { background: #58f8b8; }
+.navbtn.on .label { color: #000000; }

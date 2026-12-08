@@ -1,0 +1,72 @@
+{
+  "type": "column", "class": "screen",
+  "children": [
+    { "type": "column", "class": "win waiting", "visibleIf": "$waiting", "children": [
+      { "type": "text", "class": "big", "text": "SUPER MARIO RPG" },
+      { "type": "text", "text": "Load a save to see your party." }
+    ]},
+    { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "party", "pages": [
+      { "name": "party", "child": { "type": "column", "class": "page", "children": [
+        { "type": "row", "class": "head", "children": [
+          { "type": "row", "class": "win fp", "children": [
+            { "type": "text", "class": "big", "text": "FP" },
+            { "type": "bar", "class": "fpbar", "value": "$fp", "maxKey": "$fpMax" },
+            { "type": "text", "class": "big", "text": "{fp} / {fpMax}" }
+          ]},
+          { "type": "row", "class": "win money", "children": [
+            { "type": "text", "class": "mid", "text": "COINS {coins}" },
+            { "type": "text", "class": "mid frog", "text": "FROG {frog}" }
+          ]}
+        ]},
+        { "type": "list", "class": "members", "items": "$members", "key": "name", "template":
+          { "type": "row", "class": "win member", "children": [
+            { "type": "box", "class": "badge", "classIf": { "mario": "$isMario" }, "children": [
+              { "type": "text", "class": "initial", "text": "{initial}" } ] },
+            { "type": "column", "class": "grow card", "children": [
+              { "type": "row", "class": "name-row", "children": [
+                { "type": "text", "class": "name", "text": "{name} {note}" },
+                { "type": "text", "class": "mid", "text": "Lv {level}" }
+              ]},
+              { "type": "row", "class": "hp-row", "children": [
+                { "type": "text", "class": "mid", "text": "HP" },
+                { "type": "bar", "class": "hpbar", "value": "$hp", "maxKey": "$hpMax" },
+                { "type": "text", "class": "mid hp-text", "text": "{hp}/{hpMax}" }
+              ]}
+            ]},
+            { "type": "column", "class": "exp", "children": [
+              { "type": "text", "class": "pale", "text": "EXP" },
+              { "type": "text", "class": "mid", "text": "{exp}" }
+            ]}
+          ]}
+        }
+      ]}},
+      { "name": "battle", "child": { "type": "column", "class": "page", "children": [
+        { "type": "list", "class": "members", "items": "$slots", "key": "slot", "empty": "Not in a battle", "template":
+          { "type": "row", "class": "win hp-row", "children": [
+            { "type": "text", "class": "name slot-name", "text": "{label}" },
+            { "type": "bar", "class": "hpbar", "value": "$hp", "maxKey": "$hpMax" },
+            { "type": "text", "class": "mid hp-text", "text": "{hp}/{hpMax}" }
+          ]}
+        }
+      ]}},
+      { "name": "gear", "child": { "type": "column", "class": "page", "children": [
+        { "type": "column", "class": "win", "children": [
+          { "type": "text", "class": "name", "text": "Mario" },
+          { "type": "text", "class": "mid", "text": "SPEED {stats.speed}   ATTACK {stats.attack}   DEFENSE {stats.defense}" },
+          { "type": "text", "class": "mid", "text": "MAG ATTACK {stats.magicAttack}   MAG DEFENSE {stats.magicDefense}" }
+        ]},
+        { "type": "column", "class": "win", "children": [
+          { "type": "text", "class": "mid", "text": "WEAPON {weapon}" },
+          { "type": "text", "class": "mid", "text": "ARMOR {armor}" },
+          { "type": "text", "class": "mid", "text": "ACCESSORY {accessory}" },
+          { "type": "text", "class": "pale", "text": "Item names aren't bundled; ids shown." }
+        ]}
+      ]}}
+    ]},
+    { "type": "row", "class": "nav", "children": [
+      { "type": "button", "class": "win navbtn", "text": "PARTY", "classIf": { "on": "$tab.party" }, "onClick": { "navigate": "party" } },
+      { "type": "button", "class": "win navbtn", "text": "BATTLE", "classIf": { "on": "$tab.battle" }, "onClick": { "navigate": "battle" } },
+      { "type": "button", "class": "win navbtn", "text": "GEAR", "classIf": { "on": "$tab.gear" }, "onClick": { "navigate": "gear" } }
+    ]}
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "screen": "field", "ready": true, "waiting": false, "tab": { "party": true },
+  "gold": 1620, "place": "Gato's Clearing", "time": "1:42",
+  "party": [
+    { "id": 0, "name": "Crono", "level": 11, "hp": 205, "hpMax": 232, "mp": 18, "mpMax": 24, "next": 142,
+      "helmet": "Hide Cap", "armor": "Hide Tunic", "weapon": "Iron Blade", "accessory": "Bandana" },
+    { "id": 1, "name": "Marle", "level": 10, "hp": 121, "hpMax": 180, "mp": 29, "mpMax": 32, "next": 96,
+      "helmet": "Hide Cap", "armor": "Hide Tunic", "weapon": "Weapon 11", "accessory": "-" },
+    { "id": 2, "name": "Lucca", "level": 10, "hp": 64, "hpMax": 170, "mp": 12, "mpMax": 30, "next": 210,
+      "helmet": "Hide Cap", "armor": "Hide Tunic", "weapon": "Weapon 1F", "accessory": "-" }
+  ],
+  "reserve": [ { "id": 3, "name": "Robo", "level": 9 } ],
+  "hasReserve": true,
+  "heroes": [
+    { "id": 0, "name": "Crono", "hp": 61, "hpMax": 232 },
+    { "id": 1, "name": "Marle", "hp": 100, "hpMax": 180 },
+    { "id": 2, "name": "Lucca", "hp": 64, "hpMax": 170 }
+  ],
+  "enemies": [ { "slot": 6, "label": "Enemy 1", "hp": 59, "hpMax": 76 } ],
+  "noEnemies": false,
+  "items": [
+    { "slot": 0, "name": "Tonic", "count": 5 },
+    { "slot": 1, "name": "Iron Blade", "count": 1 },
+    { "slot": 2, "name": "Ether", "count": 99 }
+  ]
+}

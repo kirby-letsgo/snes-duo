@@ -1,0 +1,12 @@
+{
+  "id": "super-metroid",
+  "name": "Super Metroid",
+  "version": "1.0.0",
+  "author": "SNES Duo",
+  "formatVersion": 3,
+  "match": { "crc32": ["D63ED5F8"], "title": ["Super Metroid"] },
+  "tickHz": 10,
+  "layout": "layout.json",
+  "styles": ["style.css"],
+  "script": "main.lua"
+}
