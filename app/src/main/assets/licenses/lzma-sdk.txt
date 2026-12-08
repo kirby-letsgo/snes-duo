@@ -1,0 +1,8 @@
+LZMA SDK
+Igor Pavlov, https://www.7-zip.org/sdk.html
+
+The LZMA SDK files that bsnes compiles (engine/bsnes/bsnes/lzma/ in the SNES Duo source) are placed in the public
+domain by their author. Each file's header says so, for example engine/bsnes/bsnes/lzma/7z.h:
+
+7z.h -- 7z interface
+2017-04-03 : Igor Pavlov : Public domain

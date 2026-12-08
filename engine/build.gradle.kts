@@ -10,6 +10,8 @@ android {
 
     defaultConfig {
         minSdk = 30
+        // JNI names R8 must keep in the app's release build (Plan 8).
+        consumerProguardFiles("consumer-rules.pro")
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_static") }

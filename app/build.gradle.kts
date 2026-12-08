@@ -27,6 +27,30 @@ fun screenScraperSecret(property: String, env: String): String = if (project.has
 
 fun javaString(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+// The app's version (Plan 8). release.yml passes -Psnesduo.versionName / -Psnesduo.versionCode from the tag
+// (scripts/release-version.sh); every other build uses these defaults, and debug builds add "-dev".
+val appVersionName: String = providers.gradleProperty("snesduo.versionName").getOrElse("0.1.0")
+val appVersionCode: Int = providers.gradleProperty("snesduo.versionCode").map(String::toInt).getOrElse(1)
+
+// Release signing (Plan 8): keystore.properties at the repo root (gitignored) for local release builds, else the
+// SIGNING_* env vars release.yml sets. Without all four values and the file, the release APK is built unsigned
+// (app-release-unsigned.apk): CI's smoke build and forks have no key. Never printed.
+val keystoreProperties = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+
+fun releaseSigningValue(property: String, env: String): String? =
+    (keystoreProperties.getProperty(property) ?: providers.environmentVariable(env).orNull)?.trim()?.ifEmpty { null }
+
+val releaseStoreFile: File? = releaseSigningValue("storeFile", "SIGNING_KEYSTORE_FILE")?.let { rootProject.file(it) }
+val releaseStorePassword: String? = releaseSigningValue("storePassword", "SIGNING_STORE_PASSWORD")
+val releaseKeyAlias: String? = releaseSigningValue("keyAlias", "SIGNING_KEY_ALIAS")
+val releaseKeyPassword: String? = releaseSigningValue("keyPassword", "SIGNING_KEY_PASSWORD")
+val hasReleaseSigning: Boolean = releaseStoreFile?.isFile == true &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
+
 android {
     namespace = "com.kirbyletsgo.snesduo"
     compileSdk = 35
@@ -35,9 +59,10 @@ android {
         applicationId = "com.kirbyletsgo.snesduo"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["appLabel"] = "SNES Duo"
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField(
             "String",
@@ -64,11 +89,32 @@ android {
                 keyPassword = "android"
             }
         }
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
-        debug { signingConfigs.findByName("sharedDebug")?.let { signingConfig = it } }
-        release { isMinifyEnabled = false }
+        debug {
+            signingConfigs.findByName("sharedDebug")?.let { signingConfig = it }
+            versionNameSuffix = "-dev"
+            // Installs beside the release (Plan 8): com.kirbyletsgo.snesduo.debug, "SNES Duo (debug)".
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "SNES Duo (debug)"
+        }
+        release {
+            // R8 (Plan 8). The JNI keep rules live with the native code, in engine/consumer-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Unsigned without the release key (CI's smoke build, forks): app-release-unsigned.apk.
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
     }
 
     compileOptions {
@@ -90,6 +136,16 @@ android {
             test.inputs.files(fileTree("src/test/screenshots")).withPropertyName("screenshots")
             // BundledPacksTest reads the repo's packs/ folder.
             test.inputs.files(fileTree("../packs")).withPropertyName("bundledPacks")
+            // LicenseAssetsTest compares the bundled license texts with their sources, and reads NOTICE.
+            test.inputs.files(
+                rootProject.files(
+                    "LICENSE", "NOTICE", "engine/bsnes/LICENSE.txt", "engine/bsnes/bsnes/gb/LICENSE",
+                    "engine/bsnes/bsnes/target-libretro/libretro.h", "engine/bsnes/bsnes/lzma/7z.h",
+                    "engine/bsnes/bsnes/sfc/dsp/SPC_DSP.cpp",
+                    "engine/third_party/lua/src/lua.h", "engine/third_party/lz4/LICENSE",
+                    "engine/third_party/rcheevos/LICENSE"
+                )
+            ).withPropertyName("licenseSources")
         }
     }
     // The instrumented NativePackScriptHost test reads the demo pack from its test APK's assets.

@@ -45,7 +45,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Settings: global video defaults, fast-forward speed, rewind, the way to the Controls page, RetroAchievements,
- * whether companion packs may change games, and cover art.
+ * whether companion packs may change games, cover art, and About (credits & licenses).
  */
 class SettingsActivity :
     ComponentActivity(),
@@ -71,6 +71,7 @@ class SettingsActivity :
             onRewindBuffer = { graph.writes.launch { repo.setRewindBufferMb(it) } },
             onControls = { startActivity(Intent(this, ControlsActivity::class.java)) },
             onRetroAchievements = { startActivity(Intent(this, RetroAchievementsActivity::class.java)) },
+            onCredits = { startActivity(Intent(this, CreditsActivity::class.java)) },
             onPacksCanWrite = { graph.writes.launch { repo.setPacksCanWrite(it) } },
             onBack = ::finish
         )
@@ -184,7 +185,7 @@ class SettingsActivity :
         ControllerNav.dispatch(event) { super.dispatchKeyEvent(it) }
 }
 
-@Suppress("LongParameterList") // one callback per settings row (9 with RetroAchievements); all named at the call site
+@Suppress("LongParameterList") // one callback per settings row (10 now); all named at the call site
 class SettingsActions(
     val onAspect: (AspectMode) -> Unit,
     val onIntegerScale: (Boolean) -> Unit,
@@ -195,7 +196,9 @@ class SettingsActions(
     val onPacksCanWrite: (Boolean) -> Unit,
     val onBack: () -> Unit,
     /** Last and defaulted, so positional callers (Plan 7's tests) keep compiling. */
-    val onRetroAchievements: () -> Unit = {}
+    val onRetroAchievements: () -> Unit = {},
+    /** Settings › About › Credits & licenses (Plan 8); last and defaulted for the same reason. */
+    val onCredits: () -> Unit = {}
 )
 
 @Composable
@@ -236,6 +239,8 @@ fun SettingsScreen(settings: GlobalSettings, actions: SettingsActions, scraping:
             item { SwitchRow("Packs can change games", settings.packsCanWrite, actions.onPacksCanWrite) }
             item { NoteText(PACKS_CAN_WRITE_NOTE) }
             if (scraping != null) scrapingSection(settings, scraping)
+            item { SectionHeader("About") }
+            item { LinkRow("Credits & licenses", onClick = actions.onCredits) }
         }
     }
 }

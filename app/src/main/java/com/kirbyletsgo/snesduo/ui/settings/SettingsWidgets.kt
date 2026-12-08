@@ -41,7 +41,7 @@ import com.kirbyletsgo.snesduo.ui.NavButton
 
 /** A thick ring while [interaction] is focused; Material's own focus highlight is too faint on a handheld. */
 @Composable
-private fun Modifier.focusRing(interaction: MutableInteractionSource): Modifier {
+internal fun Modifier.focusRing(interaction: MutableInteractionSource): Modifier {
     val focused by interaction.collectIsFocusedAsState()
     return if (focused) {
         border(

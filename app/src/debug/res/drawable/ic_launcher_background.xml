@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SNES Duo (debug) launcher background (Plan 8): dark amber with diagonal stripes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#4A2608"
+        android:pathData="M0,0 H108 V108 H0 Z" />
+    <path
+        android:fillColor="#7A4512"
+        android:pathData="M0,70 L70,0 H84 L0,84 Z M24,108 L108,24 V38 L38,108 Z" />
+</vector>

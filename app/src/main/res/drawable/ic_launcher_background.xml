@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SNES Duo launcher background (Plan 8): navy with a soft lighter disc. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#1E2A3A"
+        android:pathData="M0,0 H108 V108 H0 Z" />
+    <path
+        android:fillColor="#26384E"
+        android:pathData="M14,54 A40,40 0 1 0 94,54 A40,40 0 1 0 14,54 Z" />
+</vector>

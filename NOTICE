@@ -1,0 +1,79 @@
+SNES Duo
+https://github.com/kirby-letsgo/snes-duo
+
+SNES Duo is free software under the GNU General Public License v3 (see LICENSE). It contains or adapts the
+third-party code below; each part keeps its own copyright and license. The full license texts are bundled in
+app/src/main/assets/licenses/ and shown in the app under Settings > About > Credits & licenses.
+
+bsnes
+  byuu/Near and contributors, https://github.com/bsnes-emu/bsnes
+  engine/bsnes (git submodule). GPL v3. License: engine/bsnes/LICENSE.txt
+  libco (engine/bsnes/libco), nall, ruby and hiro: ISC, Copyright byuu and the higan team
+  (engine/bsnes/libco/LICENSE, engine/bsnes/LICENSE.txt).
+  Inside bsnes, keeping their authors' notices:
+  - DSP-4 (sfc/coprocessor/dsp4): Dreamer Nom, John Weidman, Kris Bleakley, Nach, z80 gaiden.
+  - ST-0010 (sfc/coprocessor/st0010): The Dumper, Matthew Kendora, Overload, Feather; bsnes port by byuu.
+  - S-DD1 decompressor (sfc/coprocessor/sdd1): Andreas Naive, public domain.
+  - Inflate (nall/decode/inflate.hpp): from zlib's contrib/puff by Mark Adler, zlib licence.
+
+SPC_DSP and snes_ntsc
+  Shay Green (blargg), http://www.slack.net/~ant/
+  engine/bsnes/bsnes/sfc/dsp (snes_spc 0.9.0, Copyright (C) 2007 Shay Green) and
+  engine/bsnes/bsnes/filter/snes_ntsc (snes_ntsc 0.2.2, Copyright (C) 2006 Shay Green).
+  LGPL 2.1 or later (used under GPL v3, as LGPL 2.1 section 3 allows). License: LGPL-2.1.txt in the app's assets.
+
+SameBoy
+  Lior Halphon, https://github.com/LIJI32/SameBoy
+  engine/bsnes/bsnes/gb (inside bsnes, for Super Game Boy). MIT (Expat). License: engine/bsnes/bsnes/gb/LICENSE
+
+LZMA SDK
+  Igor Pavlov, https://www.7-zip.org/sdk.html
+  engine/bsnes/bsnes/lzma (inside bsnes). Public domain, as each file's header says.
+
+libretro API
+  The RetroArch team, https://github.com/libretro/RetroArch
+  engine/bsnes/bsnes/target-libretro/libretro.h. MIT, per the header's own notice.
+
+gba-duo
+  khumam, https://github.com/khumam/gba-duo
+  The companion pack format; the files whose header reads "Adapted from gba-duo" in app/, library/, companion/
+  and engine/src/main/cpp/; and docs-packs/ (adapted from gba-duo's pack guide). GPL-3.0-or-later, as those
+  headers say.
+
+Lua 5.4
+  Lua.org, PUC-Rio, https://www.lua.org
+  engine/third_party/lua (Lua 5.4.7 with local patches, listed in its README). MIT. License: the notice at the end
+  of engine/third_party/lua/src/lua.h
+
+rcheevos
+  RetroAchievements.org, https://github.com/RetroAchievements/rcheevos
+  engine/third_party/rcheevos (v12.5.0 with one local patch, described in its README). MIT.
+  License: engine/third_party/rcheevos/LICENSE
+  Its src/rhash/md5.c is by L. Peter Deutsch (Copyright (C) 1999, 2000, 2002 Aladdin Enterprises), under the
+  zlib-style licence in that file's header.
+
+LZ4
+  Yann Collet, https://github.com/lz4/lz4
+  engine/third_party/lz4. BSD 2-Clause. License: engine/third_party/lz4/LICENSE
+
+OkHttp and Okio
+  Square, https://square.github.io/okhttp/
+  Gradle dependency. Apache 2.0.
+
+Android Jetpack
+  Google and the Android Open Source Project, https://developer.android.com/jetpack
+  Gradle dependencies (Compose, Room, DataStore, Lifecycle, Activity and other AndroidX libraries). Apache 2.0.
+
+Kotlin and kotlinx.coroutines
+  JetBrains, https://kotlinlang.org
+  Gradle dependencies. Apache 2.0.
+
+Every library in the release build's runtime classpath (androidx.*, com.google.guava:listenablefuture,
+com.squareup.okhttp3, com.squareup.okio, org.jetbrains:annotations, org.jetbrains.kotlin, org.jetbrains.kotlinx)
+is Apache 2.0.
+
+Files in the submodule that SNES Duo doesn't compile (for example SameBoy's iOS, Cocoa and HexFiend folders, and
+the bsnes repository's tools and test material) keep their own licences, as stated in those files.
+
+No ROMs, BIOS files or game art are included. Super Nintendo, SNES and all game names are trademarks of their
+respective owners. SNES Duo is not affiliated with or endorsed by Nintendo.
