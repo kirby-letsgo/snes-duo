@@ -1,0 +1,66 @@
+package com.kirbyletsgo.snesduo.artwork
+
+import com.kirbyletsgo.snesduo.library.artwork.ArtworkNames
+import com.kirbyletsgo.snesduo.library.db.CoverState
+import com.kirbyletsgo.snesduo.library.db.LibraryDao
+import com.kirbyletsgo.snesduo.saves.AtomicFiles
+import java.io.File
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * The cover cache: `<dir>/<CRC8>-<millis>[-n].webp`, one per game, with its path and state in the game row. Every
+ * store gets a name no file has, so a path on screen never changes content. Each change runs whole (NonCancellable)
+ * and one at a time (a Mutex), and the row is updated before older files go, so it never points at a deleted file.
+ * File IO: call off the main thread.
+ */
+class Covers(
+    private val dir: File,
+    private val dao: LibraryDao,
+    private val clock: () -> Long = System::currentTimeMillis
+) {
+    private val mutex = Mutex()
+
+    /** Keeps [webp] as [crc32]'s cover and returns its path. */
+    suspend fun store(crc32: Long, webp: ByteArray): String = change {
+        dir.mkdirs()
+        val file = freshFile(crc32)
+        AtomicFiles.write(file, webp)
+        dao.setCover(crc32, file.path, CoverState.SET)
+        deleteFiles(crc32, keep = file)
+        file.path
+    }
+
+    /** The player removed it: Scrape library leaves the game alone until [reset]. */
+    suspend fun remove(crc32: Long) = change {
+        dao.setCover(crc32, null, CoverState.REMOVED)
+        deleteFiles(crc32, keep = null)
+    }
+
+    /** Forgets the game's cover: Scrape library looks again, ScreenScraper included. */
+    suspend fun reset(crc32: Long) = change {
+        dao.setCover(crc32, null, CoverState.NONE)
+        deleteFiles(crc32, keep = null)
+    }
+
+    /** ScreenScraper has nothing usable for the ROM: Scrape library checks only the artwork folder until [reset]. */
+    suspend fun notFound(crc32: Long) = change { dao.setCover(crc32, null, CoverState.NOT_FOUND) }
+
+    private suspend fun <T> change(block: suspend () -> T): T =
+        withContext(NonCancellable) { mutex.withLock { block() } }
+
+    private fun freshFile(crc32: Long): File {
+        val base = "${ArtworkNames.crcName(crc32)}-${clock()}"
+        var file = File(dir, "$base.webp")
+        var n = 1
+        while (file.exists()) file = File(dir, "$base-${n++}.webp")
+        return file
+    }
+
+    private fun deleteFiles(crc32: Long, keep: File?) {
+        val prefix = ArtworkNames.crcName(crc32) + "-"
+        dir.listFiles { f -> f.name.startsWith(prefix) && f != keep }?.forEach { it.delete() }
+    }
+}
