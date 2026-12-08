@@ -50,6 +50,9 @@ class LibraryScanner(private val dao: LibraryDao, private val source: RomSource)
         private val listings = LinkedHashMap<String, List<RomDocument>>()
         private val unreachable = mutableListOf<String>()
         private val owners = HashMap<Long, GameEntity>()
+
+        /** Rows deleted because their file went away, by CRC: a renamed or moved file takes its cover from here. */
+        private val gone = HashMap<Long, GameEntity>()
         private var primaryLost = false
         private var added = 0
         private var updated = 0
@@ -93,9 +96,10 @@ class LibraryScanner(private val dao: LibraryDao, private val source: RomSource)
 
         private suspend fun removeGone(folder: String) {
             val seen = listings.getValue(folder).mapTo(HashSet()) { it.uri }
-            val goneGames = dao.gamesInFolder(folder).map { it.fileUri }.filter { it !in seen }
+            val goneGames = dao.gamesInFolder(folder).filter { it.fileUri !in seen }
             val goneErrors = dao.errorsInFolder(folder).map { it.fileUri }.filter { it !in seen }
-            dao.deleteGameFiles(goneGames)
+            goneGames.forEach { gone[it.crc32] = it }
+            dao.deleteGameFiles(goneGames.map { it.fileUri })
             dao.deleteErrors(goneErrors)
             if (goneGames.isNotEmpty()) primaryLost = true
             removed += goneGames.size
@@ -153,7 +157,7 @@ class LibraryScanner(private val dao: LibraryDao, private val source: RomSource)
             val owner = owners[crc] ?: dao.game(crc)
             if (known != null && known.crc32 != crc) primaryLost = true
             if (owner == null || owner.fileUri == doc.uri) {
-                val game = gameEntity(folder, doc, ok.info, ok.header, owner)
+                val game = gameEntity(folder, doc, ok.info, ok.header, owner ?: gone[crc])
                 owners[crc] = game
                 newGames += game
                 if (known != null) updated++ else added++

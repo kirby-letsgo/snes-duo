@@ -2,6 +2,7 @@ package com.kirbyletsgo.snesduo.library.scan
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.kirbyletsgo.snesduo.library.db.CoverState
 import com.kirbyletsgo.snesduo.library.db.LibraryDatabase
 import com.kirbyletsgo.snesduo.library.db.RomFolderEntity
 import com.kirbyletsgo.snesduo.library.rom.HeaderSpec
@@ -243,5 +244,22 @@ class LibraryScannerTest {
     @Test fun `deleting thousands of ids works`() = runTest {
         dao.deleteGames((1L..1200L).toList())
         dao.deleteErrors((1..1200).map { "u$it" })
+    }
+
+    @Test fun `renaming, zipping or moving a file keeps its cover`() = runTest {
+        addFolder("f")
+        addFolder("g")
+        val bytes = rom("A")
+        source.put("f", "Old.sfc", bytes)
+        source.put("f", "Other.sfc", rom("B")) // so f isn't empty (an emptied folder counts as unreachable)
+        scanner.scanAll()
+        dao.setCover(crc(bytes), "/covers/A-1.webp", CoverState.SET)
+        source.remove("f", "Old.sfc")
+        source.put("g", "New.zip", zipOf("New.sfc", bytes))
+        scanner.scanAll()
+        val game = dao.game(crc(bytes))!!
+        assertEquals("g/New.zip", game.fileUri)
+        assertEquals("/covers/A-1.webp", game.coverPath)
+        assertEquals(CoverState.SET, game.coverState)
     }
 }

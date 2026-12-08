@@ -64,6 +64,21 @@ abstract class LibraryDao {
     /** Deletes the games read from these files (by file, so a rename that kept the CRC isn't undone). */
     suspend fun deleteGameFiles(uris: List<String>) = uris.chunked(IN_CHUNK).forEach { deleteGameFilesChunk(it) }
 
+    // Covers
+
+    @Query("SELECT * FROM game WHERE crc32 = :crc32")
+    abstract fun observeGame(crc32: Long): Flow<GameEntity?>
+
+    /** The games Scrape library looks at: no cover yet, or not on ScreenScraper (artwork folder only). */
+    @Query(
+        "SELECT * FROM game WHERE coverState IN (${CoverState.NONE}, ${CoverState.NOT_FOUND}) " +
+            "ORDER BY title COLLATE NOCASE"
+    )
+    abstract suspend fun gamesToScrape(): List<GameEntity>
+
+    @Query("UPDATE game SET coverPath = :path, coverState = :state WHERE crc32 = :crc32")
+    abstract suspend fun setCover(crc32: Long, path: String?, state: Int)
+
     // Scan errors
 
     @Query("SELECT * FROM scan_error ORDER BY fileName COLLATE NOCASE")
