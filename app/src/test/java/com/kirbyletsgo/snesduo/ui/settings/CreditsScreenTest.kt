@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -79,5 +80,17 @@ class CreditsScreenTest {
             scrollTo(credit.name)
             compose.onNodeWithText(credit.name).assertExists()
         }
+    }
+
+    @Test fun `Settings has an About section that opens the credits`() {
+        var credits = 0
+        val settingsActions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, onCredits = { credits++ })
+        compose.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) { SettingsScreen(GlobalSettings(), settingsActions) }
+        }
+        scrollTo("Credits & licenses")
+        compose.onNodeWithText("About").assertExists()
+        compose.onNodeWithText("Credits & licenses").performClick()
+        assertEquals(1, credits)
     }
 }
