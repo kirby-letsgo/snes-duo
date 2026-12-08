@@ -23,9 +23,14 @@ target_include_directories(sd_rcheevos SYSTEM PUBLIC "${SD_RC_ROOT}/include")
 target_include_directories(sd_rcheevos PRIVATE "${SD_RC_ROOT}/src")
 target_compile_definitions(sd_rcheevos PUBLIC RC_HASH_NO_DISC RC_HASH_NO_ENCRYPTED RC_HASH_NO_ZIP)
 target_compile_definitions(sd_rcheevos PRIVATE _GNU_SOURCE)
-# Hidden: libsnesduo.so exports only its JNI entry points.
+# Hidden: libsnesduo.so doesn't export rcheevos. rc_export.h marks every public function
+# visibility("default") even in a static build, so on Android the linker also drops the archive's
+# symbols from the export table (--exclude-libs; the host build's macOS linker lacks it).
 set_target_properties(sd_rcheevos PROPERTIES
   C_STANDARD 99 C_EXTENSIONS ON POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+if(ANDROID)
+  target_link_options(sd_rcheevos INTERFACE "-Wl,--exclude-libs,libsd_rcheevos.a")
+endif()
 # Third-party code: optimise, silence its warnings.
 target_compile_options(sd_rcheevos PRIVATE -O2 -w)
 # rc_compat.c uses pthread mutexes; bionic has them in libc, the host build needs the thread library.

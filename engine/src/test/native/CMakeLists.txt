@@ -106,7 +106,8 @@ find_path(SD_JNI_INCLUDE jni.h HINTS "$ENV{JAVA_HOME}/include" NO_CACHE)
 find_path(SD_JNI_MD_INCLUDE jni_md.h
   HINTS "$ENV{JAVA_HOME}/include/linux" "$ENV{JAVA_HOME}/include/darwin" NO_CACHE)
 if(SD_JNI_INCLUDE AND SD_JNI_MD_INCLUDE)
-  add_library(sd_jni_check OBJECT "${ENGINE_SRC}/jni_core.c" "${ENGINE_SRC}/jni_script.c")
+  add_library(sd_jni_check OBJECT "${ENGINE_SRC}/jni_core.c" "${ENGINE_SRC}/jni_script.c"
+    "${ENGINE_SRC}/jni_ra.c")
   target_include_directories(sd_jni_check SYSTEM PRIVATE "${SD_JNI_INCLUDE}" "${SD_JNI_MD_INCLUDE}")
   target_include_directories(sd_jni_check PRIVATE "${ENGINE_SRC}")
   target_link_libraries(sd_jni_check PRIVATE sd_lua sd_lz4)
