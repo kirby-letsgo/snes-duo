@@ -25,7 +25,7 @@ class MapArtworkSource : ArtworkFolderSource {
     private val images = mutableMapOf<ArtworkImage, ByteArray>()
 
     /** Thrown by [list], like a misbehaving document provider. */
-    var failure: RuntimeException? = null
+    var failure: Exception? = null
 
     fun put(path: String, bytes: ByteArray) {
         val parts = path.split('/')

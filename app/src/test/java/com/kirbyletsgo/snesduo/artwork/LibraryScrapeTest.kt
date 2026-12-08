@@ -274,4 +274,24 @@ class LibraryScrapeTest {
         assertEquals(CoverState.SET, state(1))
         assertArrayEquals(byteArrayOf(7), coverBytes(1))
     }
+
+    @Test fun `an artwork folder that can't be read stops the run with a reason, not silently`() {
+        folderUri = "art"
+        addGame(1, "a.sfc", rom)
+        addGame(2, "b.sfc", rom)
+        runBlocking { covers.notFound(2) }
+        for (failure in listOf(SecurityException("grant revoked"), java.io.IOException("card removed"))) {
+            artwork.failure = failure
+            val progress = run()
+            assertEquals(CoverFinder.FOLDER_UNREADABLE, progress.stopReason)
+            assertEquals(0, progress.done)
+            assertTrue(http.urls.isEmpty())
+            assertEquals(CoverState.NONE, state(1))
+            assertEquals(CoverState.NOT_FOUND, state(2))
+        }
+        assertEquals(
+            CoverOutcome.Failed(CoverFinder.FOLDER_UNREADABLE),
+            runBlocking { finder().fromFolderOnly(dao.game(1)!!) }
+        )
+    }
 }

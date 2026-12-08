@@ -84,9 +84,12 @@ class LibraryScrape(
                 finder.loadFolder()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: IOException) {
+                // Set but unreadable (e.g. its grant was revoked): say so rather than quietly skip its games.
+                stopUnreadable(e)
+                return
             } catch (e: RuntimeException) {
-                Log.w(TAG, "Artwork folder listing failed: ${e.javaClass.simpleName}")
-                state.update { it.copy(stopReason = CoverFinder.FOLDER_UNREADABLE) }
+                stopUnreadable(e)
                 return
             }
             val games = dao.gamesToScrape().filter { it.coverState == CoverState.NONE || folder != null }
@@ -106,6 +109,11 @@ class LibraryScrape(
         } finally {
             state.update { it.copy(running = false) }
         }
+    }
+
+    private fun stopUnreadable(e: Exception) {
+        Log.w(TAG, "Artwork folder listing failed: ${e.javaClass.simpleName}")
+        state.update { it.copy(stopReason = CoverFinder.FOLDER_UNREADABLE) }
     }
 
     /** One game. A ScreenScraper "nothing usable" is remembered (NOT_FOUND); any failure is that game's alone. */

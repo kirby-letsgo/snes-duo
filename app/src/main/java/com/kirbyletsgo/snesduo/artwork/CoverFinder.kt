@@ -49,15 +49,16 @@ class CoverFinder(
     private val covers: Covers,
     private val encode: (ByteArray) -> ByteArray? = CoverImages::encode
 ) {
-    /** The artwork folder's images; null when none is set or it can't be read (it's then skipped). */
+    /**
+     * The artwork folder's images; null when none is set. Throws IOException when one is set but can't be read (a
+     * revoked grant, a removed SD card), so callers say so instead of quietly skipping it.
+     */
     suspend fun loadFolder(): ArtworkFolderIndex? {
         val uri = artworkFolder() ?: return null
         return try {
             ArtworkFolderIndex(artwork.list(uri))
-        } catch (ignored: IOException) {
-            null
-        } catch (ignored: SecurityException) {
-            null
+        } catch (e: SecurityException) {
+            throw IOException("The artwork folder can't be read", e)
         }
     }
 
@@ -75,7 +76,11 @@ class CoverFinder(
 
     /** Cover › Use the artwork folder. */
     suspend fun fromFolderOnly(game: GameEntity): CoverOutcome = guarded {
-        val folder = loadFolder()
+        val folder = try {
+            loadFolder()
+        } catch (ignored: IOException) {
+            null
+        }
         if (folder == null) CoverOutcome.Failed(FOLDER_UNREADABLE) else folderLookup(game, folder, PLAYER)
     }
 
