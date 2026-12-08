@@ -29,6 +29,9 @@ sealed interface CoverOutcome {
 
     /** [stopsRun]: the same will happen for every game (quota, credentials…), so Scrape library stops. */
     data class Failed(val reason: String, val stopsRun: Boolean = false) : CoverOutcome
+
+    /** Scrape library only: the player changed this game's cover on its Cover page meanwhile, so it was left alone. */
+    data object Skipped : CoverOutcome
 }
 
 /**
@@ -60,25 +63,32 @@ class CoverFinder(
 
     /** Scrape library, a game with no cover yet: the artwork folder, then ScreenScraper. */
     suspend fun auto(game: GameEntity, folder: ArtworkFolderIndex?): CoverOutcome = guarded {
-        val inFolder = folder?.let { folderLookup(game, it) } ?: CoverOutcome.NotFound(byScreenScraper = false)
+        val inFolder = folder?.let { folderLookup(game, it, SCRAPE) } ?: CoverOutcome.NotFound(byScreenScraper = false)
         val client = screenScraper
-        if (inFolder == CoverOutcome.Found || client == null) inFolder else screenScraperLookup(game, client)
+        val settled = inFolder == CoverOutcome.Found || inFolder == CoverOutcome.Skipped
+        if (settled || client == null) inFolder else screenScraperLookup(game, client, SCRAPE)
     }
 
     /** Scrape library, a game ScreenScraper has nothing for: the artwork folder only. */
     suspend fun folderOnly(game: GameEntity, folder: ArtworkFolderIndex): CoverOutcome =
-        guarded { folderLookup(game, folder) }
+        guarded { folderLookup(game, folder, SCRAPE) }
 
     /** Cover › Use the artwork folder. */
     suspend fun fromFolderOnly(game: GameEntity): CoverOutcome = guarded {
         val folder = loadFolder()
-        if (folder == null) CoverOutcome.Failed(FOLDER_UNREADABLE) else folderLookup(game, folder)
+        if (folder == null) CoverOutcome.Failed(FOLDER_UNREADABLE) else folderLookup(game, folder, PLAYER)
     }
 
     /** Cover › Find on ScreenScraper (by the ROM's checksums). */
     suspend fun fromScreenScraperOnly(game: GameEntity): CoverOutcome = guarded {
         val client = screenScraper
-        if (client == null) CoverOutcome.NotFound(byScreenScraper = false) else screenScraperLookup(game, client)
+        if (client ==
+            null
+        ) {
+            CoverOutcome.NotFound(byScreenScraper = false)
+        } else {
+            screenScraperLookup(game, client, PLAYER)
+        }
     }
 
     /** Cover › Search ScreenScraper by name. */
@@ -87,30 +97,39 @@ class CoverFinder(
     /** The box of a game the player picked from the search, in [game]'s region order. */
     suspend fun fromSsGame(game: GameEntity, picked: SsGame): CoverOutcome = guarded {
         val client = screenScraper
-        if (client == null) CoverOutcome.NotFound(byScreenScraper = false) else boxOf(game, picked, client)
+        if (client == null) CoverOutcome.NotFound(byScreenScraper = false) else boxOf(game, picked, client, PLAYER)
     }
 
-    private suspend fun screenScraperLookup(game: GameEntity, client: ScreenScraperClient): CoverOutcome {
+    private suspend fun screenScraperLookup(
+        game: GameEntity,
+        client: ScreenScraperClient,
+        byScrape: Boolean
+    ): CoverOutcome {
         val rom = identify(game) ?: return CoverOutcome.Failed(UNREADABLE)
         return when (val info = client.gameInfo(rom)) {
-            is SsResult.Ok -> boxOf(game, info.value, client)
+            is SsResult.Ok -> boxOf(game, info.value, client, byScrape)
             SsResult.NotFound -> CoverOutcome.NotFound(byScreenScraper = true)
             is SsResult.Failed -> failed(info.reason)
         }
     }
 
-    private suspend fun boxOf(game: GameEntity, picked: SsGame, client: ScreenScraperClient): CoverOutcome {
+    private suspend fun boxOf(
+        game: GameEntity,
+        picked: SsGame,
+        client: ScreenScraperClient,
+        byScrape: Boolean
+    ): CoverOutcome {
         val media = ScreenScraperRegions.pickBox(picked.medias, ScreenScraperRegions.chain(game.country))
             ?: return CoverOutcome.NotFound(byScreenScraper = true)
         return when (val image = client.download(media)) {
-            is SsResult.Ok -> keep(game, image.value)
+            is SsResult.Ok -> keep(game, image.value, byScrape)
             SsResult.NotFound -> CoverOutcome.NotFound(byScreenScraper = true)
             is SsResult.Failed -> failed(image.reason)
         }
     }
 
     /** Matches by the zip's own name and the ROM's name inside it, then the header title, then the CRC32. */
-    private suspend fun folderLookup(game: GameEntity, folder: ArtworkFolderIndex): CoverOutcome {
+    private suspend fun folderLookup(game: GameEntity, folder: ArtworkFolderIndex, byScrape: Boolean): CoverOutcome {
         val names = names(game) ?: return CoverOutcome.Failed(UNREADABLE)
         val image = folder.match(listOf(names.containerName, names.romName).distinct(), game.headerTitle, game.crc32)
             ?: return CoverOutcome.NotFound(byScreenScraper = false)
@@ -121,13 +140,17 @@ class CoverFinder(
         } catch (ignored: SecurityException) {
             null
         }
-        return if (bytes == null) CoverOutcome.Failed(FOLDER_IMAGE_UNUSABLE) else keep(game, bytes)
+        return if (bytes == null) CoverOutcome.Failed(FOLDER_IMAGE_UNUSABLE) else keep(game, bytes, byScrape)
     }
 
-    private suspend fun keep(game: GameEntity, bytes: ByteArray): CoverOutcome {
+    /** Scrape library's stores are conditional ([Covers.storeIfWaiting]); the Cover page's always land. */
+    private suspend fun keep(game: GameEntity, bytes: ByteArray, byScrape: Boolean): CoverOutcome {
         val webp = encode(bytes) ?: return CoverOutcome.Failed(NOT_AN_IMAGE)
-        covers.store(game.crc32, webp)
-        return CoverOutcome.Found
+        if (!byScrape) {
+            covers.store(game.crc32, webp)
+            return CoverOutcome.Found
+        }
+        return if (covers.storeIfWaiting(game.crc32, webp) != null) CoverOutcome.Found else CoverOutcome.Skipped
     }
 
     private fun names(game: GameEntity): RomNames? = readRom(game) { RomIdentities.names(it, game.fileName) }
@@ -168,5 +191,9 @@ class CoverFinder(
         const val SAVE_FAILED = "The cover couldn't be saved"
         const val UNEXPECTED = "Something went wrong looking for this cover"
         private const val TAG = "Covers"
+
+        /** Who a lookup is for: Scrape library (conditional writes) or the player on the Cover page. */
+        private const val SCRAPE = true
+        private const val PLAYER = false
     }
 }

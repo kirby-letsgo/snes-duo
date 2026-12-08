@@ -33,6 +33,24 @@ class Covers(
         file.path
     }
 
+    /**
+     * Scrape library's [store]: keeps [webp] only while the game still waits for a cover (NONE or NOT_FOUND). When
+     * the player changed it meanwhile (Remove, a cover picked on the Cover page), the new file is deleted and the
+     * result is null.
+     */
+    suspend fun storeIfWaiting(crc32: Long, webp: ByteArray): String? = change {
+        dir.mkdirs()
+        val file = freshFile(crc32)
+        AtomicFiles.write(file, webp)
+        if (dao.setCoverIfWaiting(crc32, file.path, CoverState.SET) == 0) {
+            file.delete()
+            null
+        } else {
+            deleteFiles(crc32, keep = file)
+            file.path
+        }
+    }
+
     /** The player removed it: Scrape library leaves the game alone until [reset]. */
     suspend fun remove(crc32: Long) = change {
         dao.setCover(crc32, null, CoverState.REMOVED)
@@ -45,8 +63,12 @@ class Covers(
         deleteFiles(crc32, keep = null)
     }
 
-    /** ScreenScraper has nothing usable for the ROM: Scrape library checks only the artwork folder until [reset]. */
-    suspend fun notFound(crc32: Long) = change { dao.setCover(crc32, null, CoverState.NOT_FOUND) }
+    /**
+     * ScreenScraper has nothing usable for the ROM: Scrape library checks only the artwork folder until [reset].
+     * Only Scrape library sets it, so it's written only while the game still waits for a cover; false when the
+     * player changed it meanwhile.
+     */
+    suspend fun notFound(crc32: Long): Boolean = change { dao.setCoverIfWaiting(crc32, null, CoverState.NOT_FOUND) > 0 }
 
     private suspend fun <T> change(block: suspend () -> T): T =
         withContext(NonCancellable) { mutex.withLock { block() } }

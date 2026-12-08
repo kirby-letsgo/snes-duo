@@ -75,8 +75,24 @@ class CoversTest {
         assertEquals(CoverState.REMOVED, dao.game(1)!!.coverState)
         covers.reset(1)
         assertEquals(CoverState.NONE, dao.game(1)!!.coverState)
-        covers.notFound(1)
+        assertTrue(covers.notFound(1))
         assertEquals(CoverState.NOT_FOUND, dao.game(1)!!.coverState)
+    }
+
+    @Test fun `scrape writes land only while the game still waits for a cover`() = runBlocking {
+        assertTrue(covers.storeIfWaiting(1, byteArrayOf(1)) != null) // NONE
+        val picked = covers.store(2, byteArrayOf(2))
+        assertNull(covers.storeIfWaiting(2, byteArrayOf(3))) // SET by the player
+        assertFalse(covers.notFound(2))
+        assertEquals(picked, dao.game(2)!!.coverPath)
+        assertEquals(listOf(File(picked).name), File(tmp.root, "covers").list()!!.filter { it.startsWith("00000002-") })
+        covers.remove(1)
+        assertNull(covers.storeIfWaiting(1, byteArrayOf(4))) // REMOVED
+        assertFalse(covers.notFound(1))
+        assertEquals(CoverState.REMOVED, dao.game(1)!!.coverState)
+        covers.reset(1)
+        assertTrue(covers.notFound(1))
+        assertTrue(covers.storeIfWaiting(1, byteArrayOf(5)) != null) // NOT_FOUND still waits (artwork folder)
     }
 }
 

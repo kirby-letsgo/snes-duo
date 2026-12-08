@@ -35,6 +35,7 @@ data class ScrapeProgress(
         CoverOutcome.Found -> copy(done = done + 1, found = found + 1)
         is CoverOutcome.NotFound -> copy(done = done + 1, notFound = notFound + 1)
         is CoverOutcome.Failed -> copy(done = done + 1, failed = failed + 1)
+        CoverOutcome.Skipped -> copy(done = done + 1)
     }
 }
 
@@ -115,8 +116,10 @@ class LibraryScrape(
         } else {
             finder.auto(game, folder)
         }
-        if (outcome is CoverOutcome.NotFound && outcome.byScreenScraper) covers.notFound(game.crc32)
-        outcome
+        // Remembered only while the game still waits for a cover: a Remove or pick meanwhile wins.
+        val changedMeanwhile =
+            outcome is CoverOutcome.NotFound && outcome.byScreenScraper && !covers.notFound(game.crc32)
+        if (changedMeanwhile) CoverOutcome.Skipped else outcome
     } catch (e: CancellationException) {
         throw e
     } catch (e: IOException) {

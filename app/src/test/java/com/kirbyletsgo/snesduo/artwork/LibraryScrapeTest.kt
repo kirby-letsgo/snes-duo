@@ -223,4 +223,55 @@ class LibraryScrapeTest {
         assertEquals(1, http.urls.size)
         assertEquals(CoverState.NONE, state(2))
     }
+
+    /** Runs [change] once, from inside the scrape's first ScreenScraper request (as the Cover page would). */
+    private fun duringFirstRequest(change: suspend () -> Unit) {
+        var done = false
+        http.onRequest = {
+            if (!done) {
+                done = true
+                runBlocking { change() }
+            }
+        }
+    }
+
+    private fun coverFiles() = File(tmp.root, "covers").listFiles().orEmpty().map { it.name }
+
+    @Test fun `a cover removed on the Cover page during a run stays removed`() {
+        addGame(1, "a.sfc", rom)
+        http.replies += jeuInfos(box)
+        http.replies += HttpReply(200, byteArrayOf(9))
+        duringFirstRequest { covers.remove(1) }
+        assertEquals(1, run().done)
+        assertEquals(CoverState.REMOVED, state(1))
+        assertEquals(null, runBlocking { dao.game(1)!!.coverPath })
+        assertTrue(coverFiles().isEmpty()) // the scrape's file was deleted, not left behind
+    }
+
+    @Test fun `a removal during a run isn't turned into not found`() {
+        addGame(1, "hack.sfc", rom) // ScreenScraper answers 404
+        duringFirstRequest { covers.remove(1) }
+        assertEquals(0, run().notFound)
+        assertEquals(CoverState.REMOVED, state(1))
+    }
+
+    @Test fun `a cover picked on the Cover page during a run is kept`() {
+        addGame(1, "a.sfc", rom)
+        http.replies += jeuInfos(box)
+        http.replies += HttpReply(200, byteArrayOf(9))
+        duringFirstRequest { covers.store(1, byteArrayOf(7)) }
+        val progress = run()
+        assertEquals(0, progress.found)
+        assertEquals(CoverState.SET, state(1))
+        assertArrayEquals(byteArrayOf(7), coverBytes(1))
+        assertEquals(1, coverFiles().size)
+    }
+
+    @Test fun `a cover picked during a run isn't wiped by a ScreenScraper miss`() {
+        addGame(1, "hack.sfc", rom) // ScreenScraper answers 404
+        duringFirstRequest { covers.store(1, byteArrayOf(7)) }
+        run()
+        assertEquals(CoverState.SET, state(1))
+        assertArrayEquals(byteArrayOf(7), coverBytes(1))
+    }
 }

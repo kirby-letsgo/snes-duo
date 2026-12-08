@@ -28,6 +28,7 @@ object CoverTexts {
     const val NO_FOLDER_MATCH = "No matching image in the artwork folder"
     const val NO_SS_MATCH = "ScreenScraper has no box art for this ROM"
     const val NO_RESULTS = "No games found. Try a shorter name."
+    const val SKIPPED = "Cover left as it is"
     const val SCRAPE_RUNNING = "Scrape library is running, so ScreenScraper lookups here take turns with it."
 
     fun rows(game: GameEntity, options: CoverOptions): List<CoverRow> = buildList {
@@ -51,6 +52,7 @@ object CoverTexts {
         CoverOutcome.Found -> "Cover saved"
         is CoverOutcome.NotFound -> if (outcome.byScreenScraper) NO_SS_MATCH else NO_FOLDER_MATCH
         is CoverOutcome.Failed -> outcome.reason
+        CoverOutcome.Skipped -> SKIPPED
     }
 
     /** A search result: its name in the game's region order, noting when it has no box art. */

@@ -79,6 +79,16 @@ abstract class LibraryDao {
     @Query("UPDATE game SET coverPath = :path, coverState = :state WHERE crc32 = :crc32")
     abstract suspend fun setCover(crc32: Long, path: String?, state: Int)
 
+    /**
+     * Scrape library's write: only while the game still waits for a cover (NONE or NOT_FOUND), so a Remove or a
+     * cover picked on the Cover page during a run is never overwritten. Returns the rows changed (0 or 1).
+     */
+    @Query(
+        "UPDATE game SET coverPath = :path, coverState = :state WHERE crc32 = :crc32 " +
+            "AND coverState IN (${CoverState.NONE}, ${CoverState.NOT_FOUND})"
+    )
+    abstract suspend fun setCoverIfWaiting(crc32: Long, path: String?, state: Int): Int
+
     // Scan errors
 
     @Query("SELECT * FROM scan_error ORDER BY fileName COLLATE NOCASE")
