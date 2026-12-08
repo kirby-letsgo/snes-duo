@@ -1,0 +1,12 @@
+{
+  "response": {
+    "ssuser": { "id": "tester", "requeststoday": "7", "maxrequestsperday": "20000" },
+    "jeux": [
+      { "id": "90001", "noms": [ { "region": "us", "text": "Test Quest USA" } ], "medias": [] },
+      {},
+      { "id": "90003", "noms": [ { "region": "jp", "text": "Test Quest Gaiden" } ],
+        "medias": [ { "type": "box-2D", "region": "jp", "format": "png",
+          "url": "https://neoclone.screenscraper.fr/api2/mediaJeu.php?devid=x&media=box-2D(jp)" } ] }
+    ]
+  }
+}
