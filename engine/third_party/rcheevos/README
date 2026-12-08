@@ -1,0 +1,35 @@
+rcheevos v12.5.0 (RetroAchievements runtime library), MIT License - see LICENSE.
+
+Source:  https://github.com/RetroAchievements/rcheevos/tree/v12.5.0
+Commit:  1433173220a7eaede6a9ed7a18e94117be1821e0 (2026-09-13, "update version")
+Copied:  include/ and src/, unmodified except the one local patch below, minus the Visual Studio debugger files
+         src/rc_client_types.natvis and src/rcheevos/rc_runtime_types.natvis; LICENSE.
+         Not copied: test/, validator/, Package.swift, CHANGELOG.md, README.md.
+
+--- SNES Duo build (engine/cmake/rcheevos.cmake) -----------------------------------------
+
+Compiled into the static library sd_rcheevos:
+  src/rc_client.c src/rc_compat.c src/rc_util.c src/rc_version.c
+  src/rcheevos/*.c          (achievement / leaderboard / rich presence runtime)
+  src/rapi/*.c              (server request builders and response parsers; no network code)
+  src/rhash/hash.c src/rhash/hash_rom.c src/rhash/md5.c   (ROM hashing; SNES = rc_hash_snes)
+Defines: RC_HASH_NO_DISC RC_HASH_NO_ENCRYPTED RC_HASH_NO_ZIP (SNES ROMs need none of them).
+Not compiled: rc_libretro.c (SNES Duo maps memory in engine/src/main/cpp/sd_ra_mem.c),
+  rc_client_raintegration.c and rc_client_external.c (other frontends), and the disc,
+  encrypted and zip hashing sources. RC_CLIENT_SUPPORTS_HASH is not defined: sd_ra.c hashes
+  the ROM with rc_hash_generate and loads the game with rc_client_begin_load_game.
+
+--- Local patch (1) ----------------------------------------------------------------------
+
+src/rc_client.c, rc_client_award_achievement_callback (line 4731):
+  -      if (award_achievement_response.achievements_remaining == 0) {
+  +      if (award_achievement_response.achievements_remaining == 0 && ach_data->client->game) {
+The "game mastered/completed" bookkeeping dereferenced client->game, which is NULL when the
+last unlock's reply arrives after the game was unloaded or the user logged out (an offline
+retry answered after quitting). Covered by test_unload_before_reply in
+engine/src/test/native/test_ra.c. Re-apply (or drop, if upstream fixed it) when updating.
+
+rcheevos makes no network calls: sd_ra.c hands each request to the app
+(com.kirbyletsgo.snesduo.achievements.OkHttpRaTransport) and passes the reply back.
+To update: copy a newer release the same way, re-check the local patch, update this file and rcheevos.cmake's comment,
+and run the native tests (test_ra exercises login, game load, unlocks, retries and softcore-only).
