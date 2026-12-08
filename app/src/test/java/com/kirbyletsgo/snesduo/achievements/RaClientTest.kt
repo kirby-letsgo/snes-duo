@@ -162,4 +162,42 @@ class RaClientTest {
         Thread.sleep(100)
         assertTrue(native.count("idle") <= after + 1)
     }
+
+    @Test fun `without the native library Settings says so instead of waiting on the login`() {
+        native.failInit = true
+        client.logIn("tester", "pw")
+        settle()
+        assertEquals(RaAccount.Failed(RaTexts.UNAVAILABLE, canRetry = false), client.account.value)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun `without the native library a stored login isn't stuck logging in`() {
+        store.save(RaLogin("tester", "tok-1"))
+        native.failInit = true
+        client.restore()
+        settle()
+        assertEquals(RaAccount.Failed(RaTexts.UNAVAILABLE, canRetry = false), client.account.value)
+    }
+
+    @Test fun `logging out forgets the login even without the native library`() {
+        store.save(RaLogin("tester", "tok-1"))
+        native.failInit = true
+        client.logOut()
+        settle()
+        assertNull(store.load())
+        assertEquals(RaAccount.LoggedOut, client.account.value)
+        assertFalse(native.calls.contains("logout"))
+    }
+
+    @Test fun `a native failure in the idle ticker stops it and says so`() {
+        client.ensureInit()
+        native.failIdle = true
+        native.event(RaEventType.DISCONNECTED)
+        waitUntil { client.account.value is RaAccount.Failed }
+        settle()
+        assertEquals(RaAccount.Failed(RaTexts.UNAVAILABLE, canRetry = false), client.account.value)
+        val idles = native.count("idle")
+        Thread.sleep(100)
+        assertEquals(idles, native.count("idle"))
+    }
 }

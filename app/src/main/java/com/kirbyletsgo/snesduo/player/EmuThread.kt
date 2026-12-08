@@ -27,6 +27,9 @@ interface EmuEvents {
 
     /** Always the last call: the game is unloaded and its battery save written. */
     fun onExit()
+
+    /** RetroAchievements stopped for the rest of the game ([message] says why); the game goes on. */
+    fun onAchievementsStopped(message: String) = onNotice(message)
 }
 
 /**
@@ -138,7 +141,7 @@ class EmuThread(
             onCompanionError = events::onNotice,
             onSafetySaved = { events.onNotice(SAFETY_NOTICE) },
             achievements = achievements,
-            onAchievementsError = events::onNotice
+            onAchievementsError = events::onAchievementsStopped
         )
         session.startAchievements(romPath)
         var created: AudioOut? = null

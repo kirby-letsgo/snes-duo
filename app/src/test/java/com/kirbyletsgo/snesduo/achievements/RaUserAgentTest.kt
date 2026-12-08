@@ -10,4 +10,9 @@ class RaUserAgentTest {
             RaUserAgent.build("0.1.0", "14", "rcheevos/12.5")
         )
     }
+
+    @Test fun `without the native library the vendored rcheevos version stands in`() {
+        assertEquals("rcheevos/12.5.0", RaUserAgent.rcheevosClause { "rcheevos/12.5.0" })
+        assertEquals(RaUserAgent.RCHEEVOS_FALLBACK, RaUserAgent.rcheevosClause { throw UnsatisfiedLinkError("none") })
+    }
 }
