@@ -1,0 +1,189 @@
+name: Release
+
+# A version tag (vX.Y.Z, or vX.Y.Z-rc.N for a pre-release) builds the signed release APK and drafts a GitHub Release
+# with it, the bundled pack zips, the complete source (bsnes included), the R8 mapping, the unstripped native
+# library and SHA-256 checksums. Publish the draft in the web UI once the release gate passes (Plan 8; README ›
+# Release builds).
+# Secrets (the `release` environment, readable only by v* tags): SIGNING_KEYSTORE_BASE64, SIGNING_STORE_PASSWORD,
+# SIGNING_KEY_ALIAS, SIGNING_KEY_PASSWORD, SCREENSCRAPER_DEVID, SCREENSCRAPER_DEVPASSWORD. Repository variable:
+# RELEASE_CERT_SHA256, the release certificate's SHA-256 (lowercase hex, no colons). CI's debug builds never get these.
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the signed release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+      name: ${{ steps.version.outputs.name }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      cert: ${{ steps.apk.outputs.cert }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Version from the tag
+        id: version
+        run: scripts/release-version.sh "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+      - name: The tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main. Tag a commit on main after CI passed."
+            exit 1
+          fi
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Install NDK, CMake and build-tools
+        run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          cache-read-only: true
+      - name: Release secrets
+        id: signing
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SCREENSCRAPER_DEVID: ${{ secrets.SCREENSCRAPER_DEVID }}
+          SCREENSCRAPER_DEVPASSWORD: ${{ secrets.SCREENSCRAPER_DEVPASSWORD }}
+        run: |
+          missing=""
+          for name in SIGNING_KEYSTORE_BASE64 SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD \
+            SCREENSCRAPER_DEVID SCREENSCRAPER_DEVPASSWORD; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -z "$missing" ]; then
+            echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REPOSITORY" = "kirby-letsgo/snes-duo" ]; then
+            echo "::error::The release environment lacks:$missing (Plan 8 Task 11)."
+            exit 1
+          else
+            echo "::warning::No release secrets (a fork?): unsigned, no ScreenScraper, nothing published."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build the release APK
+        env:
+          SIGNED: ${{ steps.signing.outputs.signed }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SCREENSCRAPER_DEVID: ${{ secrets.SCREENSCRAPER_DEVID }}
+          SCREENSCRAPER_DEVPASSWORD: ${{ secrets.SCREENSCRAPER_DEVPASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          flags=(-Psnesduo.versionName="$VERSION_NAME" -Psnesduo.versionCode="$VERSION_CODE")
+          # A fork without the secrets builds without ScreenScraper (and unsigned); see "Release secrets".
+          if [ "$SIGNED" != true ]; then flags+=(-PnoScreenScraper); fi
+          ./gradlew assembleRelease "${flags[@]}"
+      - name: Check the APK
+        id: apk
+        env:
+          SIGNED: ${{ steps.signing.outputs.signed }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: |
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          if [ "$SIGNED" = true ]; then
+            apk=app/build/outputs/apk/release/app-release.apk
+          else
+            apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          fi
+          scripts/check-release-dex.sh "$apk"
+          "$tools/aapt2" dump badging "$apk" | grep -F "versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
+          if [ "$SIGNED" = true ]; then
+            "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs.txt"
+            cat "$RUNNER_TEMP/certs.txt"
+            cert="$(grep -m1 'certificate SHA-256 digest' "$RUNNER_TEMP/certs.txt" | sed 's/.*digest: //')"
+            if [ -n "$RELEASE_CERT_SHA256" ] && [ "$cert" != "$RELEASE_CERT_SHA256" ]; then
+              echo "::error::Signed with $cert, but RELEASE_CERT_SHA256 is $RELEASE_CERT_SHA256."
+              exit 1
+            fi
+            if [ -z "$RELEASE_CERT_SHA256" ] && [ "$GITHUB_REPOSITORY" = "kirby-letsgo/snes-duo" ]; then
+              echo "::error::Set the repository variable RELEASE_CERT_SHA256 (Plan 8 Task 11)."
+              exit 1
+            fi
+            echo "cert=$cert" >> "$GITHUB_OUTPUT"
+          fi
+          echo "path=$apk" >> "$GITHUB_OUTPUT"
+      - name: Collect the release files
+        env:
+          APK: ${{ steps.apk.outputs.path }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: scripts/collect-release.sh "$APK" "$VERSION_NAME"
+      - name: Upload the release files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: snesduo-release
+          path: dist/
+          if-no-files-found: error
+          # The publish job downloads it within minutes. Until the draft is published, anyone who can see this run
+          # can also download the signed APK from the artifact; it expires after a day.
+          retention-days: 1
+      - name: Remove the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+  publish:
+    name: Draft the GitHub Release
+    needs: build
+    # A fork's unsigned build stays a workflow artifact (snesduo-release); nothing is published.
+    if: needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: snesduo-release
+          path: dist
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ needs.build.outputs.name }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+          CERT: ${{ needs.build.outputs.cert }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          SNES Duo $VERSION_NAME for dual-screen Android 11+ arm64 handhelds (tested on the AYN Thor and the Retroid Pocket Duo). No games are included.
+
+          **Install (sideload only):** download \`snesduo-$VERSION_NAME.apk\` on the device and open it. Android asks once to let your browser or file manager install apps.
+
+          **Debug builds** (CI artifacts or self-built, "SNES Duo (debug)") install beside the release. Only a debug build made before 1.0.0 has the release's package name: uninstall that one first, since it's signed with a different key. Uninstalling it deletes its battery saves, save states, settings, imported packs, covers and RetroAchievements login.
+
+          **Updating from an earlier release** installs over it and keeps everything.
+
+          **Verify:** \`sha256sum -c --ignore-missing SHA256SUMS.txt\`. Signing certificate SHA-256: \`$CERT\` (also in the README).
+
+          **Cover art:** Settings › Cover art scrapes covers from ScreenScraper, or reads them from an artwork folder. Logging in with your own ScreenScraper account gives you your own quota.
+
+          **Files:** the APK; each bundled companion pack as a zip (import with ⋮ › Companion pack › Import pack (.zip)…); \`snesduo-$VERSION_NAME-source.tar.gz\`, the complete source with bsnes (GPL v3); \`snesduo-$VERSION_NAME-mapping.txt\` and \`snesduo-$VERSION_NAME-libsnesduo-arm64-v8a.so\` for reading crash traces.
+          EOF
+          flags=(--repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "SNES Duo $VERSION_NAME")
+          flags+=(--notes-file "$RUNNER_TEMP/notes.md")
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" dist/* "${flags[@]}"
