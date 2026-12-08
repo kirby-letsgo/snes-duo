@@ -29,6 +29,7 @@ import com.kirbyletsgo.snesduo.settings.ConsentStore
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.ui.ControllerNav
 import com.kirbyletsgo.snesduo.ui.companion.CompanionPackActivity
+import com.kirbyletsgo.snesduo.ui.cover.CoverActivity
 import com.kirbyletsgo.snesduo.ui.library.shelf.HostsShelf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
@@ -37,8 +38,8 @@ import kotlinx.coroutines.launch
 
 /**
  * ⋮ › Game settings: this game's aspect and integer-scaling overrides, or "Use default" (the global setting), the
- * way to its companion pack (the controller path: Y › Game settings › Companion pack), and the player's answers to
- * "may this pack change this game?", each of which can be forgotten (asked again next time).
+ * way to its cover and its companion pack (the controller path: Y › Game settings › Companion pack), and the
+ * player's answers to "may this pack change this game?", each of which can be forgotten (asked again next time).
  */
 class GameSettingsActivity :
     ComponentActivity(),
@@ -60,6 +61,7 @@ class GameSettingsActivity :
             onAspect = { graph.writes.launch { store.setAspect(crc, it) } },
             onIntegerScale = { graph.writes.launch { store.setIntegerScale(crc, it) } },
             onCompanionPack = { startActivity(CompanionPackActivity.intent(this, crc, title)) },
+            onCover = { startActivity(CoverActivity.intent(this, crc)) },
             onForgetConsent = { id -> graph.writes.launch { graph.consents.forget(crc, id) } },
             onBack = ::finish
         )
@@ -100,6 +102,7 @@ class GameSettingsActions(
     val onAspect: (AspectMode?) -> Unit,
     val onIntegerScale: (Boolean?) -> Unit,
     val onCompanionPack: () -> Unit,
+    val onCover: () -> Unit,
     /** Forgets the answer for this pack id: the player is asked again the next time it tries to change the game. */
     val onForgetConsent: (String) -> Unit,
     val onBack: () -> Unit
@@ -163,6 +166,8 @@ fun GameSettingsScreen(
             }
             item { RadioRow("On", selected = integer == true) { actions.onIntegerScale(true) } }
             item { RadioRow("Off", selected = integer == false) { actions.onIntegerScale(false) } }
+            item { SectionHeader("Cover art") }
+            item { LinkRow("Cover", onClick = actions.onCover) }
             item { SectionHeader("Companion") }
             item { LinkRow("Companion pack", Modifier.focusRequester(packFocus), onClick = actions.onCompanionPack) }
             if (consents.isNotEmpty()) {
