@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import com.kirbyletsgo.snesduo.achievements.RaSession
 import com.kirbyletsgo.snesduo.controls.InputMapper
 import com.kirbyletsgo.snesduo.controls.KeyResult
 import com.kirbyletsgo.snesduo.engine.NativeCore
@@ -48,6 +49,7 @@ import com.kirbyletsgo.snesduo.player.menu.PlayerSettings
 import com.kirbyletsgo.snesduo.player.menu.QuickMenuModel
 import com.kirbyletsgo.snesduo.player.menu.QuickMenuOverlay
 import com.kirbyletsgo.snesduo.player.menu.QuickMenuState
+import com.kirbyletsgo.snesduo.player.menu.RaMenu
 import com.kirbyletsgo.snesduo.player.menu.SettingChange
 import com.kirbyletsgo.snesduo.saves.SaveFolders
 import com.kirbyletsgo.snesduo.saves.SlotInfo
@@ -55,6 +57,7 @@ import com.kirbyletsgo.snesduo.saves.StateSlots
 import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.settings.VideoSettings
 import com.kirbyletsgo.snesduo.ui.ControllerNav
+import com.kirbyletsgo.snesduo.ui.achievements.AchievementOverlay
 import com.kirbyletsgo.snesduo.ui.library.shelf.ShowsGame
 import java.io.File
 import java.text.DateFormat
@@ -86,6 +89,12 @@ class PlayerActivity :
     private var emu: EmuThread? = null
     private var mapper: InputMapper? = null
     private var companion: CompanionSession? = null
+
+    /** This game's RetroAchievements session; null when not logged in. State: the overlay appears with it. */
+    private var ra by mutableStateOf<RaSession?>(null)
+
+    /** The achievements the quick menu shows, read off the main thread when it opens ([refreshAchievements]). */
+    private var raMenu by mutableStateOf<RaMenu?>(null)
     private var topResumed = false
     private val companionInput = CompanionInput(
         onKey = { onControllerKey(it) || KeyEvent.isGamepadButton(it.keyCode) },
@@ -169,10 +178,16 @@ class PlayerActivity :
             val game = runCatching {
                 withTimeoutOrNull(SETTINGS_TIMEOUT_MS) { graph.database.library().game(crc32) }
             }.getOrNull()
+            // Null when not logged in, and then nothing goes online. Reads the encrypted login: off the main thread.
+            // A session that never starts holds nothing, so a cancellation below leaks nothing.
+            val achievements = runCatching {
+                withContext(Dispatchers.IO) { graph.achievements.openSession() }
+            }.getOrNull()
             ensureActive() // runCatching would swallow a cancellation: never start a game after onDestroy
             if (!isFinishing) {
                 val companionGame = CompanionGame.of(crc32, game, perGame?.packId)
-                startGame(romPath, File(saveDir), global, VideoSettings.resolve(global, perGame), token, companionGame)
+                val video = VideoSettings.resolve(global, perGame)
+                startGame(romPath, File(saveDir), global, video, token, companionGame, achievements)
             }
         }
     }
@@ -182,7 +197,10 @@ class PlayerActivity :
         val overlay = ComposeView(this).apply {
             setContent {
                 MaterialTheme(colorScheme = darkColorScheme()) {
-                    menuState?.let { state -> QuickMenuOverlay(state, ::menuLabel, ::onMenuTap) }
+                    ra?.let { session -> AchievementOverlay(session.overlay, graph.raImages) }
+                    menuState?.let { state ->
+                        QuickMenuOverlay(state, ::menuLabel, ::onMenuTap, raMenu, graph.raImages)
+                    }
                     consentRequest?.let { request -> key(request) { ConsentDialog(request) } }
                 }
             }
@@ -200,8 +218,11 @@ class PlayerActivity :
         global: GlobalSettings,
         video: VideoSettings,
         token: Long,
-        companionGame: CompanionGame
+        companionGame: CompanionGame,
+        achievements: RaSession?
     ) {
+        ra = achievements
+        raMenu = achievements?.let { RaSession.LOADING_MENU } // the Achievements row is there from the start
         settings = PlayerSettings(global.ffSpeed, video)
         applyVideo()
         val input = InputMapper(global.controls).also { mapper = it }
@@ -228,7 +249,8 @@ class PlayerActivity :
             frames,
             events,
             rewindBufferMb = global.rewindBudgetMb,
-            companion = session.runtime
+            companion = session.runtime,
+            achievements = achievements
         ).also {
             it.ffSpeed = global.ffSpeed
             it.paused = GamePause.paused(isStarted(), menu != null, consentRequest != null)
@@ -429,10 +451,11 @@ class PlayerActivity :
         val thread = emu ?: return // still loading settings
         mapper?.releaseAll()
         thread.paused = true
-        val model = QuickMenuModel(settings.menuValues(slotInfo, safetyInfo))
+        val model = QuickMenuModel(settings.menuValues(slotInfo, safetyInfo, raMenu))
         menu = model
         menuState = model.state
         refreshSlots() // a safety state may have been saved since the last read
+        refreshAchievements()
     }
 
     private fun closeMenu() {
@@ -445,7 +468,7 @@ class PlayerActivity :
 
     private fun refreshMenu() {
         menu?.let {
-            it.values = settings.menuValues(slotInfo, safetyInfo)
+            it.values = settings.menuValues(slotInfo, safetyInfo, raMenu)
             menuState = it.state
         }
     }
@@ -480,6 +503,17 @@ class PlayerActivity :
     private fun menuCommand(start: (done: (Boolean) -> Unit) -> Unit) {
         commandPending = true
         start { commandPending = false }
+    }
+
+    // RetroAchievements
+
+    /** Re-reads this game's achievements off the main thread, then updates an open menu. */
+    private fun refreshAchievements() {
+        val session = ra ?: return
+        lifecycleScope.launch {
+            raMenu = withContext(Dispatchers.IO) { session.menu() }
+            refreshMenu()
+        }
     }
 
     // Companion pack consent

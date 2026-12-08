@@ -2,7 +2,14 @@ package com.kirbyletsgo.snesduo
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import android.util.Log
+import com.kirbyletsgo.snesduo.achievements.NativeRaAdapter
+import com.kirbyletsgo.snesduo.achievements.OkHttpRaTransport
+import com.kirbyletsgo.snesduo.achievements.RaClient
+import com.kirbyletsgo.snesduo.achievements.RaHttp
+import com.kirbyletsgo.snesduo.achievements.RaImages
+import com.kirbyletsgo.snesduo.achievements.RaUserAgent
 import com.kirbyletsgo.snesduo.launch.GameLauncher
 import com.kirbyletsgo.snesduo.library.db.LibraryDatabase
 import com.kirbyletsgo.snesduo.library.scan.LibraryScanner
@@ -13,6 +20,8 @@ import com.kirbyletsgo.snesduo.packs.PackLibrary
 import com.kirbyletsgo.snesduo.player.PlayerSessions
 import com.kirbyletsgo.snesduo.settings.ConsentStore
 import com.kirbyletsgo.snesduo.settings.GameSettingsStore
+import com.kirbyletsgo.snesduo.settings.KeystoreCipher
+import com.kirbyletsgo.snesduo.settings.RaLoginStore
 import com.kirbyletsgo.snesduo.settings.SettingsRepository
 import com.kirbyletsgo.snesduo.ui.companion.CompanionPackActivity
 import com.kirbyletsgo.snesduo.ui.library.shelf.AppShelfData
@@ -26,6 +35,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 
 class SnesDuoApp : Application() {
     val graph: AppGraph by lazy { AppGraph(this) }
@@ -131,6 +141,30 @@ class AppGraph(private val app: Application) {
         LibraryShelf(AppShelfData(this), mainScope, openPackScreen = { host, game, startImport ->
             host.startActivity(CompanionPackActivity.intent(host, game.crc32, game.title, startImport))
         })
+    }
+
+    /** HTTPS for RetroAchievements and its badges; follows no redirects. */
+    val raHttp: OkHttpClient by lazy { RaHttp.client() }
+
+    /**
+     * RetroAchievements (spec §7): the login, server calls and each game's session. Online only while logged in. The
+     * User-Agent is built here, before any request exists, so no native call ever runs inside a native callback.
+     */
+    val achievements: RaClient by lazy {
+        val logins = RaLoginStore(File(app.noBackupFilesDir, "secrets/retroachievements.bin"), KeystoreCipher(RA_KEY))
+        val userAgent = RaUserAgent.build(appVersion(), Build.VERSION.RELEASE, NativeRaAdapter.userAgentClause())
+        RaClient(NativeRaAdapter, OkHttpRaTransport(raHttp, userAgent), logins)
+    }
+
+    /** Achievement badges, kept in memory. */
+    val raImages: RaImages by lazy { RaImages(raHttp) }
+
+    @Suppress("DEPRECATION") // the PackageInfoFlags overload is API 33+; minSdk is 30
+    private fun appVersion(): String = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0"
+
+    private companion object {
+        /** The Android Keystore alias of the key that encrypts the RetroAchievements token. */
+        const val RA_KEY = "retroachievements-login"
     }
 }
 
