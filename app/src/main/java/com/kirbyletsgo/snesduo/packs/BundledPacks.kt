@@ -168,22 +168,38 @@ class BundledPacks(
         return digest.digest().joinToString("") { String.format(Locale.ROOT, "%02x", it) }
     }
 
-    /** Installs [zip] when the rules above say so; records the new fingerprint; returns the id when installed. */
+    /**
+     * Installs [zip] when the rules above say so; records the new fingerprint; returns the id when installed. An
+     * installed copy identical to the bundled one is adopted as bundled (its fingerprint recorded) even though nothing
+     * is installed: an install whose state was never written (write failed, process died after the swap) must not
+     * pass for the player's own copy forever.
+     */
     private fun installOne(
         zip: File,
         lastBundled: Map<String, String>,
         deleted: Set<String>,
         fingerprints: MutableMap<String, String>
     ): String? {
+        var adopted: Pair<String, String>? = null
         val manifest = PackInstaller.installIf(zip, packsDir) { existingDir, existing, incomingDir, incoming ->
+            val installedPrint = existingDir?.let(fingerprint)
+            val bundledPrint = fingerprint(incomingDir)
             when {
                 incoming.id in deleted -> false // the player deleted it: only reinstall() brings it back
                 existingDir == null || existing == null -> true
-                fingerprint(existingDir).let { it != null && it == lastBundled[incoming.id] } ->
-                    fingerprint(incomingDir) != fingerprint(existingDir) // untouched copy: follow the APK
+                installedPrint != null && installedPrint == bundledPrint -> {
+                    adopted = incoming.id to installedPrint // already the bundled files: nothing to install
+                    false
+                }
+                // The copy last installed from the APK, untouched: follow the APK.
+                installedPrint != null && installedPrint == lastBundled[incoming.id] -> true
                 else -> PackVersion.compare(incoming.version, existing.version) > 0 // the player's own copy
             }
-        } ?: return null
+        }
+        if (manifest == null) {
+            adopted?.let { (id, print) -> fingerprints[id] = print }
+            return null
+        }
         fingerprint(File(packsDir, manifest.id))?.let { fingerprints[manifest.id] = it }
         return manifest.id
     }

@@ -209,4 +209,37 @@ class BundledPacksTest {
         assertTrue(result.stateError != null)
         assertEquals(emptyMap<String, String>(), result.failed)
     }
+
+    /** A run whose state file can't be written. */
+    private fun unrecorded() = BundledPacks(
+        names = { assets.list().orEmpty().toList() },
+        open = { path -> File(assets, path.removePrefix("${BundledPacks.ASSET_DIR}/")).inputStream() },
+        packsDir = packsDir,
+        cacheDir = File(tmp, "cache"),
+        stateFile = File(File(tmp, "blocker").apply { writeText("x") }, "bundled-packs.json"),
+        versionCode = 1
+    )
+
+    @Test
+    fun anUnrecordedInstallIsAdoptedAndStillFollowsTheApk() {
+        bundle("demo", "1.0.0", "a")
+        assertTrue(unrecorded().installNewer().stateError != null) // installed, but never recorded
+        assertEquals(emptyList<String>(), bundled().installNewer().installed) // identical: adopted, not reinstalled
+        assertEquals(PackLibrary.fingerprintDir(File(packsDir, "demo")), BundledState.read(stateFile).installed["demo"])
+        bundle("demo", "1.0.0", "fixed") // a same-version content fix
+        assertEquals(listOf("demo"), bundled().installNewer().installed)
+        assertTrue(installedText("demo").contains("fixed"))
+    }
+
+    @Test
+    fun anAdoptedPackThatIsDeletedStaysDeleted() {
+        bundle("demo", "1.0.0", "a")
+        unrecorded().installNewer()
+        bundled().installNewer() // adopted
+        File(packsDir, "demo").deleteRecursively()
+        bundle("demo", "1.1.0", "b")
+        assertEquals(emptyList<String>(), bundled(versionCode = 2).installNewer().installed)
+        assertFalse(File(packsDir, "demo").exists())
+        assertEquals(setOf("demo"), BundledState.read(stateFile).deleted)
+    }
 }
