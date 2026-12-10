@@ -7,7 +7,7 @@ local ITEMS = {
 }
 local STATES = {
   level = "Level", paused = "Paused", loading = "Starting", goal = "Goal!", retry = "Retry?", gameover = "Game over",
-  map = "Map",
+  map = "Map", bonus = "Bonus game", battle = "Mini-battle", cutscene = "",
 }
 
 local function u8(a) return mem.u8(a) or 0 end
@@ -37,22 +37,30 @@ local function running()
   return alive
 end
 
+-- Game modes (research note table). Only boot, intro and title ($00-$0A, $37-$39) and the error screens ($41-$44)
+-- count as no game; every other mode is inside a loaded game, so the card never flips to the file prompt mid-game.
 local function screen_of(m)
   if not running() or not plausible() then return "title" end
   if m == 0x0F then return u8(0x7E0B10) ~= 0 and "paused" or "level" end
   if m >= 0x0B and m <= 0x0E then return "loading" end
-  if m == 0x10 or (m >= 0x23 and m <= 0x28) then return "goal" end
+  if m == 0x10 or (m >= 0x23 and m <= 0x28) or (m >= 0x31 and m <= 0x33) then return "goal" end
   if (m >= 0x11 and m <= 0x15) or (m >= 0x3A and m <= 0x3E) then return "retry" end
-  if m >= 0x20 and m <= 0x22 then return "map" end
+  if m >= 0x1E and m <= 0x22 then return "map" end
+  if m >= 0x29 and m <= 0x2C then return "bonus" end
+  if m >= 0x2D and m <= 0x30 then return "battle" end
+  if m >= 0x34 and m <= 0x36 then return "loading" end -- middle-ring restart
+  if m >= 0x16 and m <= 0x1D then return "cutscene" end -- world end, final and credits
   if m == 0x3F or m == 0x40 then return "gameover" end
   return "title"
 end
 
+-- Stage slot: 0-7 are x-1 to x-8, 8 extra, 9 bonus. 1-1 entered straight from the new-game intro reads $0B.
 local function stage_label(world, stage)
+  if stage == 0x0B then stage = 0 end
   if stage <= 7 then return world .. "-" .. (stage + 1) end
   if stage == 8 then return world .. "-Extra" end
   if stage == 9 then return world .. "-Bonus" end
-  return world .. "-?"
+  return "World " .. world
 end
 
 local function items()

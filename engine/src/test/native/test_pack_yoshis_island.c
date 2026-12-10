@@ -94,7 +94,27 @@ int main(int argc, char **argv) {
   pf_w16(0x7E021A, 0x80);
   CHECK_PATH(tick(7), "ready", "true");
   pf_w16(0x7E021A, 0x0B);
-  CHECK_PATH(tick(8), "ready", "true");
+  j = tick(8);
+  CHECK_PATH(j, "ready", "true");
+  CHECK_PATH(j, "stage", "1-1"); /* 1-1 entered from the intro */
+  pf_w16(0x7E021A, 0x80);
+  CHECK_PATH(tick(8), "stage", "World 1");
+
+  /* In-game modes outside the level never show the file prompt: world end and credits, bonus
+   * games, mini-battles, boss score and the middle-ring restart. Title modes still do. */
+  static const struct {
+    unsigned mode;
+    const char *screen;
+  } MODES[] = {{0x16, "cutscene"}, {0x1D, "cutscene"}, {0x1E, "map"},    {0x1F, "map"},
+               {0x29, "bonus"},    {0x2C, "bonus"},    {0x2D, "battle"}, {0x30, "battle"},
+               {0x31, "goal"},     {0x33, "goal"},     {0x34, "loading"}, {0x36, "loading"},
+               {0x00, "title"},    {0x0A, "title"},    {0x37, "title"},  {0x39, "title"}};
+  for (size_t i = 0; i < sizeof(MODES) / sizeof(MODES[0]); i++) {
+    pf_w8(0x7E0118, MODES[i].mode);
+    j = tick(8);
+    CHECK_PATH(j, "screen", MODES[i].screen);
+    CHECK_PATH(j, "ready", MODES[i].mode <= 0x0A || MODES[i].mode >= 0x37 ? "false" : "true");
+  }
 
   /* Power-on noise (seen in the ROM smoke run): a level mode, but any one implausible byte keeps
    * the waiting card up. */
