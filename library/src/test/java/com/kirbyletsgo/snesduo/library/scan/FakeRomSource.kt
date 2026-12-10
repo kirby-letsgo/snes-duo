@@ -31,8 +31,12 @@ class FakeRomSource : RomSource {
         return files[folderUri].orEmpty().filter { RomFiles.isScannable(it.name) }
     }
 
+    /** Runs while a file is opened, i.e. in the middle of a scan. */
+    var onOpen: (String) -> Unit = {}
+
     override fun open(fileUri: String): InputStream {
         opened += fileUri
+        onOpen(fileUri)
         return ByteArrayInputStream(contents[fileUri] ?: throw IOException("missing $fileUri"))
     }
 }

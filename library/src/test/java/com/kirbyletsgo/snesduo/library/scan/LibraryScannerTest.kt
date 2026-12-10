@@ -2,22 +2,28 @@ package com.kirbyletsgo.snesduo.library.scan
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.kirbyletsgo.snesduo.library.artwork.CoverDir
 import com.kirbyletsgo.snesduo.library.db.CoverState
 import com.kirbyletsgo.snesduo.library.db.LibraryDatabase
 import com.kirbyletsgo.snesduo.library.db.RomFolderEntity
 import com.kirbyletsgo.snesduo.library.rom.HeaderSpec
 import com.kirbyletsgo.snesduo.library.rom.TestRoms
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -27,6 +33,8 @@ class LibraryScannerTest {
     private val dao get() = db.library()
     private val source = FakeRomSource()
     private val scanner by lazy { LibraryScanner(dao, source) }
+
+    @get:Rule val tmp = TemporaryFolder()
 
     @Before fun open() {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), LibraryDatabase::class.java)
@@ -253,13 +261,99 @@ class LibraryScannerTest {
         source.put("f", "Old.sfc", bytes)
         source.put("f", "Other.sfc", rom("B")) // so f isn't empty (an emptied folder counts as unreachable)
         scanner.scanAll()
-        dao.setCover(crc(bytes), "/covers/A-1.webp", CoverState.SET)
+        val cover = tmp.newFile("A-1.webp").path
+        dao.setCover(crc(bytes), cover, CoverState.SET)
         source.remove("f", "Old.sfc")
         source.put("g", "New.zip", zipOf("New.sfc", bytes))
         scanner.scanAll()
         val game = dao.game(crc(bytes))!!
         assertEquals("g/New.zip", game.fileUri)
-        assertEquals("/covers/A-1.webp", game.coverPath)
+        assertEquals(cover, game.coverPath)
         assertEquals(CoverState.SET, game.coverState)
+    }
+
+    @Test fun `a moved file whose cover file went away mid-scan gets no cover`() = runTest {
+        addFolder("f")
+        val bytes = rom("A")
+        source.put("f", "Old.sfc", bytes)
+        source.put("f", "Other.sfc", rom("B"))
+        scanner.scanAll()
+        val cover = tmp.newFile("A-1.webp")
+        dao.setCover(crc(bytes), cover.path, CoverState.SET)
+        source.remove("f", "Old.sfc")
+        source.put("f", "New.sfc", bytes)
+        source.onOpen = { cover.delete() } // a cover change deleted it after the scan dropped the old row
+        scanner.scanAll()
+        val game = dao.game(crc(bytes))!!
+        assertEquals(null, game.coverPath)
+        assertEquals(CoverState.NONE, game.coverState)
+    }
+
+    @Test fun `a cover stored during a rescan is kept`() = runTest {
+        addFolder("f")
+        val bytes = rom("A")
+        source.put("f", "A.sfc", bytes)
+        scanner.scanAll()
+        source.put("f", "A.sfc", bytes, modified = 9L)
+        source.onOpen = { runBlocking { dao.setCover(crc(bytes), "/covers/new.webp", CoverState.SET) } }
+        scanner.scanAll()
+        val game = dao.game(crc(bytes))!!
+        assertEquals("/covers/new.webp", game.coverPath)
+        assertEquals(CoverState.SET, game.coverState)
+        assertEquals(9L, game.lastModified)
+    }
+
+    @Test fun `a cover removed during a rescan stays removed`() = runTest {
+        addFolder("f")
+        val bytes = rom("A")
+        source.put("f", "A.sfc", bytes)
+        scanner.scanAll()
+        dao.setCover(crc(bytes), "/covers/old.webp", CoverState.SET)
+        source.put("f", "A.sfc", bytes, modified = 9L)
+        source.onOpen = { runBlocking { dao.setCover(crc(bytes), null, CoverState.REMOVED) } }
+        scanner.scanAll()
+        val game = dao.game(crc(bytes))!!
+        assertEquals(null, game.coverPath)
+        assertEquals(CoverState.REMOVED, game.coverState)
+    }
+
+    @Test fun `covers of games that left the library are deleted after a scan`() = runTest {
+        val dir = tmp.newFolder("covers")
+        val sweeping = LibraryScanner(dao, source, CoverDir(dir))
+        addFolder("f")
+        val a = rom("A")
+        val b = rom("B")
+        source.put("f", "A.sfc", a)
+        source.put("f", "B.sfc", b)
+        sweeping.scanAll()
+        val coverA = File(dir, "A-1.webp").apply { writeText("a") }
+        val coverB = File(dir, "B-1.webp").apply { writeText("b") }
+        dao.setCover(crc(a), coverA.path, CoverState.SET)
+        dao.setCover(crc(b), coverB.path, CoverState.SET)
+        source.remove("f", "B.sfc")
+        sweeping.scanAll()
+        assertTrue(coverA.exists())
+        assertFalse(coverB.exists())
+    }
+
+    @Test fun `removing a folder deletes its games' covers`() = runTest {
+        val dir = tmp.newFolder("covers")
+        val sweeping = LibraryScanner(dao, source, CoverDir(dir))
+        addFolder("f")
+        addFolder("g")
+        val a = rom("A")
+        val b = rom("B")
+        source.put("f", "A.sfc", a)
+        source.put("g", "B.sfc", b)
+        sweeping.scanAll()
+        val coverA = File(dir, "A-1.webp").apply { writeText("a") }
+        val coverB = File(dir, "B-1.webp").apply { writeText("b") }
+        val stray = File(dir, ".B-2.webp.tmp").apply { writeText("x") }
+        dao.setCover(crc(a), coverA.path, CoverState.SET)
+        dao.setCover(crc(b), coverB.path, CoverState.SET)
+        sweeping.removeFolder("g")
+        assertTrue(coverA.exists())
+        assertFalse(coverB.exists())
+        assertFalse(stray.exists())
     }
 }

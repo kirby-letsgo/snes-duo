@@ -1,6 +1,7 @@
 package com.kirbyletsgo.snesduo.library.scan
 
 import android.util.Log
+import com.kirbyletsgo.snesduo.library.artwork.CoverDir
 import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.library.db.LibraryDao
 import com.kirbyletsgo.snesduo.library.db.ScanErrorEntity
@@ -38,13 +39,50 @@ data class ScanSummary(
  * skipped on later scans. When the file a row points to disappears, the next scan re-reads the duplicates, so one of
  * them takes over.
  */
-class LibraryScanner(private val dao: LibraryDao, private val source: RomSource) {
+class LibraryScanner(
+    private val dao: LibraryDao,
+    private val source: RomSource,
+    /**
+     * The cover cache, when there is one: game rows are written under its lock (so they never race a cover change)
+     * and after a scan or a folder removal it loses the covers no row points at any more.
+     */
+    private val covers: CoverDir? = null
+) {
     private val lock = Mutex()
 
-    suspend fun scanAll(): ScanSummary = lock.withLock { withContext(Dispatchers.IO) { Scan().run() } }
+    suspend fun scanAll(): ScanSummary = lock.withLock {
+        withContext(Dispatchers.IO) { Scan().run().also { sweepCovers() } }
+    }
 
     /** Forgets a folder; waits for a running scan so it can't bring the folder's games back. */
-    suspend fun removeFolder(uri: String) = lock.withLock { dao.removeFolder(uri) }
+    suspend fun removeFolder(uri: String) = lock.withLock {
+        withContext(Dispatchers.IO) {
+            dao.removeFolder(uri)
+            sweepCovers()
+        }
+    }
+
+    private suspend fun <T> coverLocked(block: suspend () -> T): T {
+        val lock = covers?.lock ?: return block()
+        return lock.withLock { block() }
+    }
+
+    private suspend fun sweepCovers() {
+        val covers = covers ?: return
+        covers.lock.withLock { covers.deleteUnreferenced(dao.coverPaths()) }
+    }
+
+    /**
+     * Writes a folder's results. A row that already exists keeps its cover columns (see [LibraryDao.putGame]); a new
+     * row's cover, carried from a row this scan deleted, is checked under the cover lock that its file still exists.
+     */
+    private suspend fun commit(games: List<GameEntity>, errors: List<ScanErrorEntity>) = coverLocked {
+        val checked = games.map { game ->
+            val (path, state) = CoverDir.carried(game.coverPath, game.coverState)
+            game.copy(coverPath = path, coverState = state)
+        }
+        dao.putAll(checked, errors)
+    }
 
     private inner class Scan {
         private val listings = LinkedHashMap<String, List<RomDocument>>()
@@ -126,7 +164,7 @@ class LibraryScanner(private val dao: LibraryDao, private val source: RomSource)
                     is Inspection.Ok -> record(folder, doc, result, known, newGames, newErrors)
                 }
             }
-            if (newGames.isNotEmpty() || newErrors.isNotEmpty()) dao.putAll(newGames, newErrors)
+            if (newGames.isNotEmpty() || newErrors.isNotEmpty()) commit(newGames, newErrors)
         }
 
         private fun needsRead(
