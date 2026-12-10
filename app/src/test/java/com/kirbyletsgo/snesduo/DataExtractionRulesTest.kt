@@ -38,5 +38,8 @@ class DataExtractionRulesTest {
     @Test fun `the manifest uses these rules`() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android:dataExtractionRules=\"@xml/data_extraction_rules\""))
+        assertTrue(manifest.contains("android:fullBackupContent=\"@xml/full_backup_content\""))
+        val old = File("src/main/res/xml/full_backup_content.xml").readText()
+        assertTrue(!old.contains("<include"))
     }
 }
