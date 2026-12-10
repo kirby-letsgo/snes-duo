@@ -1,8 +1,11 @@
 package com.kirbyletsgo.snesduo.library.db
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -108,13 +111,30 @@ abstract class LibraryDao {
 
     suspend fun deleteErrors(uris: List<String>) = uris.chunked(IN_CHUNK).forEach { deleteErrorsChunk(it) }
 
-    /** Makes [game] the only entry for its file (the file may have held another ROM, or failed, before). */
+    @Query("DELETE FROM game WHERE fileUri = :fileUri AND crc32 != :crc32")
+    protected abstract suspend fun deleteOtherGameByFile(fileUri: String, crc32: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertGameIfAbsent(game: GameEntity): Long
+
+    @Update(entity = GameEntity::class)
+    protected abstract suspend fun updateScanned(fields: GameScanFields)
+
+    /**
+     * Makes [game] the only entry for its file (the file may have held another ROM, or failed, before). An existing
+     * row for its CRC keeps its own cover columns (they may have changed since the scan read the row); [game]'s cover
+     * is used only when the row is new.
+     */
     @Transaction
     open suspend fun putGame(game: GameEntity) {
-        deleteGameByFile(game.fileUri)
+        deleteOtherGameByFile(game.fileUri, game.crc32)
         deleteError(game.fileUri)
-        upsertGame(game)
+        if (insertGameIfAbsent(game) == -1L) updateScanned(GameScanFields.of(game))
     }
+
+    /** Every cover file a row points at. */
+    @Query("SELECT coverPath FROM game WHERE coverPath IS NOT NULL")
+    abstract suspend fun coverPaths(): List<String>
 
     /** Makes [error] the only entry for its file. */
     @Transaction

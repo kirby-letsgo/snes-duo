@@ -2,6 +2,7 @@ package com.kirbyletsgo.snesduo.settings
 
 import com.kirbyletsgo.snesduo.library.artwork.SsUser
 import java.io.File
+import java.security.InvalidKeyException
 import java.security.ProviderException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,6 +59,17 @@ class ScraperLoginStoreTest {
         assertTrue(file.exists())
         failing = false
         assertEquals("tester", store.load()!!.ssid)
+    }
+
+    @Test fun `an invalidated key logs out and lets the player log in again`() {
+        val broken = BrokenKeyCipher()
+        ScraperLoginStore(file, broken).save(SsUser("tester", "pw"))
+        broken.failure = InvalidKeyException("invalidated")
+        val store = ScraperLoginStore(file, broken)
+        assertNull(store.load())
+        assertFalse(file.exists())
+        store.save(SsUser("tester", "pw2"))
+        assertEquals("pw2", ScraperLoginStore(file, broken).load()!!.password)
     }
 
     @Test fun `nothing stored`() {

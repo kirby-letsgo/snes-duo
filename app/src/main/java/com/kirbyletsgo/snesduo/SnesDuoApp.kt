@@ -14,6 +14,7 @@ import com.kirbyletsgo.snesduo.artwork.CoverFinder
 import com.kirbyletsgo.snesduo.artwork.Covers
 import com.kirbyletsgo.snesduo.artwork.LibraryScrape
 import com.kirbyletsgo.snesduo.launch.GameLauncher
+import com.kirbyletsgo.snesduo.library.artwork.CoverDir
 import com.kirbyletsgo.snesduo.library.artwork.OkHttpScraperHttp
 import com.kirbyletsgo.snesduo.library.artwork.SafArtworkSource
 import com.kirbyletsgo.snesduo.library.artwork.ScreenScraperClient
@@ -65,7 +66,10 @@ class SnesDuoApp : Application() {
 class AppGraph(private val app: Application) {
     val database: LibraryDatabase by lazy { LibraryDatabase.create(app) }
     val romSource: SafRomSource by lazy { SafRomSource(app.contentResolver) }
-    val scanner: LibraryScanner by lazy { LibraryScanner(database.library(), romSource) }
+
+    /** The cover cache; its lock is shared by [covers] and [scanner]. */
+    private val coverDir: CoverDir by lazy { CoverDir(File(app.filesDir, "covers")) }
+    val scanner: LibraryScanner by lazy { LibraryScanner(database.library(), romSource, coverDir) }
     val folders: RomFolders by lazy {
         RomFolders(app.contentResolver, database.library(), scanner, romSource, otherGrants = {
             listOfNotNull(settings.current().artworkFolder)
@@ -197,7 +201,7 @@ class AppGraph(private val app: Application) {
         }
     }
 
-    val covers: Covers by lazy { Covers(File(app.filesDir, "covers"), database.library()) }
+    val covers: Covers by lazy { Covers(coverDir, database.library()) }
 
     val coverFinder: CoverFinder by lazy {
         CoverFinder(

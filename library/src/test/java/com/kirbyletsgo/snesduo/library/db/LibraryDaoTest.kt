@@ -47,6 +47,24 @@ class LibraryDaoTest {
         assertTrue(dao.observeErrors().first().isEmpty())
     }
 
+    @Test fun `putting an existing game updates scanned columns and keeps the row's cover`() = runTest {
+        dao.putGame(game(1, "A"))
+        dao.setCover(1, null, CoverState.REMOVED)
+        dao.putGame(game(1, "A2", file = "g/A2.sfc", folder = "g").copy(coverPath = "/stale.webp", coverState = 1))
+        val row = dao.game(1)!!
+        assertEquals("A2", row.title)
+        assertEquals("g/A2.sfc", row.fileUri)
+        assertNull(row.coverPath)
+        assertEquals(CoverState.REMOVED, row.coverState)
+        assertEquals(listOf<String>(), dao.coverPaths())
+    }
+
+    @Test fun `putting a new game takes its cover columns`() = runTest {
+        dao.putGame(game(1, "A").copy(coverPath = "/a.webp", coverState = CoverState.SET))
+        assertEquals("/a.webp", dao.game(1)!!.coverPath)
+        assertEquals(listOf("/a.webp"), dao.coverPaths())
+    }
+
     @Test fun `putting an error removes the game from that file`() = runTest {
         dao.putGame(game(1, "Gone", file = "f/a.sfc"))
         dao.putError(ScanErrorEntity("f/a.sfc", "a.sfc", "f", "unreadable", 1, 2))

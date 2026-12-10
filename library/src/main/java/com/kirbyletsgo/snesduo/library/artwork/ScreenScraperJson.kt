@@ -36,7 +36,8 @@ data class SsQuota(
 object ScreenScraperJson {
     fun game(body: ByteArray): SsGame? = response(body)?.optJSONObject("jeu")?.let(::parseGame)
 
-    fun search(body: ByteArray): List<SsGame> = objects(response(body)?.optJSONArray("jeux")).mapNotNull(::parseGame)
+    fun search(body: ByteArray): List<SsGame> =
+        objects(response(body)?.optJSONArray("jeux")).mapNotNull(::parseGame).distinctBy { it.id }
 
     fun quota(body: ByteArray): SsQuota? = response(body)?.optJSONObject("ssuser")?.let { u ->
         SsQuota(

@@ -71,3 +71,33 @@ data class PackConsentEntity(
 ) {
     fun appliesTo(currentFingerprint: String): Boolean = fingerprint == currentFingerprint
 }
+
+/**
+ * The [GameEntity] columns a scan owns: everything but the cover. A rescan updates a row through this, so a cover
+ * changed while the scan ran (scraped, picked, removed) is never put back to what the scan read.
+ */
+data class GameScanFields(
+    val crc32: Long,
+    val title: String,
+    val headerTitle: String,
+    val country: String,
+    val video: String,
+    val mapMode: String,
+    val chip: String?,
+    val sramBytes: Int,
+    val battery: Boolean,
+    val fileUri: String,
+    val fileName: String,
+    val folderUri: String,
+    val sizeBytes: Long,
+    val lastModified: Long
+) {
+    companion object {
+        fun of(game: GameEntity) = with(game) {
+            GameScanFields(
+                crc32, title, headerTitle, country, video, mapMode, chip, sramBytes, battery, fileUri, fileName,
+                folderUri, sizeBytes, lastModified
+            )
+        }
+    }
+}

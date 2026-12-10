@@ -6,6 +6,9 @@ import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLEncoder
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** One blocking HTTP GET (call on Dispatchers.IO). The app uses [OkHttpScraperHttp]; tests a fake. */
 fun interface ScraperHttp {
@@ -62,16 +65,17 @@ enum class SsFailure(val message: String, val stopsRun: Boolean) {
  * ScreenScraper API v2 (spec §8). One request at a time (a lock across all callers, so `maxthreads` ≥ 1 holds),
  * at least a second apart or slower if `maxrequestspermin` asks; HTTP 429 waits 2, 4 and 8 s and retries; HTTP
  * 430/431 or a used-up quota in a reply stops requests for an hour. Only https URLs on screenscraper.fr are fetched.
- * Never logs: URLs carry credentials. Blocking: call on Dispatchers.IO.
+ * Never logs: URLs carry credentials. The waits suspend (a cancelled caller stops at once, also while queued behind
+ * another request); the HTTP call itself blocks: call on Dispatchers.IO.
  */
 class ScreenScraperClient(
     private val http: ScraperHttp,
     private val dev: SsDevCredentials,
     private val user: () -> SsUser?,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val sleep: (Long) -> Unit = Thread::sleep
+    private val sleep: suspend (Long) -> Unit = { delay(it) }
 ) {
-    private val lock = Any()
+    private val lock = Mutex()
     private var lastRequestAt: Long? = null
 
     @Volatile private var pausedUntil = Long.MIN_VALUE
@@ -80,18 +84,18 @@ class ScreenScraperClient(
     @Volatile private var quota: SsQuota? = null
 
     /** `jeuInfos`: the game for this ROM, by its checksums, name and size. */
-    fun gameInfo(rom: RomIdentity): SsResult<SsGame> = json("jeuInfos.php", infoParams(rom), user()) {
+    suspend fun gameInfo(rom: RomIdentity): SsResult<SsGame> = json("jeuInfos.php", infoParams(rom), user()) {
         ScreenScraperJson.game(it)
     }
 
     /** `jeuRecherche`: up to 30 SNES games for a name. */
-    fun search(query: String): SsResult<List<SsGame>> =
+    suspend fun search(query: String): SsResult<List<SsGame>> =
         json("jeuRecherche.php", listOf("systemeid" to SNES, "recherche" to query), user()) {
             ScreenScraperJson.search(it)
         }
 
     /** `ssuserInfos`: Ok when ScreenScraper answers for exactly this user, before the login is stored. */
-    fun checkLogin(candidate: SsUser): SsResult<SsQuota> {
+    suspend fun checkLogin(candidate: SsUser): SsResult<SsQuota> {
         val reply = json("ssuserInfos.php", emptyList(), candidate) { body ->
             ScreenScraperJson.quota(body)?.takeIf { ScreenScraperJson.userId(body).equals(candidate.ssid, true) }
         }
@@ -100,13 +104,13 @@ class ScreenScraperClient(
     }
 
     /** Downloads an image, at most [CoverImages.MAX_INPUT_BYTES]. */
-    fun download(media: SsMedia): SsResult<ByteArray> = if (isScreenScraperHttps(media.url)) {
+    suspend fun download(media: SsMedia): SsResult<ByteArray> = if (isScreenScraperHttps(media.url)) {
         exchange(media.url, CoverImages.MAX_INPUT_BYTES)
     } else {
         SsResult.Failed(SsFailure.BAD_REPLY)
     }
 
-    private fun <T : Any> json(
+    private suspend fun <T : Any> json(
         endpoint: String,
         params: List<Pair<String, String>>,
         login: SsUser?,
@@ -125,7 +129,7 @@ class ScreenScraperClient(
         if (q.exhausted) pausedUntil = clock() + QUOTA_PAUSE_MS
     }
 
-    private fun exchange(url: String, maxBytes: Int): SsResult<ByteArray> = synchronized(lock) {
+    private suspend fun exchange(url: String, maxBytes: Int): SsResult<ByteArray> = lock.withLock {
         if (clock() < pausedUntil) return SsResult.Failed(SsFailure.QUOTA)
         val reply = send(url, maxBytes) ?: return SsResult.Failed(SsFailure.OFFLINE)
         val failure = failureFor(reply.code)
@@ -139,7 +143,7 @@ class ScreenScraperClient(
     }
 
     /** A paced request, retried after HTTP 429 with growing waits; null when the network failed. */
-    private fun send(url: String, maxBytes: Int): HttpReply? {
+    private suspend fun send(url: String, maxBytes: Int): HttpReply? {
         var wait = FIRST_BACKOFF_MS
         var retries = 0
         var reply = paced(url, maxBytes)
@@ -152,7 +156,7 @@ class ScreenScraperClient(
         return reply
     }
 
-    private fun paced(url: String, maxBytes: Int): HttpReply? {
+    private suspend fun paced(url: String, maxBytes: Int): HttpReply? {
         lastRequestAt?.let { last ->
             val wait = last + minIntervalMs() - clock()
             if (wait > 0) sleep(wait)

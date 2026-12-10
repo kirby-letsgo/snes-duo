@@ -1,6 +1,7 @@
 package com.kirbyletsgo.snesduo.artwork
 
 import com.kirbyletsgo.snesduo.library.artwork.ArtworkNames
+import com.kirbyletsgo.snesduo.library.artwork.CoverDir
 import com.kirbyletsgo.snesduo.library.db.CoverState
 import com.kirbyletsgo.snesduo.library.db.LibraryDao
 import com.kirbyletsgo.snesduo.saves.AtomicFiles
@@ -19,9 +20,11 @@ import kotlinx.coroutines.withContext
 class Covers(
     private val dir: File,
     private val dao: LibraryDao,
+    /** Shared with the library scanner ([CoverDir.lock]), so a scan's row writes never race a cover change. */
+    private val mutex: Mutex = Mutex(),
     private val clock: () -> Long = System::currentTimeMillis
 ) {
-    private val mutex = Mutex()
+    constructor(covers: CoverDir, dao: LibraryDao) : this(covers.dir, dao, covers.lock)
 
     /** Keeps [webp] as [crc32]'s cover and returns its path. */
     suspend fun store(crc32: Long, webp: ByteArray): String = change {

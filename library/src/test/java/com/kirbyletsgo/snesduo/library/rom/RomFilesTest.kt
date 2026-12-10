@@ -8,6 +8,7 @@ import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -120,6 +121,31 @@ class RomFilesTest {
         val rom = TestRoms.loRom(0x8000)
         val zip = zipOf("__MACOSX\\Game.sfc" to ByteArray(4), "dir\\._Game.sfc" to ByteArray(4), "dir\\Game.sfc" to rom)
         RomFiles.withRomEntry(ByteArrayInputStream(zip), "g.zip") { name, stream ->
+            assertEquals("Game.sfc", name)
+            assertArrayEquals(rom, stream.readBytes())
+        }
+    }
+
+    @Test fun `a zip inflating too much before its rom is not a rom zip`() {
+        val bomb = ByteArray((RomFiles.MAX_SKIPPED_ZIP_BYTES + 1).toInt()) // zeros: deflates to almost nothing
+        val zip = zipOf("filler.bin" to bomb, "Game.sfc" to rom)
+        assertTrue(zip.size < 1024 * 1024)
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            RomFiles.read(ByteArrayInputStream(zip), "Bomb.zip")
+        }
+        assertEquals("No .sfc or .smc file in that zip", error.message)
+    }
+
+    @Test fun `a zip with too many entries before its rom is not a rom zip`() {
+        val junk = (0 until RomFiles.MAX_ZIP_ENTRIES).map { "junk$it.txt" to ByteArray(1) }
+        val zip = zipOf(*junk.toTypedArray(), "Game.sfc" to rom)
+        assertThrows(IllegalArgumentException::class.java) { RomFiles.read(ByteArrayInputStream(zip), "Many.zip") }
+    }
+
+    @Test fun `a rom behind small entries within the limits keeps its own name`() {
+        val junk = (0 until RomFiles.MAX_ZIP_ENTRIES - 1).map { "junk$it.txt" to ByteArray(16) }
+        val zip = zipOf(*junk.toTypedArray(), "dir/Game.sfc" to rom)
+        RomFiles.withRomEntry(ByteArrayInputStream(zip), "Archive.zip") { name, stream ->
             assertEquals("Game.sfc", name)
             assertArrayEquals(rom, stream.readBytes())
         }

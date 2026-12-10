@@ -2,6 +2,7 @@ package com.kirbyletsgo.snesduo.settings
 
 import java.io.File
 import java.security.ProviderException
+import java.security.UnrecoverableKeyException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -56,6 +57,17 @@ class RaLoginStoreTest {
         assertTrue(file.exists())
         failing = false
         assertEquals("tester", store.load()!!.user)
+    }
+
+    @Test fun `an unrecoverable key logs out and lets the player log in again`() {
+        val broken = BrokenKeyCipher()
+        RaLoginStore(file, broken).save(RaLogin("tester", "t"))
+        broken.failure = UnrecoverableKeyException("key gone")
+        val store = RaLoginStore(file, broken)
+        assertNull(store.load())
+        assertFalse(file.exists())
+        store.save(RaLogin("tester", "t2"))
+        assertEquals("t2", RaLoginStore(file, broken).load()!!.token)
     }
 
     @Test fun `nothing stored`() {

@@ -56,19 +56,32 @@ import com.kirbyletsgo.snesduo.ui.settings.NoteText
 import com.kirbyletsgo.snesduo.ui.settings.SettingsScaffold
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** SNES boxes are landscape, close to the library card's 1.4. */
 private const val COVER_ASPECT = 1.4f
 
-/** The name search's state: results null until the first search. */
+/**
+ * The name search's state: results null until the first search. [request] tags the search in flight, so a reply
+ * that comes back after the dialog was closed, reopened or searched again is dropped.
+ */
 data class CoverSearch(
     val query: String,
     val results: List<SsGame>? = null,
     val busy: Boolean = false,
-    val error: String? = null
-)
+    val error: String? = null,
+    val request: Long = 0
+) {
+    /** This search once the reply to [request] arrived; unchanged when that's not the search in flight. */
+    fun settle(request: Long, result: SsResult<List<SsGame>>): CoverSearch = when {
+        request != this.request || !busy -> this
+        result is SsResult.Ok -> copy(busy = false, results = result.value)
+        result is SsResult.Failed -> copy(busy = false, error = result.reason.message)
+        else -> copy(busy = false, results = emptyList())
+    }
+}
 
 /**
  * ⋮ › Cover (touch) or Game settings › Cover (controller): this game's cover and where to get one: the artwork
@@ -79,6 +92,10 @@ class CoverActivity :
     HostsShelf {
     private var busy by mutableStateOf(false)
     private var search by mutableStateOf<CoverSearch?>(null)
+    private var searchJob: Job? = null
+
+    /** Tags each search dialog and each search in it ([CoverSearch.request]). */
+    private var searches = 0L
     private val snackbar = SnackbarHostState()
 
     /** CoverFinder already turns failures into outcomes; this is the last guard, so a page action never crashes. */
@@ -110,7 +127,7 @@ class CoverActivity :
                         label = { CoverTexts.resultLabel(it, chain) },
                         onSearch = ::runSearch,
                         onPick = { picked -> pick(g, picked) },
-                        onDismiss = { search = null }
+                        onDismiss = { openSearch(null) }
                     )
                 }
             }
@@ -120,7 +137,7 @@ class CoverActivity :
     private fun actions(game: GameEntity) = mapOf<CoverRow, () -> Unit>(
         CoverRow.FOLDER to { work { graph.coverFinder.fromFolderOnly(game) } },
         CoverRow.SCREENSCRAPER to { work { graph.coverFinder.fromScreenScraperOnly(game) } },
-        CoverRow.SEARCH to { search = CoverSearch(ArtworkNames.withoutTags(game.title)) },
+        CoverRow.SEARCH to { openSearch(CoverSearch(ArtworkNames.withoutTags(game.title))) },
         CoverRow.REMOVE to { work { graph.covers.remove(game.crc32).let { null } } },
         CoverRow.RESET to { work { graph.covers.reset(game.crc32).let { null } } }
     )
@@ -142,21 +159,23 @@ class CoverActivity :
     private fun runSearch(query: String) {
         val current = search ?: return
         if (current.busy || query.isBlank()) return
-        search = current.copy(query = query, busy = true, error = null)
-        lifecycleScope.launch(failures) {
+        val request = ++searches
+        search = current.copy(query = query, busy = true, error = null, request = request)
+        searchJob = lifecycleScope.launch(failures) {
             val result = withContext(Dispatchers.IO) { graph.coverFinder.search(query) }
-            search = search?.let { s ->
-                when (result) {
-                    is SsResult.Ok -> s.copy(busy = false, results = result.value)
-                    SsResult.NotFound -> s.copy(busy = false, results = emptyList())
-                    is SsResult.Failed -> s.copy(busy = false, error = result.reason.message)
-                }
-            }
+            search = search?.settle(request, result)
         }
     }
 
+    /** Opens a fresh search dialog, or closes it ([next] null); a search still in flight is dropped. */
+    private fun openSearch(next: CoverSearch?) {
+        searchJob?.cancel()
+        searchJob = null
+        search = next?.copy(request = ++searches)
+    }
+
     private fun pick(game: GameEntity, picked: SsGame) {
-        search = null
+        openSearch(null)
         work { graph.coverFinder.fromSsGame(game, picked) }
     }
 
