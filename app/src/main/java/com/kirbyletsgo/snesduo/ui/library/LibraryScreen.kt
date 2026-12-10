@@ -77,7 +77,9 @@ import com.kirbyletsgo.snesduo.ui.DialogButton
 import com.kirbyletsgo.snesduo.ui.FocusRingWidth
 import com.kirbyletsgo.snesduo.ui.NavButton
 import com.kirbyletsgo.snesduo.ui.cover.CardCoverSize
+import com.kirbyletsgo.snesduo.ui.cover.CoverTexts
 import com.kirbyletsgo.snesduo.ui.cover.rememberCover
+import com.kirbyletsgo.snesduo.ui.settings.ScrapingTexts
 import kotlinx.coroutines.flow.Flow
 
 private const val CARTRIDGE_ASPECT = 1.4f
@@ -517,6 +519,30 @@ private fun GameInfoDialog(game: GameEntity, onGameSettings: (GameEntity) -> Uni
 private fun ProblemDialog(error: ScanErrorEntity, onDismiss: () -> Unit) {
     ControllerDialog(title = error.fileName, confirm = DialogButton("OK", onDismiss), onDismiss = onDismiss) {
         Text("This file can't be played: ${error.message}", style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/**
+ * Offered once, after the first scan that added [games] games. "Not now" has focus, so A-mashing never sends anything
+ * online; the text says what scraping sends ([screenScraper]: this build has ScreenScraper).
+ */
+@Composable
+fun CoverOfferDialog(games: Int, screenScraper: Boolean, onAnswer: (find: Boolean) -> Unit) {
+    ControllerDialog(
+        title = CoverTexts.offerTitle(games),
+        confirm = DialogButton("Find covers") { onAnswer(true) },
+        dismiss = DialogButton("Not now") { onAnswer(false) },
+        focusDismiss = true,
+        onDismiss = { onAnswer(false) }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(ScrapingTexts.privacy(screenScraper), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                CoverTexts.OFFER_LATER,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

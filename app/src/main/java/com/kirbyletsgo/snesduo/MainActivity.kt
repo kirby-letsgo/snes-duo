@@ -25,6 +25,7 @@ import com.kirbyletsgo.snesduo.player.RunningGame
 import com.kirbyletsgo.snesduo.ui.ControllerNav
 import com.kirbyletsgo.snesduo.ui.companion.CompanionPackActivity
 import com.kirbyletsgo.snesduo.ui.cover.CoverActivity
+import com.kirbyletsgo.snesduo.ui.library.CoverOfferDialog
 import com.kirbyletsgo.snesduo.ui.library.LibraryActions
 import com.kirbyletsgo.snesduo.ui.library.LibraryApp
 import com.kirbyletsgo.snesduo.ui.library.LibraryViewModel
@@ -78,6 +79,10 @@ class MainActivity :
                     actions,
                     TapMode(selectsFirst = shelf.onScreen, selectedKey = shelf.selection?.key)
                 )
+                val coverOffer by viewModel.coverOffer.collectAsStateWithLifecycle()
+                coverOffer?.let { games ->
+                    if (pendingSwitch == null) CoverOfferDialog(games, graph.hasScreenScraper, viewModel::answerCoverOffer)
+                }
                 pendingSwitch?.let { (current, next) ->
                     SwitchGameDialog(
                         current = current,

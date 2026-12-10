@@ -93,6 +93,13 @@ class SettingsRepositoryTest {
         SettingsRepository(store()).setRewindBufferMb(100)
     }
 
+    @Test fun `the cover offer is remembered once shown`() = runTest {
+        val repo = SettingsRepository(store())
+        assertEquals(false, repo.current().coverOfferShown)
+        repo.setCoverOfferShown()
+        assertEquals(true, repo.current().coverOfferShown)
+    }
+
     @Test fun `packs can change games is off by default and persists`() = runTest {
         val repo = SettingsRepository(store())
         assertEquals(false, repo.current().packsCanWrite)

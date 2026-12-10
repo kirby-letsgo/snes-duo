@@ -20,7 +20,7 @@ enum class CoverRow(val label: String) {
 
 object CoverTexts {
     const val NO_SOURCE = "No cover. Choose an artwork folder in Settings › Cover art."
-    const val NOT_YET = "No cover yet. Scrape library will look for one."
+    const val NOT_YET = "No cover yet. Find one here, or for every game with Settings › Cover art › Scrape library."
     const val REMOVED = "Cover removed. Scrape library leaves this game alone until you reset it."
     const val UNKNOWN =
         "ScreenScraper has no cover for this ROM. Scrape library checks only your artwork folder until you reset it."
@@ -30,6 +30,12 @@ object CoverTexts {
     const val NO_RESULTS = "No games found. Try a shorter name."
     const val SKIPPED = "Cover left as it is"
     const val SCRAPE_RUNNING = "Scrape library is running, so ScreenScraper lookups here take turns with it."
+
+    /** Asked once, after the first scan that adds games (covers are never looked for unasked). */
+    fun offerTitle(games: Int): String = "Find cover art for $games ${if (games == 1) "game" else "games"}?"
+
+    const val OFFER_LATER = "You can do this any time in Settings › Cover art › Scrape library."
+    const val OFFER_STARTED = "Looking for covers. Settings › Cover art shows how it's going."
 
     fun rows(game: GameEntity, options: CoverOptions): List<CoverRow> = buildList {
         if (options.folder) add(CoverRow.FOLDER)

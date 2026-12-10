@@ -8,6 +8,7 @@ import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.library.db.RomFolderEntity
 import com.kirbyletsgo.snesduo.library.scan.ScanSummary
+import com.kirbyletsgo.snesduo.ui.cover.CoverTexts
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,7 +96,33 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val offer = MutableStateFlow<Int?>(null)
+
+    /** "Find cover art for N games?": N while the library asks (once ever), else null. */
+    val coverOffer: StateFlow<Int?> = offer
+
+    fun answerCoverOffer(find: Boolean) {
+        offer.value = null
+        if (find) {
+            graph.libraryScrape.start()
+            showMessage(CoverTexts.OFFER_STARTED)
+        }
+    }
+
+    /**
+     * Covers are only looked for when asked. After the first scan that adds games, and only if this setup can find
+     * covers (ScreenScraper in this build, or an artwork folder), the library offers once; that it did is stored.
+     */
+    private suspend fun offerCovers(added: Int) {
+        if (added <= 0 || offer.value != null) return
+        val settings = graph.settings.current()
+        if (settings.coverOfferShown || (!graph.hasScreenScraper && settings.artworkFolder == null)) return
+        graph.settings.setCoverOfferShown()
+        offer.value = added
+    }
+
     private suspend fun report(summary: ScanSummary) {
+        offerCovers(summary.added)
         broken.value = summary.unreachableFolders.toSet()
         val names = if (summary.unreachableFolders.isEmpty()) {
             emptyMap()
