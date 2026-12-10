@@ -48,8 +48,8 @@ class SealedFileTest {
     }
 
     @Test fun `a save with a broken key makes a fresh key and succeeds`() {
-        val failures = listOf(InvalidKeyException("x"), KeyStoreException("corrupt"), ProviderException(KeyStoreException()))
-        for (failure in failures) {
+        val wrapped = ProviderException(KeyStoreException())
+        for (failure in listOf(InvalidKeyException("x"), KeyStoreException("corrupt"), wrapped)) {
             val cipher = BrokenKeyCipher(failure)
             SealedFile(file, cipher).write(byteArrayOf(3))
             assertEquals(1, cipher.resets)

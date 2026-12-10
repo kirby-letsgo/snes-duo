@@ -34,9 +34,10 @@ interface SecretCipher {
             }
         }
 
+        /** Android 13+ says which Keystore errors pass ([android.security.KeyStoreException.isTransientFailure]). */
         private fun isTransientKeystoreFailure(e: Throwable): Boolean =
-            e is android.security.KeyStoreException &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                e is android.security.KeyStoreException &&
                 e.isTransientFailure
 
         private const val MAX_CAUSES = 8
