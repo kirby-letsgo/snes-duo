@@ -471,7 +471,7 @@ bool sd_core_state_save(void *buf, size_t size) {
 #define SD_STATE_SYNCHRONIZE_AT (4 + 4 + 16 + 512)
 
 static uint32_t read_u32le(const uint8_t *p) {
-  return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+  return (uint32_t)p[0] | (uint32_t)p[1] << 8u | (uint32_t)p[2] << 16u | (uint32_t)p[3] << 24u;
 }
 
 /* System::unserialize trusts the blob's own synchronize flag and picks the expected size by it,
