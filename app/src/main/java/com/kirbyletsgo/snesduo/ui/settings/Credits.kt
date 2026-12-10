@@ -4,7 +4,7 @@ package com.kirbyletsgo.snesduo.ui.settings
  * One entry on Settings › About › Credits & licenses (spec §2). [license] and [licenseFile] (the full text, under
  * `assets/licenses/`) are set for code the app contains; services and research sources only get thanks.
  * [noticeFile] (also under `assets/licenses/`) holds the component's own copyright notice when the license text is
- * a generic one (LGPL 2.1); the license page shows it first.
+ * a generic one (LGPL 2.1, MPL 2.0); the license page shows it first.
  */
 data class Credit(
     val name: String,
@@ -87,6 +87,14 @@ object Credits {
             "lz4.txt"
         ),
         Credit("OkHttp and Okio", "Square. Network requests.", "https://square.github.io/okhttp/", APACHE, APACHE_FILE),
+        Credit(
+            "Public Suffix List",
+            "Mozilla and the list's contributors. Bundled in OkHttp, which uses it to match cookies to domains.",
+            "https://publicsuffix.org",
+            "MPL 2.0",
+            "MPL-2.0.txt",
+            noticeFile = "publicsuffix.txt"
+        ),
         Credit(
             "Android Jetpack",
             "Google and the Android Open Source Project. Compose, Room, DataStore and the other AndroidX libraries.",

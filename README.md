@@ -153,6 +153,7 @@ move or delete `v*` tags (a tag ruleset).
 - [ScreenScraper](https://www.screenscraper.fr) provides the cover-art database.
 - [OkHttp and Okio](https://square.github.io/okhttp/) (Square), Android Jetpack (Google and the Android Open Source
   Project) and Kotlin with kotlinx.coroutines (JetBrains) are Apache 2.0.
+- The [Public Suffix List](https://publicsuffix.org) (Mozilla and contributors), bundled in OkHttp, is MPL 2.0.
 - The bundled packs build on public RAM research:
   - [Data Crystal](https://datacrystal.tcrf.net), [TASVideos](https://tasvideos.org) and
     [SMW Central](https://www.smwcentral.net);

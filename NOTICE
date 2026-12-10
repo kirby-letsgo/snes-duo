@@ -60,6 +60,12 @@ OkHttp and Okio
   Square, https://square.github.io/okhttp/
   Gradle dependency. Apache 2.0.
 
+Public Suffix List
+  Mozilla and the list's contributors, https://publicsuffix.org
+  Bundled in OkHttp as okhttp3/internal/publicsuffix/publicsuffixes.gz, compiled from
+  https://publicsuffix.org/list/public_suffix_list.dat (source form: https://github.com/publicsuffix/list).
+  Mozilla Public License 2.0. License: MPL-2.0.txt in the app's assets, with OkHttp's notice (publicsuffix.txt).
+
 Android Jetpack
   Google and the Android Open Source Project, https://developer.android.com/jetpack
   Gradle dependencies (Compose, Room, DataStore, Lifecycle, Activity and other AndroidX libraries). Apache 2.0.
@@ -70,7 +76,7 @@ Kotlin and kotlinx.coroutines
 
 Every library in the release build's runtime classpath (androidx.*, com.google.guava:listenablefuture,
 com.squareup.okhttp3, com.squareup.okio, org.jetbrains:annotations, org.jetbrains.kotlin, org.jetbrains.kotlinx)
-is Apache 2.0.
+is Apache 2.0, except the Public Suffix List data inside OkHttp (MPL 2.0, above).
 
 Files in the submodule that SNES Duo doesn't compile (for example SameBoy's iOS, Cocoa and HexFiend folders, and
 the bsnes repository's tools and test material) keep their own licences, as stated in those files.
