@@ -69,6 +69,13 @@ class PlayerSessions(private val clock: () -> Long = System::currentTimeMillis) 
         return true
     }
 
+    /**
+     * Why [begin] refused [token]: true when another game holds the session, false when [token]'s own session is
+     * over or closing (the player was recreated, or restored after the process died).
+     */
+    @Synchronized
+    fun heldByAnother(token: Long): Boolean = owner.let { it != null && it != token }
+
     /** The session behind [token] is over (game unloaded, saves written). Ignored if a newer session began. */
     @Synchronized
     fun end(token: Long) {
