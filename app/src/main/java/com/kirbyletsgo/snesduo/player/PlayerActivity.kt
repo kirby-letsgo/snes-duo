@@ -289,7 +289,7 @@ class PlayerActivity :
             .getOrNull()
     }
 
-    private fun isStarted() =lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    private fun isStarted() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     private inner class Events(private val sessions: PlayerSessions, private val token: Long) : EmuEvents {
         override fun onFrame() {

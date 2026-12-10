@@ -82,6 +82,7 @@ class DialogButton(val text: String, val enabled: Boolean, val onClick: () -> Un
  * With [armDelayMs] > 0 (a dialog that can pop up while the player is busy with something else), nothing answers it
  * for that long, and controller keys pressed before then never count ([KeyArming]).
  */
+@Suppress("LongParameterList") // all but the first three have defaults
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ControllerDialog(

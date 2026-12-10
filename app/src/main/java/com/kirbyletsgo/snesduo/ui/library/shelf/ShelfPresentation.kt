@@ -39,9 +39,9 @@ class ShelfPresentation(
 }
 
 /**
- * The companion screen of a running [game] that has no pack: the shelf's panel (cover, title, save times, live clock and
- * battery), with a note on how to pick a pack where the pack line would be. [load] reads the save times (off the main
- * thread; null if they can't be read).
+ * The companion screen of a running [game] that has no pack: the shelf's panel (cover, title, save times, live clock
+ * and battery), with a note on how to pick a pack where the pack line would be. [load] reads the save times (off the
+ * main thread; null if they can't be read).
  */
 @Composable
 fun NoPackShelf(game: GameEntity, load: suspend () -> ShelfDetails?) {

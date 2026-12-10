@@ -139,11 +139,17 @@ class QuickMenuModel(initial: MenuValues) {
         MenuItem.Reset -> open(MenuPage.RESET)
         MenuItem.Quit -> open(MenuPage.QUIT)
         is MenuItem.Slot -> slotEffect(item.info)
+        MenuItem.ConfirmReset, MenuItem.ConfirmQuit, is MenuItem.ConfirmOverwrite -> confirm(item)
+        MenuItem.Back, MenuItem.BackToMenu -> back()
+        is MenuItem.Ra -> activateRa(item)
+    }
+
+    /** The "do it" item of a confirm page. */
+    private fun confirm(item: MenuItem): MenuEffect = when (item) {
         MenuItem.ConfirmReset -> MenuEffect.Reset
         MenuItem.ConfirmQuit -> MenuEffect.Quit
         is MenuItem.ConfirmOverwrite -> confirmOverwrite(item.slot)
-        MenuItem.Back, MenuItem.BackToMenu -> back()
-        is MenuItem.Ra -> activateRa(item)
+        else -> MenuEffect.None
     }
 
     private fun activateRa(item: MenuItem.Ra): MenuEffect = when (item) {
