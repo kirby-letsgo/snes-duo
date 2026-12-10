@@ -33,6 +33,7 @@ import com.kirbyletsgo.snesduo.controls.KeyResult
 import com.kirbyletsgo.snesduo.engine.NativeCore
 import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.launch.LaunchTarget
+import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.packs.CompanionGame
 import com.kirbyletsgo.snesduo.player.companion.CompanionInput
 import com.kirbyletsgo.snesduo.player.companion.CompanionSession
@@ -103,6 +104,9 @@ class PlayerActivity :
     )
     private var sessionToken: Long? = null
     private var crc32 = 0L
+
+    /** The game's library row (read when the game starts); null if it couldn't be read. */
+    private var libraryGame: GameEntity? = null
     private var slots: StateSlots? = null
 
     /** The slots' save times, read off the main thread ([refreshSlots]); the menu and hotkeys use this copy. */
@@ -194,6 +198,7 @@ class PlayerActivity :
             if (!isFinishing) {
                 val companionGame = CompanionGame.of(crc32, game, perGame?.packId)
                 val video = VideoSettings.resolve(global, perGame)
+                libraryGame = game
                 startGame(romPath, File(saveDir), global, video, token, companionGame, achievements)
             }
         }
@@ -262,7 +267,8 @@ class PlayerActivity :
             events,
             rewindBufferMb = global.rewindBudgetMb,
             companion = session.runtime,
-            achievements = achievements
+            achievements = achievements,
+            romName = libraryGame?.fileName ?: File(romPath).name
         ).also {
             it.ffSpeed = global.ffSpeed
             it.paused = GamePause.paused(isStarted(), menu != null, consentRequest != null)

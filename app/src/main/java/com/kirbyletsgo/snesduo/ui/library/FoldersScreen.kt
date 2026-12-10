@@ -21,10 +21,22 @@ import androidx.compose.ui.unit.dp
 import com.kirbyletsgo.snesduo.library.db.RomFolderEntity
 import com.kirbyletsgo.snesduo.ui.NavButton
 
-/** The ROM folders page. "Add folder" sits at the top and gets focus, so the D-pad never starts on a Remove. */
+/** Under a folder the last scan couldn't open. */
+internal const val BROKEN_FOLDER = "Can't be opened. Re-add it: Remove, then Add ROM folder and pick it again."
+
+/**
+ * The ROM folders page. "Add ROM folder" sits at the top and gets focus, so the D-pad never starts on a Remove.
+ * Folders the last scan couldn't open ([broken], by URI) say so and how to fix it.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FoldersScreen(folders: List<RomFolderEntity>, onAdd: () -> Unit, onRemove: (String) -> Unit, onBack: () -> Unit) {
+fun FoldersScreen(
+    folders: List<RomFolderEntity>,
+    onAdd: () -> Unit,
+    onRemove: (String) -> Unit,
+    onBack: () -> Unit,
+    broken: Set<String> = emptySet()
+) {
     val addFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { addFocus.requestFocus() }
     Scaffold(
@@ -46,7 +58,7 @@ fun FoldersScreen(folders: List<RomFolderEntity>, onAdd: () -> Unit, onRemove: (
             }
             item {
                 NavButton(
-                    "Add folder",
+                    "Add ROM folder",
                     onAdd,
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(addFocus),
                     filled = true
@@ -61,6 +73,11 @@ fun FoldersScreen(folders: List<RomFolderEntity>, onAdd: () -> Unit, onRemove: (
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                    },
+                    supportingContent = if (folder.uri in broken) {
+                        { Text(BROKEN_FOLDER, color = MaterialTheme.colorScheme.error) }
+                    } else {
+                        null
                     },
                     trailingContent = { NavButton("Remove", { onRemove(folder.uri) }) }
                 )

@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.kirbyletsgo.snesduo.launch.LaunchErrors
 import com.kirbyletsgo.snesduo.launch.LaunchTarget
 import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.player.LaunchDecision
@@ -147,7 +148,10 @@ class MainActivity :
         launching = false
         result
             .onSuccess(::startPlayer)
-            .onFailure { viewModel.showMessage("Couldn't open ${game.title}: ${it.message ?: "unknown error"}") }
+            .onFailure {
+                Log.w(TAG, "Couldn't stage ${game.fileName}", it)
+                viewModel.showMessage(LaunchErrors.prepareFailed(game.title, it))
+            }
     }
 
     /**
@@ -170,7 +174,8 @@ class MainActivity :
         ) {
             graph.sessions.end(token)
             graph.shelf.setGameRunning(false)
-            viewModel.showMessage("Couldn't start the player: ${e.message ?: "unknown error"}")
+            Log.w(TAG, "Couldn't start the player", e)
+            viewModel.showMessage(LaunchErrors.PLAYER_FAILED)
         }
     }
 

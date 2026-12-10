@@ -31,12 +31,20 @@ object LibraryItems {
         (games.map { LibraryItem.Game(it) } + errors.map { LibraryItem.Unreadable(it) })
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
 
-    /** What a scan should tell the player, or null when nothing went wrong. */
-    fun scanMessage(summary: ScanSummary): String? {
-        val folders = summary.unreachableFolders.size
+    /**
+     * What a scan should tell the player, or null when nothing went wrong. [folderName] names a folder by its URI (as
+     * the Folders page lists it).
+     */
+    fun scanMessage(summary: ScanSummary, folderName: (String) -> String = { it }): String? {
+        val folders = summary.unreachableFolders
         val parts = buildList {
-            if (folders == 1) add("A ROM folder couldn't be opened; remove it and add it again")
-            if (folders > 1) add("$folders ROM folders couldn't be opened; remove them and add them again")
+            if (folders.size == 1) {
+                add("Couldn't open the ROM folder “${folderName(folders[0])}”. In Folders, remove it and add it again")
+            }
+            if (folders.size > 1) {
+                val names = folders.joinToString(", ") { "“${folderName(it)}”" }
+                add("Couldn't open the ROM folders $names. In Folders, remove them and add them again")
+            }
             if (summary.failed == 1) add("1 file couldn't be read")
             if (summary.failed > 1) add("${summary.failed} files couldn't be read")
         }

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.library.db.RomFolderEntity
+import com.kirbyletsgo.snesduo.library.scan.ScanSummary
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,13 +43,16 @@ data class LibraryUiState(
     val items: List<LibraryItem> = emptyList(),
     val folders: List<RomFolderEntity> = emptyList(),
     val scanning: Boolean = false,
-    val loaded: Boolean = false
+    val loaded: Boolean = false,
+    /** URIs of the folders the last scan couldn't open (the Folders page marks them). */
+    val brokenFolders: Set<String> = emptySet()
 )
 
 class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = app.graph
     private val dao = graph.database.library()
     private val scanning = MutableStateFlow(false)
+    private val broken = MutableStateFlow(emptySet<String>())
     private val messageQueue = Channel<String>(Channel.BUFFERED)
 
     /** One-shot messages for the snackbar; the same text twice shows twice. */
@@ -59,9 +63,10 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         dao.observeGames(),
         dao.observeErrors(),
         dao.observeFolders(),
-        scanning
-    ) { games, errors, folders, busy ->
-        LibraryUiState(LibraryItems.build(games, errors), folders, busy, loaded = true)
+        scanning,
+        broken
+    ) { games, errors, folders, busy, unopened ->
+        LibraryUiState(LibraryItems.build(games, errors), folders, busy, loaded = true, brokenFolders = unopened)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), LibraryUiState())
 
     init {
@@ -79,12 +84,22 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 do {
                     rescanRequested = false
-                    LibraryItems.scanMessage(graph.scanner.scanAll())?.let(::showMessage)
+                    report(graph.scanner.scanAll())
                 } while (rescanRequested)
             } finally {
                 scanning.value = false
             }
         }
+    }
+
+    private suspend fun report(summary: ScanSummary) {
+        broken.value = summary.unreachableFolders.toSet()
+        val names = if (summary.unreachableFolders.isEmpty()) {
+            emptyMap()
+        } else {
+            dao.folders().associate { it.uri to it.name }
+        }
+        LibraryItems.scanMessage(summary) { names[it] ?: it }?.let(::showMessage)
     }
 
     fun addFolder(uri: Uri) {
@@ -99,6 +114,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeFolder(uri: String) {
+        broken.value -= uri
         viewModelScope.launch { graph.folders.remove(uri) }
     }
 

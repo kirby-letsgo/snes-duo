@@ -115,7 +115,8 @@ fun LibraryApp(
             folders = state.folders,
             onAdd = actions.onAddFolder,
             onRemove = actions.onRemoveFolder,
-            onBack = { showFolders = false }
+            onBack = { showFolders = false },
+            broken = state.brokenFolders
         )
     } else {
         LibraryScreen(state, messages, busy, actions, tapMode, onShowFolders = { showFolders = true })
