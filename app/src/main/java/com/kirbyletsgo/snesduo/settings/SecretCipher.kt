@@ -1,8 +1,12 @@
 package com.kirbyletsgo.snesduo.settings
 
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import java.security.InvalidKeyException
 import java.security.KeyStore
+import java.security.KeyStoreException
+import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -13,6 +17,30 @@ interface SecretCipher {
     fun encrypt(plain: ByteArray): ByteArray
 
     fun decrypt(sealed: ByteArray): ByteArray
+
+    /** Deletes the key, so the next [encrypt] makes a fresh one. Called once the key is [isKeyBroken]. */
+    fun reset() {}
+
+    companion object {
+        /**
+         * Whether [e] (or a cause) says the key itself is unusable for good: unrecoverable, invalidated or rejected,
+         * or a Keystore entry error that the Keystore doesn't call transient. Anything else may pass.
+         */
+        fun isKeyBroken(e: Throwable): Boolean {
+            val chain = generateSequence(e) { it.cause }.take(MAX_CAUSES).toList()
+            if (chain.any(::isTransientKeystoreFailure)) return false
+            return chain.any {
+                it is UnrecoverableKeyException || it is InvalidKeyException || it is KeyStoreException
+            }
+        }
+
+        private fun isTransientKeystoreFailure(e: Throwable): Boolean =
+            e is android.security.KeyStoreException &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                e.isTransientFailure
+
+        private const val MAX_CAUSES = 8
+    }
 }
 
 /**
@@ -32,6 +60,10 @@ class KeystoreCipher(private val alias: String) : SecretCipher {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, sealed, 0, IV_BYTES))
         return cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES)
+    }
+
+    override fun reset() {
+        KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(alias)
     }
 
     private fun key(): SecretKey {

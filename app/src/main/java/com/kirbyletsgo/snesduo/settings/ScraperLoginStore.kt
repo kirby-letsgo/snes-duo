@@ -1,26 +1,23 @@
 package com.kirbyletsgo.snesduo.settings
 
-import android.security.keystore.KeyPermanentlyInvalidatedException
 import com.kirbyletsgo.snesduo.library.artwork.SsUser
-import com.kirbyletsgo.snesduo.saves.AtomicFiles
 import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.ProviderException
-import javax.crypto.AEADBadTagException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.json.JSONException
 import org.json.JSONObject
 
 /**
  * The player's optional ScreenScraper login (Settings › Cover art). ScreenScraper has no tokens (every request
  * carries the password), so the password itself is kept, encrypted with [cipher], in [file]. That's in no-backup
  * storage: the Keystore key wouldn't survive a restore anyway. The file is deleted only when it can never be
- * decrypted (wrong or invalidated key, corrupt contents); a transient Keystore error leaves it for the next try.
- * Blocking IO: call off the main thread.
+ * decrypted (wrong, invalidated or unrecoverable key, corrupt contents; a broken key is replaced, see [SealedFile]);
+ * a transient Keystore error leaves it for the next try. Blocking IO: call off the main thread.
  */
-class ScraperLoginStore(private val file: File, private val cipher: SecretCipher) {
+class ScraperLoginStore(file: File, cipher: SecretCipher) {
+    private val sealed = SealedFile(file, cipher)
     private val lock = Any()
     private var loaded = false
     private val state = MutableStateFlow<SsUser?>(null)
@@ -31,7 +28,7 @@ class ScraperLoginStore(private val file: File, private val cipher: SecretCipher
     fun load(): SsUser? = synchronized(lock) {
         if (!loaded) {
             try {
-                state.value = read()
+                state.value = sealed.read(::decode)
                 loaded = true
             } catch (ignored: ProviderException) {
                 // The Keystore failed for now: keep the file, try again on the next load.
@@ -45,38 +42,16 @@ class ScraperLoginStore(private val file: File, private val cipher: SecretCipher
     }
 
     fun save(user: SsUser) = synchronized(lock) {
-        file.parentFile?.mkdirs()
         val json = JSONObject().put(SSID, user.ssid).put(PASSWORD, user.password).toString()
-        AtomicFiles.write(file, cipher.encrypt(json.toByteArray(Charsets.UTF_8)))
+        sealed.write(json.toByteArray(Charsets.UTF_8))
         state.value = user
         loaded = true
     }
 
     fun clear() = synchronized(lock) {
-        file.delete()
+        sealed.delete()
         state.value = null
         loaded = true
-    }
-
-    /** Lets transient errors through; forgets the login only when the file can never be decrypted. */
-    private fun read(): SsUser? {
-        if (!file.isFile) return null
-        return try {
-            decode(cipher.decrypt(file.readBytes()))
-        } catch (ignored: AEADBadTagException) {
-            forget()
-        } catch (ignored: KeyPermanentlyInvalidatedException) {
-            forget()
-        } catch (ignored: JSONException) {
-            forget()
-        } catch (ignored: IllegalArgumentException) {
-            forget()
-        }
-    }
-
-    private fun forget(): SsUser? {
-        file.delete()
-        return null
     }
 
     private fun decode(bytes: ByteArray): SsUser {
