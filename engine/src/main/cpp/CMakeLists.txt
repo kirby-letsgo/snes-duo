@@ -1,6 +1,14 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(snesduo_engine C CXX)
 
+# Reproducible builds: record source paths relative to the repo root, not the build machine's checkout, in the
+# debug info and __FILE__ of every target (bsnes, lz4, Lua and rcheevos included).
+get_filename_component(SD_REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
+add_compile_options("-ffile-prefix-map=${SD_REPO_ROOT}=.")
+if(ANDROID_NDK) # the NDK's headers, wherever the SDK is installed
+  add_compile_options("-ffile-prefix-map=${ANDROID_NDK}=ndk")
+endif()
+
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/bsnes.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/lz4.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/lua.cmake")

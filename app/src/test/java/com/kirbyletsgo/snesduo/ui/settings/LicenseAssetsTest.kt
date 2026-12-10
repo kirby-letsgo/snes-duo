@@ -68,15 +68,27 @@ class LicenseAssetsTest {
         }
     }
 
-    @Test fun `the Apache and LGPL texts are the canonical ones`() {
+    @Test fun `the Apache, LGPL and MPL texts are the canonical ones`() {
         val pinned = mapOf(
             "Apache-2.0.txt" to "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-            "LGPL-2.1.txt" to "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95"
+            "LGPL-2.1.txt" to "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+            // https://www.mozilla.org/media/MPL/2.0/index.txt
+            "MPL-2.0.txt" to "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04"
         )
         for ((file, sha256) in pinned) {
             val digest = MessageDigest.getInstance("SHA-256").digest(File(sourceDir, file).readBytes())
             assertEquals(file, sha256, digest.joinToString("") { "%02x".format(it) })
         }
+    }
+
+    @Test fun `the Public Suffix List notice matches the OkHttp it comes with`() {
+        // OkHttp's jar carries publicsuffixes.gz and this NOTICE; bumping OkHttp means re-checking both.
+        val notice = checkNotNull(okhttp3.OkHttp::class.java.getResource("/okhttp3/internal/publicsuffix/NOTICE")) {
+            "OkHttp no longer bundles the Public Suffix List NOTICE: re-check the Public Suffix List credit"
+        }.readText()
+        val asset = File(sourceDir, "publicsuffix.txt").readText()
+        assertTrue("OkHttp's publicsuffix NOTICE changed: update publicsuffix.txt", notice.trim() in asset)
+        assertTrue("re-check publicsuffix.txt for the new OkHttp", okhttp3.OkHttp.VERSION in asset)
     }
 
     @Test fun `NOTICE names every software credit`() {

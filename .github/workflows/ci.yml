@@ -5,6 +5,10 @@ on:
     branches: [main, 'plan-*', 'fix/*']
   pull_request:
 
+# Nothing in CI pushes, comments or releases: the token only reads the repository.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -14,12 +18,14 @@ jobs:
     name: Native host tests
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: recursive
+          persist-credentials: false
       - name: Install tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build clang-format-18 clang-tidy-18
-      - uses: actions/setup-java@v5 # jni.h, so the JNI sources are compiled for clang-tidy
+      # jni.h, so the JNI sources are compiled for clang-tidy
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '17'
@@ -50,21 +56,22 @@ jobs:
     name: Android build, lint and unit tests
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: recursive
-      - uses: actions/setup-java@v5
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
       - name: Install NDK and CMake
         run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
       - name: Cache Robolectric runtime jars
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ hashFiles('**/robolectric.properties', '**/build.gradle.kts') }}
@@ -94,13 +101,13 @@ jobs:
           test -f app/build/outputs/apk/release/app-release-unsigned.apk
           scripts/check-release-dex.sh app/build/outputs/apk/release/app-release-unsigned.apk
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: snesduo-debug-apk
           path: app/build/outputs/apk/debug/*.apk
       - name: Upload reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: reports
           path: |

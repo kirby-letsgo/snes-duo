@@ -28,12 +28,25 @@ cp "$apk" "dist/$prefix.apk"
 unzip -j -q "$apk" 'assets/packs/*.zip' -d dist
 cp "$mapping" "dist/$prefix-mapping.txt"
 cp "$native" "dist/$prefix-libsnesduo-arm64-v8a.so"
+# The source tarball is reproducible with GNU tar (CI's ubuntu runner; `gtar` from Homebrew on macOS): entries sorted
+# by name, every mtime set to the tagged commit's date (or SOURCE_DATE_EPOCH), owner root, and gzip without a name
+# or timestamp. bsdtar (macOS's own tar) has no --sort or --mtime, so a release collected with it isn't byte-identical.
+mtime="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct HEAD)}"
 if tar --version 2> /dev/null | grep -q 'GNU tar'; then
-  rename=(--transform "s,^,$prefix/,")
+  tar=tar
+elif command -v gtar > /dev/null; then
+  tar=gtar
 else
-  rename=(-s ",^,$prefix/,") # bsdtar (macOS)
+  tar=""
 fi
-git ls-files --recurse-submodules -z | tar -czf "dist/$prefix-source.tar.gz" --null -T - "${rename[@]}"
+if [[ -n "$tar" ]]; then
+  flags=(--transform "s,^,$prefix/," --sort=name --mtime="@$mtime" --owner=0 --group=0 --numeric-owner)
+else
+  tar=tar # bsdtar
+  flags=(-s ",^,$prefix/," --uid 0 --gid 0 --numeric-owner)
+  echo "collect-release: no GNU tar; the source tarball won't be reproducible" >&2
+fi
+git ls-files --recurse-submodules -z | "$tar" -cf - --null -T - "${flags[@]}" | gzip -n -9 > "dist/$prefix-source.tar.gz"
 # The file list is expanded before SHA256SUMS.txt exists, and the sums are written outside dist/, so the file never
 # lists itself.
 sums="$(mktemp)"

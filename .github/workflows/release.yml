@@ -40,6 +40,9 @@ jobs:
         id: version
         run: scripts/release-version.sh "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
       - name: The tag is on main
+        # A sanity check, not the protection: whoever can push a tag can also change this file. What guards the
+        # signing secrets is the `v*` tag ruleset (who may create, move or delete release tags) together with the
+        # release environment's deployment rule that admits only v* tags.
         run: |
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::$GITHUB_REF_NAME is not on main. Tag a commit on main after CI passed."
@@ -56,7 +59,9 @@ jobs:
         run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
         with:
-          cache-read-only: true
+          # No Gradle cache in the release environment: a cache entry written by any branch's CI run could otherwise
+          # feed the signed build.
+          cache-disabled: true
       - name: Release secrets
         id: signing
         env:
@@ -140,8 +145,8 @@ jobs:
           name: snesduo-release
           path: dist/
           if-no-files-found: error
-          # The publish job downloads it within minutes. Until the draft is published, anyone who can see this run
-          # can also download the signed APK from the artifact; it expires after a day.
+          # The publish job downloads it within minutes and then deletes it, so the signed APK isn't downloadable
+          # from this public run before the draft is published. A day's retention is the fallback if that fails.
           retention-days: 1
       - name: Remove the key file
         if: always()
@@ -156,6 +161,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: write # only to delete this run's artifacts once the draft holds the files
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -187,3 +193,13 @@ jobs:
           flags+=(--notes-file "$RUNNER_TEMP/notes.md")
           if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" dist/* "${flags[@]}"
+      - name: Delete the run's artifacts
+        # The draft now holds the files; the run's artifacts would leave the signed APK downloadable from this public
+        # run until the draft is published.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ids="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --paginate --jq '.artifacts[].id')"
+          for id in $ids; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+          done

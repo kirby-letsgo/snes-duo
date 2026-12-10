@@ -1,0 +1,10 @@
+The Public Suffix List, as bundled in OkHttp 4.12.0 (okhttp3/internal/publicsuffix/publicsuffixes.gz), with
+OkHttp's notice for it (okhttp3/internal/publicsuffix/NOTICE):
+
+Note that publicsuffixes.gz is compiled from The Public Suffix List:
+https://publicsuffix.org/list/public_suffix_list.dat
+
+It is subject to the terms of the Mozilla Public License, v. 2.0:
+https://mozilla.org/MPL/2.0/
+
+The list's source form is at https://github.com/publicsuffix/list. The Mozilla Public License 2.0 follows.
