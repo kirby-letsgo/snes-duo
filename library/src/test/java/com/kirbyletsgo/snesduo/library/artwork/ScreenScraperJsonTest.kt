@@ -49,6 +49,17 @@ class ScreenScraperJsonTest {
         assertEquals(listOf("90001", "90003"), games.map { it.id })
     }
 
+    @Test fun `search results with a repeated id keep the first`() {
+        val body = """{"response":{"jeux":[
+            {"id":"7","noms":[{"region":"us","text":"First"}]},
+            {"id":"8","noms":[{"region":"us","text":"Other"}]},
+            {"id":"7","noms":[{"region":"us","text":"Again"}]}
+        ]}}"""
+        val games = ScreenScraperJson.search(body.toByteArray())
+        assertEquals(listOf("7", "8"), games.map { it.id })
+        assertEquals("First", games.first().names["us"])
+    }
+
     @Test fun `the quota, numbers given as strings`() {
         val quota = ScreenScraperJson.quota(fixture("jeuInfos-found.json"))!!
         assertEquals(SsQuota(41, 20000, 20, 2, 2000), quota)
