@@ -210,7 +210,7 @@ fun SettingsScreen(settings: GlobalSettings, actions: SettingsActions, scraping:
     }
     SettingsScaffold("Settings", actions.onBack) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            item { NoteText(NEXT_LAUNCH_NOTE) }
+            item { NoteText(SETTINGS_APPLY_NOTE) }
             item { SectionHeader("Video (default for every game)") }
             items(AspectMode.entries) { mode ->
                 val focus = if (settings.aspect == mode) Modifier.focusRequester(initialFocus) else Modifier
@@ -259,7 +259,10 @@ internal fun rewindBufferNote(mb: Int): String {
 internal const val PACKS_CAN_WRITE_NOTE =
     "Lets packs that ask for it change game memory from a tap (for example, to equip an item). " +
         "You're asked once per pack and game, and a safety save state is made before a pack first changes the " +
-        "game. Change your answer in the game's settings."
+        "game. Change your answer in the game's settings. Applies at once, also to a running game."
+
+/** Video, fast-forward, rewind and controls wait for the next game; packs and cover art don't. */
+internal const val SETTINGS_APPLY_NOTE = "Most changes apply the next time a game starts."
 
 private const val REWIND_BASE_MB = 64
 private const val REWIND_MINUTES_LOW_64 = 7
