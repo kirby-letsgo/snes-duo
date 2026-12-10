@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "host.h"
@@ -90,23 +91,30 @@ JNIEXPORT jint JNICALL FN(stateSize)(JNIEnv *env, jobject thiz) {
   return (jint)sd_core_state_size();
 }
 
+/* saveState and loadState run emulation (bsnes's runToSave, System::power), so they work on a
+ * native copy rather than holding a critical array region across it. */
 JNIEXPORT jboolean JNICALL FN(saveState)(JNIEnv *env, jobject thiz, jbyteArray out) {
   (void)thiz;
   jsize len = (*env)->GetArrayLength(env, out);
-  jbyte *buf = (*env)->GetPrimitiveArrayCritical(env, out, NULL);
+  size_t size = sd_core_state_size();
+  if (size == 0 || (size_t)len < size) return JNI_FALSE;
+  jbyte *buf = malloc(size);
   if (!buf) return JNI_FALSE;
-  bool ok = sd_core_state_save(buf, (size_t)len);
-  (*env)->ReleasePrimitiveArrayCritical(env, out, buf, 0);
+  bool ok = sd_core_state_save(buf, size);
+  if (ok) (*env)->SetByteArrayRegion(env, out, 0, (jsize)size, buf);
+  free(buf);
   return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL FN(loadState)(JNIEnv *env, jobject thiz, jbyteArray state) {
   (void)thiz;
   jsize len = (*env)->GetArrayLength(env, state);
-  jbyte *buf = (*env)->GetPrimitiveArrayCritical(env, state, NULL);
+  if (len <= 0) return JNI_FALSE;
+  jbyte *buf = malloc((size_t)len);
   if (!buf) return JNI_FALSE;
+  (*env)->GetByteArrayRegion(env, state, 0, len, buf);
   bool ok = sd_core_state_load(buf, (size_t)len);
-  (*env)->ReleasePrimitiveArrayCritical(env, state, buf, JNI_ABORT);
+  free(buf);
   return ok ? JNI_TRUE : JNI_FALSE;
 }
 
