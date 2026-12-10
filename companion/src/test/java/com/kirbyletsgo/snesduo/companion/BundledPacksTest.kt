@@ -22,16 +22,19 @@ import org.junit.Test
 class BundledPacksTest {
     private val root = File("../packs")
 
-    /** Pack id -> headerless ROM CRC32s (research ram-map docs, rechecked from app/roms). One row per pack task. */
+    /**
+     * Pack id -> headerless ROM CRC32s. Only dumps whose CRC32 was computed from a ROM in app/roms are listed; other
+     * revisions are matched by header title only (the chooser offers them as "may work").
+     */
     private val expected = mapOf<String, List<Long>>(
-        "zelda-alttp" to listOf(0x777AAC2FL, 0x3322EFFCL),
+        "zelda-alttp" to listOf(0x777AAC2FL),
         "chrono-trigger" to listOf(0x2D206BF7L),
         "super-metroid" to listOf(0xD63ED5F8L),
         "super-mario-world" to listOf(0xB19ED489L),
         "super-castlevania-4" to listOf(0xB64FFB12L),
         "super-mario-kart" to listOf(0xCD80DB86L),
         "super-mario-rpg" to listOf(0x1B8A0625L),
-        "yoshis-island" to listOf(0xCF98DDAAL, 0xD138F224L)
+        "yoshis-island" to listOf(0xCF98DDAAL)
     )
 
     private fun packs(): List<File> = root.listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }
