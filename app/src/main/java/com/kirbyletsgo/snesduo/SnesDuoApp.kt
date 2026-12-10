@@ -66,6 +66,7 @@ class SnesDuoApp : Application() {
 class AppGraph(private val app: Application) {
     val database: LibraryDatabase by lazy { LibraryDatabase.create(app) }
     val romSource: SafRomSource by lazy { SafRomSource(app.contentResolver) }
+
     /** The cover cache; its lock is shared by [covers] and [scanner]. */
     private val coverDir: CoverDir by lazy { CoverDir(File(app.filesDir, "covers")) }
     val scanner: LibraryScanner by lazy { LibraryScanner(database.library(), romSource, coverDir) }
