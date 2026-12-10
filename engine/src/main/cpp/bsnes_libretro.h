@@ -30,8 +30,11 @@ void sd_bsnes_save_ram(void);
  * state load: never write one to disk. The gamepad trailer is not included (see sd_pad_state_*).
  * size: exactly sd_bsnes_fast_state_size(). */
 size_t sd_bsnes_fast_state_size(void);
-bool sd_bsnes_fast_state_save(void *buf, size_t size);
 bool sd_bsnes_fast_state_load(const void *buf, size_t size);
+
+/* Saves a state and passes it to fn in bsnes's own buffer (`size` bytes, valid only during the
+ * call) rather than copying it out. False, without calling fn, on a size mismatch. */
+bool sd_bsnes_fast_state_visit(size_t size, void (*fn)(const void *state, void *ctx), void *ctx);
 
 #ifdef SD_TEST_HOOKS
 /* Test builds only. libretro.cpp's audio batch fill level and flush point, in int16 samples. */

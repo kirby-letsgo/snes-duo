@@ -28,6 +28,12 @@ void sd_rewind_destroy(sd_rewind *r);
  * kept. */
 void sd_rewind_push(sd_rewind *r, const uint8_t *state);
 
+/* sd_rewind_push of a snapshot given in two pieces: its first `first_len` bytes, then the other
+ * state_size - first_len bytes at `rest` (unused when that is 0). Saves the caller from joining
+ * them first. Ignored if first_len > state_size. */
+void sd_rewind_push_parts(sd_rewind *r, const uint8_t *first, size_t first_len,
+                          const uint8_t *rest);
+
 /* Copies the newest snapshot into `out` (state_size bytes) and removes it. False when empty. */
 bool sd_rewind_pop(sd_rewind *r, uint8_t *out);
 

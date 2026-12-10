@@ -520,13 +520,18 @@ bool sd_core_rewind_configure(size_t budget) {
   return true;
 }
 
+/* Pushes bsnes's buffer straight into the ring, with the pad trailer as the second piece. */
+static void push_rewind_state(const void *state, void *ctx) {
+  (void)ctx;
+  /* serialize(false) keeps the live controller devices out of the state, like retro_serialize. */
+  uint8_t *pads = g_rewind_state + g_fast_state_size;
+  sd_pad_state_save(pads);
+  sd_rewind_push_parts(g_rewind, state, g_fast_state_size, pads);
+}
+
 bool sd_core_rewind_capture(void) {
   if (!g_rewind) return false;
-  if (!sd_bsnes_fast_state_save(g_rewind_state, g_fast_state_size)) return false;
-  /* serialize(false) keeps the live controller devices out of the state, like retro_serialize. */
-  sd_pad_state_save(g_rewind_state + g_fast_state_size);
-  sd_rewind_push(g_rewind, g_rewind_state);
-  return true;
+  return sd_bsnes_fast_state_visit(g_fast_state_size, push_rewind_state, NULL);
 }
 
 bool sd_core_rewind_step(void) {

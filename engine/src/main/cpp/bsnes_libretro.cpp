@@ -56,10 +56,13 @@ extern "C" void sd_bsnes_save_ram(void) { program->save(); }
 // amd64 can) bsnes silently makes a synchronized state instead: still correct, just a slower load.
 extern "C" size_t sd_bsnes_fast_state_size(void) { return emulator->serialize(false).size(); }
 
-extern "C" bool sd_bsnes_fast_state_save(void *buf, size_t size) {
+// System::serialize always builds its own serializer (the one allocation nall gives us no way to
+// avoid), so hand that buffer to the caller instead of copying it out.
+extern "C" bool sd_bsnes_fast_state_visit(size_t size, void (*fn)(const void *state, void *ctx),
+                                          void *ctx) {
   serializer s = emulator->serialize(false);
   if (s.size() != size) return false;
-  memcpy(buf, s.data(), size);
+  fn(s.data(), ctx);
   return true;
 }
 
