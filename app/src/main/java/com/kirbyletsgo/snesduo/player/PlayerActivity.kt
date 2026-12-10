@@ -150,7 +150,8 @@ class PlayerActivity :
         val sessions = graph.sessions
         val token = intent.getLongExtra(EXTRA_TOKEN, NO_TOKEN)
         if (!sessions.begin(token) { runOnUiThread { finish() } }) {
-            Toast.makeText(applicationContext, "Another game is already running", Toast.LENGTH_LONG).show()
+            val why = if (sessions.heldByAnother(token)) ANOTHER_GAME_RUNNING else GAME_CLOSED
+            Toast.makeText(applicationContext, why, Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -680,6 +681,8 @@ class PlayerActivity :
         private const val COMMAND_TIMEOUT_MS = 3_000L
         private const val SETTINGS_TIMEOUT_MS = 2_000L
         private const val FOCUS_CHECK_DELAY_MS = 400L
+        private const val ANOTHER_GAME_RUNNING = "Another game is already running"
+        private const val GAME_CLOSED = "The game was closed. Start it again from the library."
 
         private val MENU_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP,

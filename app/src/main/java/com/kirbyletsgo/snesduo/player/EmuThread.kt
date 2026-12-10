@@ -138,7 +138,10 @@ class EmuThread(
             rewind = startRewind(fps),
             batterySave = SaveFolders.batterySave(saveDir, File(romPath)),
             companion = companion,
-            onCompanionError = events::onNotice,
+            onCompanionError = {
+                Log.w(TAG, "Companion switched off", it)
+                events.onNotice(COMPANION_NOTICE)
+            },
             onSafetySaved = { events.onNotice(SAFETY_NOTICE) },
             achievements = achievements,
             onAchievementsError = events::onAchievementsStopped
@@ -293,6 +296,7 @@ class EmuThread(
 
     private companion object {
         val SAFETY_NOTICE = "Safety state saved: Load state › ${MenuLabels.SAFETY_NAME}"
+        const val COMPANION_NOTICE = "The companion pack stopped after an error. Restart the game to try again."
 
         val CORE = Semaphore(1)
         const val TAG = "EmuThread"

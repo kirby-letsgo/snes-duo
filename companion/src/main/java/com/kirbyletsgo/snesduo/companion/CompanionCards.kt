@@ -61,11 +61,18 @@ fun CompanionCard(
 fun PackProblemCard(packName: String, problem: PackProblem, modifier: Modifier = Modifier) =
     CompanionCard("$packName can't be shown", listOf("${problem.file}: ${problem.message}"), modifier)
 
-/** The card over a running pack whose script failed. */
+/** The card over a running pack whose script failed. A [ScriptFailure.switchedOff] one has no Retry. */
 @Composable
-fun ScriptFailureCard(failure: ScriptFailure, onRetry: () -> Unit, modifier: Modifier = Modifier) = CompanionCard(
-    title = if (failure.paused) "Companion script stopped" else "Companion script error",
-    lines = listOf(failure.message) + if (failure.paused) listOf("It failed three times in a row.") else emptyList(),
-    modifier = modifier,
-    button = if (failure.paused) "Retry" to onRetry else null
-)
+fun ScriptFailureCard(failure: ScriptFailure, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    if (failure.switchedOff) {
+        CompanionCard("Companion stopped", listOf(failure.message, "Restart the game to try again."), modifier)
+        return
+    }
+    val why = if (failure.paused) listOf("It failed three times in a row.") else emptyList()
+    CompanionCard(
+        title = if (failure.paused) "Companion script stopped" else "Companion script error",
+        lines = listOf(failure.message) + why,
+        modifier = modifier,
+        button = if (failure.paused) "Retry" to onRetry else null
+    )
+}

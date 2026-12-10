@@ -84,6 +84,9 @@ class CompanionSession(
      */
     private val copyLock = Any()
     private var copy: File? = null
+
+    /** The periodic and shutdown saves of the pack's store run on IO threads: one at a time, the newest last. */
+    private val stores = StoreWriter(library::writeStore)
     private var closed = false
 
     /**
@@ -240,8 +243,9 @@ class CompanionSession(
 
         override fun onStoreChanged(packId: String, json: String) {
             val crc = game?.crc32 ?: return
+            stores.offer(packId, crc, json)
             writes.launch(io) {
-                runCatching { library.writeStore(packId, crc, json) }
+                runCatching { stores.drain() }
                     .onFailure { Log.w(TAG, "Couldn't save the pack's store", it) }
             }
         }

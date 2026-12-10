@@ -17,7 +17,9 @@ import java.io.IOException
  * next flush first copies the battery save on disk ([batterySave], when it exists) to `<name>.srm.bak` beside it,
  * replacing any older backup: the progress the player just rewound past is one file rename away. A rewind or load
  * that brought back the same battery RAM arms nothing, so a later ordinary in-game save keeps the existing backup.
- * Best effort: a failed copy doesn't stop the flush.
+ * While the save on disk is itself restored RAM (written by such a flush, with no ordinary in-game save flushed
+ * since), a further rewind or load keeps the backup as it is: it already holds the last save the game made itself,
+ * which copying the restored one over it would lose. Best effort: a failed copy doesn't stop the flush.
  *
  * The [companion] pack's script runs after each emulated frame (and every [idle] while paused); one that throws is
  * switched off for the rest of the game ([onCompanionError]) and the game goes on. Before the pack's first action
@@ -37,7 +39,8 @@ class GameSession(
     private val nanoClock: () -> Long = System::nanoTime,
     private val batterySave: File? = null,
     private var companion: CompanionRuntime? = null,
-    private val onCompanionError: (String) -> Unit = {},
+    /** The companion was switched off after it threw [Throwable] (for the log; the player sees a plain notice). */
+    private val onCompanionError: (Throwable) -> Unit = {},
     /** A safety state was saved before the companion's first write (see [StateSlots.SAFETY]). */
     private val onSafetySaved: () -> Unit = {},
     /** RetroAchievements for this game; null when not logged in. */
@@ -53,6 +56,12 @@ class GameSession(
 
     /** A rewind step or state load changed the battery RAM since the last flush: back up the save before writing. */
     private var backupBeforeNextFlush = false
+
+    /** The pending (or failing) flush writes RAM a rewind or load brought back, not one the game saved itself. */
+    private var flushingRestored = false
+
+    /** The battery save on disk was written from restored RAM: the backup already holds the game's own last save. */
+    private var diskIsRestored = false
 
     /** Emulated frames per normal-speed frame (fast-forward); keeps battery-save timing in wall-clock time. */
     var speed: Int
@@ -119,10 +128,9 @@ class GameSession(
      */
     private fun switchOff(c: CompanionRuntime, e: Throwable, nativeWorks: Boolean) {
         companion = null
-        val message = "Companion stopped: ${e.message}"
         if (nativeWorks) runCatching { c.shutdown() } else runCatching { c.abandon() }
-        runCatching { c.reportStopped(message) }
-        onCompanionError(message)
+        runCatching { c.reportStopped(COMPANION_SWITCHED_OFF) }
+        onCompanionError(e)
     }
 
     /**
@@ -216,6 +224,8 @@ class GameSession(
         if (backupBeforeNextFlush) backUpBatterySave()
         if (core.flushSram()) {
             failing = false
+            diskIsRestored = flushingRestored
+            flushingRestored = false
         } else {
             // Report a streak of failures once, not on every retry.
             if (!failing) onSaveError("Couldn't write the battery save; the previous one is kept")
@@ -224,9 +234,14 @@ class GameSession(
         policy.flushed()
     }
 
-    /** Copies the battery save on disk to `<name>.srm.bak` (atomically), if there is one. Consumes the pending flag. */
+    /**
+     * Copies the battery save on disk to `<name>.srm.bak` (atomically), if there is one and it isn't restored RAM
+     * itself (see the class comment). Consumes the pending flag.
+     */
     private fun backUpBatterySave() {
         backupBeforeNextFlush = false
+        flushingRestored = true
+        if (diskIsRestored) return
         val save = batterySave ?: return
         try {
             if (save.isFile) AtomicFiles.write(File(save.path + BACKUP_SUFFIX), save.readBytes())
@@ -272,6 +287,9 @@ class GameSession(
     companion object {
         /** Appended to the battery save's name for its backup (`game.srm` -> `game.srm.bak`). */
         const val BACKUP_SUFFIX = ".bak"
+
+        /** The switched-off companion's card says this (the exception itself goes to the log). */
+        const val COMPANION_SWITCHED_OFF = "Its script hit an error and was switched off."
 
         /** Calls a command's callback; a bug in the UI's callback must not take down the emulation thread. */
         fun answer(done: (Boolean) -> Unit, ok: Boolean) {

@@ -81,8 +81,13 @@ class SecondScreenWindows(
     /** Robolectric can't put the owner on a secondary display; tests set its display here. */
     internal var ownerDisplayForTest: Int? = null
 
-    /** True while the window is on screen. */
-    val isShowing: Boolean get() = target != Target.None && !(target is Target.Activity && activityStopped)
+    /** True while the window is on screen: not while the owner is stopped (a Presentation is hidden then). */
+    val isShowing: Boolean
+        get() = when (target) {
+            Target.None -> false
+            is Target.Activity -> !activityStopped
+            is Target.Presentation -> started
+        }
 
     /** True between [open] and [close]. */
     val isOpen: Boolean get() = opened
@@ -113,6 +118,7 @@ class SecondScreenWindows(
         started = false
         presentation?.hide()
         activityWindow?.sendToBack()
+        report()
     }
 
     /**
@@ -130,6 +136,7 @@ class SecondScreenWindows(
         presentation?.let(::showAgain)
         activityWindow?.raise()
         if (opened) reconcile("start")
+        report()
     }
 
     /** Shows a Presentation we hid in [onStop] again, unless it ended or its display went away meanwhile. */

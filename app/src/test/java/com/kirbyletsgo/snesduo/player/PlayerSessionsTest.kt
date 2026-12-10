@@ -147,4 +147,17 @@ class PlayerSessionsTest {
         now += 60_000
         assertEquals(LaunchDecision.BringForward, sessions.decide(0x777L))
     }
+
+    @Test fun `a refused begin tells another game apart from this game's own closed session`() {
+        val token = start(zelda)
+        assertFalse(sessions.begin(token) {}) // recreated player: the token was already adopted
+        assertFalse(sessions.heldByAnother(token))
+        sessions.detach(token)
+        assertFalse(sessions.heldByAnother(token))
+        sessions.end(token)
+        assertFalse(sessions.begin(token) {}) // restored after the game ended (or the process died)
+        assertFalse(sessions.heldByAnother(token))
+        start(RunningGame(0x888L, "Mario"))
+        assertTrue(sessions.heldByAnother(token))
+    }
 }
