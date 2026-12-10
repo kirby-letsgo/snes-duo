@@ -37,6 +37,15 @@ class CoverTextsTest {
         assertEquals("Offline", CoverTexts.outcome(CoverOutcome.Failed("Offline")))
     }
 
+    @Test fun `no cover yet points to Scrape library, which never runs unasked`() {
+        assertEquals(
+            "No cover yet. Find one here, or for every game with Settings › Cover art › Scrape library.",
+            CoverTexts.NOT_YET
+        )
+        assertEquals("Find cover art for 1 game?", CoverTexts.offerTitle(1))
+        assertEquals("Find cover art for 12 games?", CoverTexts.offerTitle(12))
+    }
+
     @Test fun `search result labels`() {
         val chain = ScreenScraperRegions.chain("USA")
         val bare = SsGame("1", mapOf("us" to "Test Quest"), emptyList())

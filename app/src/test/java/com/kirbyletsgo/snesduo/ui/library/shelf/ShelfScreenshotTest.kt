@@ -76,6 +76,21 @@ class ShelfScreenshotTest {
     @Config(qualifiers = "w472dp-h411dp-mdpi")
     fun nothingSelected() = screenshots.verify("shelf-empty-472x411", render { ShelfScreen(null, null, clock, noTaps) })
 
+    @Test
+    @Config(qualifiers = "w472dp-h411dp-mdpi")
+    fun emptyLibrary() = screenshots.verify(
+        "shelf-empty-library-472x411",
+        render { ShelfScreen(null, null, clock, noTaps, emptyLibrary = true) }
+    )
+
+    /** A running game without a companion pack: the same panel, with a note instead of the pack line. */
+    @Test
+    @Config(qualifiers = "w472dp-h411dp-mdpi")
+    fun gameWithoutPack() = screenshots.verify(
+        "shelf-no-pack-472x411",
+        render { ShelfScreen(rpg, details, clock, noTaps, packNote = ShelfTexts.NO_PACK_IN_GAME) }
+    )
+
     private val rpgPack = PackManifest.parse(
         """{"id":"smrpg","name":"Super Mario RPG","version":"1.2","formatVersion":3,"match":{"crc32":["1B8A9625"]}}"""
     )

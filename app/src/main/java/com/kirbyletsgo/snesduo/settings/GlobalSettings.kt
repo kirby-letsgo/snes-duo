@@ -36,7 +36,9 @@ data class GlobalSettings(
     val packsCanWrite: Boolean = false,
     /** The artwork folder (a SAF tree URI with a persisted read grant) and its name, or null (Plan 7). */
     val artworkFolder: String? = null,
-    val artworkFolderName: String? = null
+    val artworkFolderName: String? = null,
+    /** The library already offered to find cover art once (after the first scan that added games). */
+    val coverOfferShown: Boolean = false
 ) {
     /** The rewind memory budget a game starts with: 0 when rewind is off. */
     val rewindBudgetMb: Int get() = if (rewind) rewindBufferMb else 0
@@ -99,6 +101,10 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         }
     }
 
+    suspend fun setCoverOfferShown() {
+        store.edit { it[COVER_OFFER_SHOWN] = true }
+    }
+
     private fun read(p: Preferences) = GlobalSettings(
         aspect = AspectMode.fromName(p[ASPECT]) ?: AspectMode.FOUR_THREE,
         integerScale = p[INTEGER_SCALE] ?: false,
@@ -109,7 +115,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             ?: GlobalSettings.DEFAULT_REWIND_BUFFER_MB,
         packsCanWrite = p[PACKS_CAN_WRITE] ?: false,
         artworkFolder = p[ARTWORK_FOLDER],
-        artworkFolderName = p[ARTWORK_FOLDER_NAME]
+        artworkFolderName = p[ARTWORK_FOLDER_NAME],
+        coverOfferShown = p[COVER_OFFER_SHOWN] ?: false
     )
 
     companion object {
@@ -122,6 +129,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         private val PACKS_CAN_WRITE = booleanPreferencesKey("packs_can_write")
         private val ARTWORK_FOLDER = stringPreferencesKey("artwork_folder")
         private val ARTWORK_FOLDER_NAME = stringPreferencesKey("artwork_folder_name")
+        private val COVER_OFFER_SHOWN = booleanPreferencesKey("cover_offer_shown")
 
         /** A corrupt settings file is replaced by defaults instead of crashing every read. */
         fun createStore(scope: CoroutineScope, produceFile: () -> File): DataStore<Preferences> =

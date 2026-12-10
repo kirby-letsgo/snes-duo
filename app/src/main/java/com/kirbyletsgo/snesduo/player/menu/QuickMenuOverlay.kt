@@ -29,13 +29,14 @@ private const val SCRIM_ALPHA = 0.6f
 
 /**
  * Draws [state] over the paused game. Keys are handled by PlayerActivity (this lives in the player's own window, not
- * a dialog, so they keep reaching it); rows can also be tapped.
+ * a dialog, so they keep reaching it); rows can also be tapped. [note] is a line under the title ([MenuLabels.note]).
  */
 @Composable
 fun QuickMenuOverlay(
     state: QuickMenuState,
     label: (MenuItem) -> String,
     onTap: (Int) -> Unit,
+    note: String? = null,
     ra: RaMenu? = null,
     images: RaImages? = null
 ) {
@@ -56,6 +57,14 @@ fun QuickMenuOverlay(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
                 )
+                note?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp)
+                    )
+                }
                 if (state.page == MenuPage.ACHIEVEMENTS && ra != null) AchievementsHeader(ra.summary, ra.presence)
                 LazyColumn(state = list) {
                     itemsIndexed(state.items) { index, item ->

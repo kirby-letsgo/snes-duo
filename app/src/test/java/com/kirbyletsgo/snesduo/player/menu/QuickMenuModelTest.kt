@@ -106,8 +106,37 @@ class QuickMenuModelTest {
         assertEquals(MenuItem.Reset, model.state.items[model.state.selected])
     }
 
-    @Test fun `quit`() {
-        assertEquals(MenuEffect.Quit, selectItem(MenuItem.Quit))
+    @Test fun `quit asks first, starting on Cancel`() {
+        assertEquals(MenuEffect.None, selectItem(MenuItem.Quit))
+        assertEquals(MenuPage.QUIT, model.state.page)
+        assertEquals(listOf(MenuItem.ConfirmQuit, MenuItem.Back), model.state.items)
+        assertEquals(MenuItem.Back, model.state.items[model.state.selected])
+        assertEquals(MenuEffect.Quit, model.select(0))
+    }
+
+    @Test fun `cancelling quit goes back to its item`() {
+        selectItem(MenuItem.Quit)
+        assertEquals(MenuEffect.None, model.onKey(KEYCODE_BUTTON_A)) // A on Cancel
+        assertEquals(MenuPage.MAIN, model.state.page)
+        assertEquals(MenuItem.Quit, model.state.items[model.state.selected])
+    }
+
+    @Test fun `the exit hotkey opens the quit confirm directly`() {
+        model.confirmQuit()
+        assertEquals(MenuPage.QUIT, model.state.page)
+        assertEquals(MenuItem.Back, model.state.items[model.state.selected])
+        assertEquals(MenuEffect.None, model.onKey(KEYCODE_BUTTON_B))
+        assertEquals(MenuPage.MAIN, model.state.page)
+    }
+
+    @Test fun `choosing an empty slot to load says so until the selection moves`() {
+        selectItem(MenuItem.LoadState)
+        assertEquals(MenuEffect.None, model.select(0))
+        assertEquals(1, model.state.emptySlot)
+        assertEquals("Slot 1 is empty", MenuLabels.note(model.state, null, null))
+        model.onKey(KEYCODE_DPAD_DOWN)
+        assertEquals(null, model.state.emptySlot)
+        assertEquals(null, MenuLabels.note(model.state, null, null))
     }
 
     @Test fun `out of range taps are ignored`() {
@@ -197,10 +226,13 @@ class QuickMenuModelTest {
         assertEquals(MenuItem.Achievements, m.state.items[m.state.selected])
     }
 
-    @Test fun `an empty achievement list shows Back`() {
-        val m = QuickMenuModel(raValues(rows = emptyList()))
+    @Test fun `an empty achievement list says so and shows Back`() {
+        val values = raValues(rows = emptyList())
+        val m = QuickMenuModel(values)
         m.select(m.state.items.indexOf(MenuItem.Achievements))
-        assertEquals(listOf(MenuItem.Back), m.state.items)
+        assertEquals(listOf(MenuItem.BackToMenu), m.state.items)
+        assertEquals("Back", MenuLabels.label(MenuItem.BackToMenu) { "" })
+        assertEquals(MenuLabels.NO_ACHIEVEMENTS, MenuLabels.note(m.state, null, values.ra))
         m.select(0)
         assertEquals(MenuPage.MAIN, m.state.page)
     }

@@ -52,7 +52,9 @@ class EmuThread(
     /** The companion pack's script, run between frames ([GameSession]); null without a companion. */
     private val companion: CompanionRuntime? = null,
     /** RetroAchievements for this game ([GameSession]); null when not logged in. */
-    private val achievements: AchievementRuntime? = null
+    private val achievements: AchievementRuntime? = null,
+    /** The ROM's name as the player knows it (its file in the ROM folder), for error messages. */
+    private val romName: String = File(romPath).name
 ) : Thread("emu") {
     @Volatile private var running = true
 
@@ -127,7 +129,11 @@ class EmuThread(
 
     private fun runGame() {
         if (!NativeCore.load(romPath, saveDir.absolutePath)) {
-            events.onError("Couldn't load this ROM")
+            Log.w(TAG, "The core refused $romName")
+            events.onError(
+                "Couldn't load $romName. It may not be a SNES ROM, or the file may be damaged: " +
+                    "try another copy (.sfc or .smc), then Rescan."
+            )
             return
         }
         val fps = NativeCore.fps()
@@ -167,7 +173,8 @@ class EmuThread(
             @Suppress("TooGenericExceptionCaught") e: RuntimeException
         ) {
             // AudioTrack and friends throw runtime exceptions; report them instead of crashing the process.
-            events.onError("Playback stopped: ${e.message}")
+            Log.e(TAG, "Playback stopped", e)
+            events.onError("Playback stopped because of a sound or system error. Start the game again.")
         } finally {
             // Unload first so the battery save is written even if releasing audio throws.
             try {

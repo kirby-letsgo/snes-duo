@@ -45,7 +45,7 @@ class CompanionPackScreenTest {
     /** The dialog's Delete: the one without the row button's description. */
     private fun isDialogButton(): SemanticsMatcher = !hasContentDescription("Delete Demo 1.0")
 
-    private fun show() = compose.setContent {
+    private fun show(secondScreen: Boolean = true) = compose.setContent {
         MaterialTheme {
             CompanionPackScreen(
                 title = "Game",
@@ -57,9 +57,20 @@ class CompanionPackScreenTest {
                     onImport = { log += "import" },
                     onDelete = { log += "delete:${it.value}" },
                     onBack = { log += "back" }
-                )
+                ),
+                secondScreen = secondScreen
             )
         }
+    }
+
+    @Test fun `with one screen the page says companions need a second one`() {
+        show(secondScreen = false)
+        compose.onNodeWithText(ONE_SCREEN_NOTE).assertExists()
+    }
+
+    @Test fun `with two screens it doesn't`() {
+        show()
+        compose.onNodeWithText(ONE_SCREEN_NOTE).assertDoesNotExist()
     }
 
     @Test fun `delete asks first, with Cancel focused, and cancelling keeps the pack`() {

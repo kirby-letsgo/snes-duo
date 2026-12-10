@@ -34,13 +34,14 @@ class LibraryItemsTest {
     @Test fun `scan messages`() {
         assertNull(LibraryItems.scanMessage(ScanSummary(added = 3)))
         assertEquals("1 file couldn't be read", LibraryItems.scanMessage(ScanSummary(failed = 1)))
+        val names = mapOf("f" to "Roms", "g" to "SD card")
         assertEquals(
-            "A ROM folder couldn't be opened; remove it and add it again. 2 files couldn't be read",
-            LibraryItems.scanMessage(ScanSummary(failed = 2, unreachableFolders = listOf("f")))
+            "Couldn't open the ROM folder “Roms”. In Folders, remove it and add it again. 2 files couldn't be read",
+            LibraryItems.scanMessage(ScanSummary(failed = 2, unreachableFolders = listOf("f")), names::getValue)
         )
         assertEquals(
-            "2 ROM folders couldn't be opened; remove them and add them again",
-            LibraryItems.scanMessage(ScanSummary(unreachableFolders = listOf("f", "g")))
+            "Couldn't open the ROM folders “Roms”, “SD card”. In Folders, remove them and add them again",
+            LibraryItems.scanMessage(ScanSummary(unreachableFolders = listOf("f", "g")), names::getValue)
         )
     }
 

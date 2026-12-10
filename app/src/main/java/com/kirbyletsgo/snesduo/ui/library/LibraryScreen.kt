@@ -70,13 +70,17 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.library.db.ScanErrorEntity
 import com.kirbyletsgo.snesduo.player.RunningGame
+import com.kirbyletsgo.snesduo.player.menu.MenuLabels
+import com.kirbyletsgo.snesduo.secondscreen.rememberHasSecondScreen
 import com.kirbyletsgo.snesduo.ui.ButtonHint
 import com.kirbyletsgo.snesduo.ui.ControllerDialog
 import com.kirbyletsgo.snesduo.ui.DialogButton
 import com.kirbyletsgo.snesduo.ui.FocusRingWidth
 import com.kirbyletsgo.snesduo.ui.NavButton
 import com.kirbyletsgo.snesduo.ui.cover.CardCoverSize
+import com.kirbyletsgo.snesduo.ui.cover.CoverTexts
 import com.kirbyletsgo.snesduo.ui.cover.rememberCover
+import com.kirbyletsgo.snesduo.ui.settings.ScrapingTexts
 import kotlinx.coroutines.flow.Flow
 
 private const val CARTRIDGE_ASPECT = 1.4f
@@ -114,7 +118,8 @@ fun LibraryApp(
             folders = state.folders,
             onAdd = actions.onAddFolder,
             onRemove = actions.onRemoveFolder,
-            onBack = { showFolders = false }
+            onBack = { showFolders = false },
+            broken = state.brokenFolders
         )
     } else {
         LibraryScreen(state, messages, busy, actions, tapMode, onShowFolders = { showFolders = true })
@@ -153,7 +158,7 @@ private fun LibraryScreen(
                 }
             )
         },
-        bottomBar = { if (state.items.isNotEmpty()) HintBar() },
+        bottomBar = { if (state.items.isNotEmpty()) HintBar(companionHint = rememberHasSecondScreen()) },
         snackbarHost = { SnackbarHost(snackbar) }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -182,15 +187,16 @@ private fun List<LibraryItem>.gameWithCrc(crc: Long): GameEntity? =
 private fun List<LibraryItem>.errorForFile(uri: String): ScanErrorEntity? =
     firstNotNullOfOrNull { (it as? LibraryItem.Unreadable)?.error?.takeIf { error -> error.fileUri == uri } }
 
+/** The controller hints. Companion packs need a second screen, so X's hint only shows with one ([companionHint]). */
 @Composable
-private fun HintBar() {
+private fun HintBar(companionHint: Boolean) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(32.dp)
     ) {
         ButtonHint("A", "Play")
         ButtonHint("Y", "Game info and settings")
-        ButtonHint("X", "Companion pack")
+        if (companionHint) ButtonHint("X", "Companion pack")
     }
 }
 
@@ -205,6 +211,8 @@ private fun LibraryContent(
 ) {
     val showsGrid = state.loaded && state.folders.isNotEmpty() && state.items.isNotEmpty()
     if (!showsGrid) LaunchedEffect(Unit) { actions.onSelect(null) }
+    val empty = state.loaded && state.items.isEmpty() && (state.folders.isEmpty() || !state.scanning)
+    LaunchedEffect(empty) { actions.onLibraryEmpty(empty) }
     when {
         !state.loaded -> Unit
         state.folders.isEmpty() -> EmptyLibrary(
@@ -516,6 +524,30 @@ private fun ProblemDialog(error: ScanErrorEntity, onDismiss: () -> Unit) {
     }
 }
 
+/**
+ * Offered once, after the first scan that added [games] games. "Not now" has focus, so A-mashing never sends anything
+ * online; the text says what scraping sends ([screenScraper]: this build has ScreenScraper).
+ */
+@Composable
+fun CoverOfferDialog(games: Int, screenScraper: Boolean, onAnswer: (find: Boolean) -> Unit) {
+    ControllerDialog(
+        title = CoverTexts.offerTitle(games),
+        confirm = DialogButton("Find covers") { onAnswer(true) },
+        dismiss = DialogButton("Not now") { onAnswer(false) },
+        focusDismiss = true,
+        onDismiss = { onAnswer(false) }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(ScrapingTexts.privacy(screenScraper), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                CoverTexts.OFFER_LATER,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 /** Asked before starting [next] while [current] is still running. "Keep playing" has focus, so A-mashing is safe. */
 @Composable
 fun SwitchGameDialog(current: RunningGame, next: GameEntity, onConfirm: () -> Unit, onDismiss: () -> Unit) {
@@ -527,8 +559,7 @@ fun SwitchGameDialog(current: RunningGame, next: GameEntity, onConfirm: () -> Un
         onDismiss = onDismiss
     ) {
         Text(
-            "${current.title} is still running. Its battery save is written when it quits; " +
-                "progress since your last in-game save or save state is lost.",
+            "${current.title} is still running. ${MenuLabels.QUIT_WARNING}",
             style = MaterialTheme.typography.bodyLarge
         )
     }

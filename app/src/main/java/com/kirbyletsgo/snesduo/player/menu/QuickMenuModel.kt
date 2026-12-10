@@ -6,7 +6,7 @@ import com.kirbyletsgo.snesduo.player.AspectMode
 import com.kirbyletsgo.snesduo.saves.SlotInfo
 import com.kirbyletsgo.snesduo.saves.StateSlots
 
-enum class MenuPage { MAIN, SAVE, LOAD, RESET, OVERWRITE, ACHIEVEMENTS }
+enum class MenuPage { MAIN, SAVE, LOAD, RESET, OVERWRITE, ACHIEVEMENTS, QUIT }
 
 sealed interface MenuItem {
     data object Resume : MenuItem
@@ -31,7 +31,13 @@ sealed interface MenuItem {
 
     data class ConfirmOverwrite(val slot: Int) : MenuItem
 
+    data object ConfirmQuit : MenuItem
+
+    /** Cancel on a confirm page: back one level. */
     data object Back : MenuItem
+
+    /** The only row of an empty page (no achievements): back one level. */
+    data object BackToMenu : MenuItem
 
     /** RetroAchievements items, listed only while the game has a session ([MenuValues.ra]). */
     sealed interface Ra : MenuItem
@@ -76,7 +82,8 @@ data class MenuValues(
     val ra: RaMenu? = null
 )
 
-data class QuickMenuState(val page: MenuPage, val items: List<MenuItem>, val selected: Int)
+/** [emptySlot]: the Load page's empty slot the player just chose (the menu says so); null otherwise. */
+data class QuickMenuState(val page: MenuPage, val items: List<MenuItem>, val selected: Int, val emptySlot: Int? = null)
 
 /**
  * The quick menu as a state machine: D-pad up/down move, A / D-pad centre / Enter activate, B / BACK go back (closing
@@ -111,6 +118,11 @@ class QuickMenuModel(initial: MenuValues) {
         else -> MenuEffect.None
     }
 
+    /** Opens the quit confirm page directly (the Exit hotkey); Cancel goes on to the main page. */
+    fun confirmQuit() {
+        open(MenuPage.QUIT)
+    }
+
     fun select(index: Int): MenuEffect {
         val item = state.items.getOrNull(index) ?: return MenuEffect.None
         state = state.copy(selected = index)
@@ -125,12 +137,19 @@ class QuickMenuModel(initial: MenuValues) {
         is MenuItem.Aspect -> MenuEffect.CycleAspect
         is MenuItem.IntegerScale -> MenuEffect.ToggleIntegerScale
         MenuItem.Reset -> open(MenuPage.RESET)
-        MenuItem.Quit -> MenuEffect.Quit
+        MenuItem.Quit -> open(MenuPage.QUIT)
         is MenuItem.Slot -> slotEffect(item.info)
-        MenuItem.ConfirmReset -> MenuEffect.Reset
-        is MenuItem.ConfirmOverwrite -> confirmOverwrite(item.slot)
-        MenuItem.Back -> back()
+        MenuItem.ConfirmReset, MenuItem.ConfirmQuit, is MenuItem.ConfirmOverwrite -> confirm(item)
+        MenuItem.Back, MenuItem.BackToMenu -> back()
         is MenuItem.Ra -> activateRa(item)
+    }
+
+    /** The "do it" item of a confirm page. */
+    private fun confirm(item: MenuItem): MenuEffect = when (item) {
+        MenuItem.ConfirmReset -> MenuEffect.Reset
+        MenuItem.ConfirmQuit -> MenuEffect.Quit
+        is MenuItem.ConfirmOverwrite -> confirmOverwrite(item.slot)
+        else -> MenuEffect.None
     }
 
     private fun activateRa(item: MenuItem.Ra): MenuEffect = when (item) {
@@ -146,7 +165,10 @@ class QuickMenuModel(initial: MenuValues) {
         }
         page == MenuPage.SAVE -> MenuEffect.SaveState(info.slot)
         info.savedAt != null -> MenuEffect.LoadState(info.slot)
-        else -> MenuEffect.None
+        else -> {
+            state = state.copy(emptySlot = info.slot)
+            MenuEffect.None
+        }
     }
 
     private fun confirmOverwrite(slot: Int): MenuEffect {
@@ -158,7 +180,7 @@ class QuickMenuModel(initial: MenuValues) {
     private fun open(next: MenuPage): MenuEffect {
         page = next
         // Destructive confirm pages start on Cancel.
-        state = build(next, if (next == MenuPage.RESET || next == MenuPage.OVERWRITE) 1 else 0)
+        state = build(next, if (next in CONFIRM_PAGES) 1 else 0)
         return MenuEffect.None
     }
 
@@ -178,7 +200,7 @@ class QuickMenuModel(initial: MenuValues) {
 
     private fun move(step: Int): MenuEffect {
         val count = state.items.size
-        if (count > 0) state = state.copy(selected = (state.selected + step + count) % count)
+        if (count > 0) state = state.copy(selected = (state.selected + step + count) % count, emptySlot = null)
         return MenuEffect.None
     }
 
@@ -193,8 +215,9 @@ class QuickMenuModel(initial: MenuValues) {
         MenuPage.LOAD -> (values.slots + values.safety.filter { it.savedAt != null }).map { MenuItem.Slot(it) }
         MenuPage.RESET -> listOf(MenuItem.ConfirmReset, MenuItem.Back)
         MenuPage.OVERWRITE -> listOf(MenuItem.ConfirmOverwrite(overwriteSlot), MenuItem.Back)
+        MenuPage.QUIT -> listOf(MenuItem.ConfirmQuit, MenuItem.Back)
         MenuPage.ACHIEVEMENTS ->
-            values.ra?.rows.orEmpty().map { MenuItem.Achievement(it) }.ifEmpty { listOf(MenuItem.Back) }
+            values.ra?.rows.orEmpty().map { MenuItem.Achievement(it) }.ifEmpty { listOf(MenuItem.BackToMenu) }
     }
 
     private fun mainItems(): List<MenuItem> {
@@ -220,6 +243,7 @@ class QuickMenuModel(initial: MenuValues) {
             KeyEvent.KEYCODE_NUMPAD_ENTER
         )
         val BACK_KEYS = setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_B)
+        val CONFIRM_PAGES = setOf(MenuPage.RESET, MenuPage.OVERWRITE, MenuPage.QUIT)
 
         /** The main-page item that opens each sub-page. */
         val PAGE_ITEMS = mapOf(
@@ -227,6 +251,7 @@ class QuickMenuModel(initial: MenuValues) {
             MenuPage.LOAD to MenuItem.LoadState,
             MenuPage.RESET to MenuItem.Reset,
             MenuPage.OVERWRITE to MenuItem.SaveState,
+            MenuPage.QUIT to MenuItem.Quit,
             MenuPage.ACHIEVEMENTS to MenuItem.Achievements
         )
     }

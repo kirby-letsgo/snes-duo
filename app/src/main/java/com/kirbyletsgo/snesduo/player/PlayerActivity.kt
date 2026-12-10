@@ -33,7 +33,9 @@ import com.kirbyletsgo.snesduo.controls.KeyResult
 import com.kirbyletsgo.snesduo.engine.NativeCore
 import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.launch.LaunchTarget
+import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.packs.CompanionGame
+import com.kirbyletsgo.snesduo.packs.PACK_NONE
 import com.kirbyletsgo.snesduo.player.companion.CompanionInput
 import com.kirbyletsgo.snesduo.player.companion.CompanionSession
 import com.kirbyletsgo.snesduo.player.companion.ConsentDialog
@@ -58,6 +60,9 @@ import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.settings.VideoSettings
 import com.kirbyletsgo.snesduo.ui.ControllerNav
 import com.kirbyletsgo.snesduo.ui.achievements.AchievementOverlay
+import com.kirbyletsgo.snesduo.ui.library.shelf.NoPackShelf
+import com.kirbyletsgo.snesduo.ui.library.shelf.ShelfDetails
+import com.kirbyletsgo.snesduo.ui.library.shelf.ShelfDetailsLoader
 import com.kirbyletsgo.snesduo.ui.library.shelf.ShowsGame
 import java.io.File
 import java.text.DateFormat
@@ -103,6 +108,9 @@ class PlayerActivity :
     )
     private var sessionToken: Long? = null
     private var crc32 = 0L
+
+    /** The game's library row (read when the game starts); null if it couldn't be read. */
+    private var libraryGame: GameEntity? = null
     private var slots: StateSlots? = null
 
     /** The slots' save times, read off the main thread ([refreshSlots]); the menu and hotkeys use this copy. */
@@ -115,6 +123,13 @@ class PlayerActivity :
     private var settings = PlayerSettings(GlobalSettings.DEFAULT_FF_SPEED, VideoSettings(AspectMode.FOUR_THREE, false))
     private var menu: QuickMenuModel? = null
     private var menuState by mutableStateOf<QuickMenuState?>(null)
+
+    /** The quick menu's hint for the quick save / load hotkeys, from the controls ([MenuLabels.hotkeyHint]). */
+    private var hotkeyHint: String? = null
+
+    /** The notice over the game ([notice]); null when none. */
+    private var shownNotice by mutableStateOf<PlayerNotice?>(null)
+    private var notices = 0L
 
     /** The consent question on screen (the game is paused meanwhile); null when none. Set by [consentPrompt]. */
     private var consentRequest by mutableStateOf<ConsentRequest?>(null)
@@ -188,6 +203,7 @@ class PlayerActivity :
             if (!isFinishing) {
                 val companionGame = CompanionGame.of(crc32, game, perGame?.packId)
                 val video = VideoSettings.resolve(global, perGame)
+                libraryGame = game
                 startGame(romPath, File(saveDir), global, video, token, companionGame, achievements)
             }
         }
@@ -200,9 +216,13 @@ class PlayerActivity :
                 MaterialTheme(colorScheme = darkColorScheme()) {
                     ra?.let { session -> AchievementOverlay(session.overlay, graph.raImages) }
                     menuState?.let { state ->
-                        QuickMenuOverlay(state, ::menuLabel, ::onMenuTap, raMenu, graph.raImages)
+                        val note = MenuLabels.note(state, hotkeyHint, raMenu)
+                        QuickMenuOverlay(state, ::menuLabel, ::onMenuTap, note, raMenu, graph.raImages)
                     }
                     consentRequest?.let { request -> key(request) { ConsentDialog(request) } }
+                    shownNotice?.let { shown ->
+                        PlayerNoticeView(shown) { if (shownNotice == it) shownNotice = null }
+                    }
                 }
             }
         }
@@ -227,6 +247,7 @@ class PlayerActivity :
         settings = PlayerSettings(global.ffSpeed, video)
         applyVideo()
         val input = InputMapper(global.controls).also { mapper = it }
+        hotkeyHint = MenuLabels.hotkeyHint(global.controls)
         val events = Events(graph.sessions, token)
         val consent = ConsentSources(
             settingOn = graph.settings.settings.map { it.packsCanWrite },
@@ -243,6 +264,7 @@ class PlayerActivity :
             consent
         )
         companion = session
+        libraryGame?.let { game -> session.noPackScreen = { NoPackShelf(game) { shelfDetails(game) } } }
         emu = EmuThread(
             romPath,
             saveDir,
@@ -251,13 +273,21 @@ class PlayerActivity :
             events,
             rewindBufferMb = global.rewindBudgetMb,
             companion = session.runtime,
-            achievements = achievements
+            achievements = achievements,
+            romName = libraryGame?.fileName ?: File(romPath).name
         ).also {
             it.ffSpeed = global.ffSpeed
             it.paused = GamePause.paused(isStarted(), menu != null, consentRequest != null)
             it.start()
         }
         session.start(companionGame, started = isStarted()) // settings may finish loading in the background
+    }
+
+    /** The save times the no-pack companion screen shows; null if they can't be read. */
+    private suspend fun shelfDetails(game: GameEntity): ShelfDetails? = withContext(Dispatchers.IO) {
+        runCatching { ShelfDetailsLoader(graph.savesRoot, graph.packs).load(game, PACK_NONE) }
+            .onFailure { Log.w(TAG, "Couldn't read the save times", it) }
+            .getOrNull()
     }
 
     private fun isStarted() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -291,7 +321,14 @@ class PlayerActivity :
 
         override fun notice(text: String) = this@PlayerActivity.notice(text)
 
-        override fun exit() = finish() // no confirmation: the hotkey is the user's explicit choice
+        // Asks first, like the menu's Quit: a hotkey is easy to hit by accident.
+        override fun exit() {
+            if (menu == null) openMenu()
+            menu?.let {
+                it.confirmQuit()
+                menuState = it.state
+            }
+        }
     }
 
     // onStart/onStop rather than onResume/onPause: with two screens, focus moving to the other
@@ -666,9 +703,16 @@ class PlayerActivity :
         gameView?.requestRender()
     }
 
-    /** Toasts on the app context: notices can arrive while (or after) the activity finishes. */
+    /**
+     * Shows [text] over the game, on its own screen. Notices can arrive while (or after) the activity finishes: those
+     * become a toast on the app context instead.
+     */
     private fun notice(text: String) = runOnUiThread {
-        Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()
+        if (isFinishing || isDestroyed) {
+            Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()
+        } else {
+            shownNotice = PlayerNotice(++notices, text)
+        }
     }
 
     companion object {

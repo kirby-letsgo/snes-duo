@@ -36,6 +36,7 @@ import com.kirbyletsgo.snesduo.companion.PackChoices
 import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.packs.PackChoiceRow
 import com.kirbyletsgo.snesduo.packs.PackChoiceRows
+import com.kirbyletsgo.snesduo.secondscreen.rememberHasSecondScreen
 import com.kirbyletsgo.snesduo.ui.ControllerDialog
 import com.kirbyletsgo.snesduo.ui.ControllerNav
 import com.kirbyletsgo.snesduo.ui.DialogButton
@@ -53,6 +54,10 @@ import kotlinx.coroutines.withContext
 
 /** The import entry, in this screen and in the second-screen chooser. */
 internal const val IMPORT_PACK_LABEL = "Import pack (.zip)…"
+
+/** On a device with one screen (the pack page still works, for a device with two later). */
+internal const val ONE_SCREEN_NOTE =
+    "Companion packs show on a second screen, and this device has only one. You can still pick a pack here."
 
 /** What deleting a pack means, in this screen's dialog and the second-screen confirm box. */
 internal const val DELETE_PACK_NOTE =
@@ -95,7 +100,8 @@ class CompanionPackActivity :
                         onImport = { pickZip.launch(ZIP_TYPES) },
                         onDelete = ::delete,
                         onBack = ::finish
-                    )
+                    ),
+                    secondScreen = rememberHasSecondScreen()
                 )
             }
         }
@@ -162,11 +168,13 @@ fun CompanionPackScreen(
     choices: PackChoices?,
     packId: String?,
     snackbar: SnackbarHostState,
-    actions: CompanionPackActions
+    actions: CompanionPackActions,
+    secondScreen: Boolean = true
 ) {
     var confirmDelete by remember { mutableStateOf<PackChoiceRow?>(null) }
     SettingsScaffold("Companion pack · $title", actions.onBack, snackbar = snackbar) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+            if (!secondScreen) item { NoteText(ONE_SCREEN_NOTE) }
             item { NoteText(NEXT_LAUNCH_NOTE) }
             item { LinkRow(IMPORT_PACK_LABEL, onClick = actions.onImport) }
             if (choices != null) {

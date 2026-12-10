@@ -15,7 +15,7 @@ legally dumped cartridges.
   change game memory only after you allow it for that game, and a safety save state is made first.
 - **A library** of your ROM folders (.sfc, .smc, .zip). On two screens the second one shows the selected game: its
   saves, its pack and its cover.
-- **Saves:** battery saves written safely, 9 save-state slots, quick save and load hotkeys.
+- **Saves:** battery saves written safely, 9 save-state slots, quick save and load hotkeys (Select + R1 / L1).
 - **Rewind** (hold L2), **fast-forward** (hold R2, 2–4×), a quick menu on BACK, button remapping and hotkeys.
 - **RetroAchievements** (casual/softcore), with unlock popups and an Achievements page in the quick menu.
 - **Cover art** from ScreenScraper or an artwork folder (RetroArch thumbnails, ES-DE media or plain images).
@@ -36,7 +36,7 @@ SNES Duo is installed by sideloading the APK from
    `apksigner verify --print-certs snesduo-<version>.apk` shows the certificate under
    [Release signing certificate](#release-signing-certificate).
 3. Open the APK. Android asks once to allow your browser or file manager to install apps. Allow it, then install.
-4. Open SNES Duo, add a ROM folder (Folders → Add folder) and pick a game.
+4. Open SNES Duo, add a ROM folder (Add ROM folder, or later Folders → Add ROM folder) and pick a game.
 
 **Updates** from a newer release install over the old one and keep your saves.
 
@@ -48,14 +48,18 @@ RetroAchievements login. Your ROM folders aren't touched.
 
 ## Playing
 
-- **BACK** (key or gesture) opens the quick menu: save/load state, fast-forward speed, Achievements, reset, quit.
+- **BACK** (key or gesture) opens the quick menu: save/load state, fast-forward speed, Achievements, reset, quit
+  (reset and quit ask first). On the library, press B twice to leave the app.
 - Hold **R2** to fast-forward and **L2** to rewind (Settings → Rewind: on/off, 32/64/128 MB history).
+- Hotkeys: hold **Select** and press **R1** to quick save, **L1** to quick load, **Left** / **Right** to change the
+  slot. Select on its own still reaches the game. Change them in Settings → Button mapping and hotkeys.
 - When a rewind or state load brought back different battery-save data, the previous battery save is backed up as
   `game.srm.bak` (in the game's save folder) before it is next written.
 - In the library, **X** (or ⋮ › Companion pack) chooses a game's companion pack, and **Y** opens its game info,
   which leads to its game settings.
 - Library → **Settings** for video, button mapping and hotkeys, RetroAchievements, companion-pack memory writes,
-  cover art, and About (credits and licenses). Most changes apply from the next game launch.
+  cover art, and About (credits and licenses). Most changes apply from the next game launch. Covers are only
+  looked for when you ask: after the first scan the library offers once, or use Settings › Cover art › Scrape library.
 
 ## Companion packs
 

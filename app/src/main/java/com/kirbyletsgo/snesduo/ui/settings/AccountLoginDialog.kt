@@ -13,13 +13,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.kirbyletsgo.snesduo.ui.ControllerDialog
 import com.kirbyletsgo.snesduo.ui.DialogButton
 
-/** A user name and password dialog for an online account. The password is never kept in saved instance state. */
+/** Log in needs both fields filled in (and no check under way). */
+internal fun canLogIn(name: String, password: String, busy: Boolean): Boolean =
+    !busy && name.isNotBlank() && password.isNotBlank()
+
+/**
+ * A user name and password dialog for an online account. The user name field has focus first; Log in stays disabled
+ * until both fields are filled in. The password is never kept in saved instance state.
+ */
 @Composable
 fun AccountLoginDialog(
     title: String,
@@ -30,11 +39,16 @@ fun AccountLoginDialog(
 ) {
     var name by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    val nameFocus = remember { FocusRequester() }
+    val ready = canLogIn(name, password, busy)
     ControllerDialog(
         title = title,
-        confirm = DialogButton(if (busy) "Checking…" else "Log in") { if (!busy) onLogIn(name.trim(), password) },
+        confirm = DialogButton(if (busy) "Checking…" else "Log in", enabled = ready) {
+            if (ready) onLogIn(name.trim(), password)
+        },
         dismiss = DialogButton("Cancel", onDismiss),
-        onDismiss = onDismiss
+        onDismiss = onDismiss,
+        initialFocus = nameFocus
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
@@ -42,7 +56,7 @@ fun AccountLoginDialog(
                 { name = it },
                 label = { Text("User name") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().focusRequester(nameFocus)
             )
             OutlinedTextField(
                 password,

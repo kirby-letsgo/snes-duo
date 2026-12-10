@@ -150,16 +150,21 @@ data class ControlScheme(val buttons: Map<Int, Int>, val hotkeyButton: Int?, val
         )
     }
 
-    /** Default hotkey button (none) and actions. A default on a key a SNES button uses stays unassigned. */
+    /** Default hotkey button (Select) and actions. A default on a key a SNES button uses stays unassigned. */
     fun withDefaultHotkeys(): ControlScheme {
         val used = buttons.values.toSet()
         return copy(
-            hotkeyButton = null,
+            hotkeyButton = DEFAULT.hotkeyButton,
             actions = DEFAULT.actions.filterValues { !(it is Binding.Single && it.keyCode in used) }
         )
     }
 
     companion object {
+        /**
+         * Defaults: Select is the hotkey button (a Select press on its own still reaches the game, see InputMapper);
+         * Select + R1 / L1 quick save / load, Select + Left / Right change slot, R2 / L2 hold fast-forward / rewind.
+         * Only a scheme nobody stored gets these: a stored one keeps its own hotkeys ([ControlSchemeCodec]).
+         */
         val DEFAULT = ControlScheme(
             buttons = mapOf(
                 SnesButtons.B to KeyEvent.KEYCODE_BUTTON_A,
@@ -175,10 +180,14 @@ data class ControlScheme(val buttons: Map<Int, Int>, val hotkeyButton: Int?, val
                 SnesButtons.LEFT to KeyEvent.KEYCODE_DPAD_LEFT,
                 SnesButtons.RIGHT to KeyEvent.KEYCODE_DPAD_RIGHT
             ),
-            hotkeyButton = null,
+            hotkeyButton = KeyEvent.KEYCODE_BUTTON_SELECT,
             actions = mapOf(
                 HotkeyAction.FAST_FORWARD to Binding.Single(KeyEvent.KEYCODE_BUTTON_R2),
-                HotkeyAction.REWIND to Binding.Single(KeyEvent.KEYCODE_BUTTON_L2)
+                HotkeyAction.REWIND to Binding.Single(KeyEvent.KEYCODE_BUTTON_L2),
+                HotkeyAction.QUICK_SAVE to Binding.WithHotkey(KeyEvent.KEYCODE_BUTTON_R1),
+                HotkeyAction.QUICK_LOAD to Binding.WithHotkey(KeyEvent.KEYCODE_BUTTON_L1),
+                HotkeyAction.NEXT_SLOT to Binding.WithHotkey(KeyEvent.KEYCODE_DPAD_RIGHT),
+                HotkeyAction.PREV_SLOT to Binding.WithHotkey(KeyEvent.KEYCODE_DPAD_LEFT)
             )
         )
     }
