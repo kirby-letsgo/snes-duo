@@ -562,7 +562,7 @@ class GameSessionTest {
             StateSlots(statesDir),
             { errors += it },
             companion = runtime,
-            onCompanionError = { errors += it }
+            onCompanionError = { errors += "Companion stopped: ${it.message}" }
         )
     }
 
@@ -584,7 +584,7 @@ class GameSessionTest {
         assertEquals(2L, s.frame)
     }
 
-    @Test fun `a switched-off companion is unloaded and its window shows a paused card`() {
+    @Test fun `a switched-off companion is unloaded and its window shows a switched-off card`() {
         val host = CountingHost(IllegalStateException("jni broke"))
         val failures = mutableListOf<ScriptFailure?>()
         val listener = object : RuntimeListener by Quiet {
@@ -595,7 +595,8 @@ class GameSessionTest {
         val s = companionSession(host, listener)
         s.runFrame(0)
         assertEquals(1, host.unloads)
-        assertEquals(listOf(ScriptFailure("Companion stopped: jni broke", paused = true)), failures)
+        val card = ScriptFailure(GameSession.COMPANION_SWITCHED_OFF, paused = true, switchedOff = true)
+        assertEquals(listOf(card), failures) // no raw exception text on the card
     }
 
     @Test fun `a missing native library still reports the companion shut down`() {

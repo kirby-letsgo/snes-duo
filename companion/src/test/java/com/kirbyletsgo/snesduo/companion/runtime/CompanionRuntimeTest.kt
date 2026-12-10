@@ -43,6 +43,7 @@ class CompanionRuntimeTest {
 
     private class Events : RuntimeListener {
         val log = mutableListOf<String>()
+        var failure: ScriptFailure? = null
         override fun onSnapshot(json: String) {
             log += "snapshot:$json"
         }
@@ -51,6 +52,7 @@ class CompanionRuntimeTest {
         }
         override fun onFailure(failure: ScriptFailure?) {
             log += "failure:${failure?.message}:${failure?.paused}"
+            this.failure = failure
         }
         override fun onStoreChanged(packId: String, json: String) {
             log += "store:$packId:$json"
@@ -428,9 +430,10 @@ class CompanionRuntimeTest {
         assertEquals("unload", host.log.last())
     }
 
-    @Test fun `a stopped companion shows a paused card`() {
-        runtime.reportStopped("Companion stopped: boom")
-        assertEquals(listOf("failure:Companion stopped: boom:true"), events.log)
+    @Test fun `a stopped companion shows a switched-off card`() {
+        runtime.reportStopped("Companion stopped")
+        assertEquals(listOf("failure:Companion stopped:true"), events.log)
+        assertTrue(events.failure!!.switchedOff)
     }
 
     @Test fun `shutdown saves the store and unloads`() {

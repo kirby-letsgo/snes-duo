@@ -39,7 +39,8 @@ class GameSession(
     private val nanoClock: () -> Long = System::nanoTime,
     private val batterySave: File? = null,
     private var companion: CompanionRuntime? = null,
-    private val onCompanionError: (String) -> Unit = {},
+    /** The companion was switched off after it threw [Throwable] (for the log; the player sees a plain notice). */
+    private val onCompanionError: (Throwable) -> Unit = {},
     /** A safety state was saved before the companion's first write (see [StateSlots.SAFETY]). */
     private val onSafetySaved: () -> Unit = {},
     /** RetroAchievements for this game; null when not logged in. */
@@ -127,10 +128,9 @@ class GameSession(
      */
     private fun switchOff(c: CompanionRuntime, e: Throwable, nativeWorks: Boolean) {
         companion = null
-        val message = "Companion stopped: ${e.message}"
         if (nativeWorks) runCatching { c.shutdown() } else runCatching { c.abandon() }
-        runCatching { c.reportStopped(message) }
-        onCompanionError(message)
+        runCatching { c.reportStopped(COMPANION_SWITCHED_OFF) }
+        onCompanionError(e)
     }
 
     /**
@@ -287,6 +287,9 @@ class GameSession(
     companion object {
         /** Appended to the battery save's name for its backup (`game.srm` -> `game.srm.bak`). */
         const val BACKUP_SUFFIX = ".bak"
+
+        /** The switched-off companion's card says this (the exception itself goes to the log). */
+        const val COMPANION_SWITCHED_OFF = "Its script hit an error and was switched off."
 
         /** Calls a command's callback; a bug in the UI's callback must not take down the emulation thread. */
         fun answer(done: (Boolean) -> Unit, ok: Boolean) {
