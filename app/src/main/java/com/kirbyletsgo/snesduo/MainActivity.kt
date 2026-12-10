@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -23,6 +24,7 @@ import com.kirbyletsgo.snesduo.player.LaunchDecision
 import com.kirbyletsgo.snesduo.player.PlayerActivity
 import com.kirbyletsgo.snesduo.player.RunningGame
 import com.kirbyletsgo.snesduo.ui.ControllerNav
+import com.kirbyletsgo.snesduo.ui.DoublePress
 import com.kirbyletsgo.snesduo.ui.companion.CompanionPackActivity
 import com.kirbyletsgo.snesduo.ui.cover.CoverActivity
 import com.kirbyletsgo.snesduo.ui.library.CoverOfferDialog
@@ -68,6 +70,18 @@ class MainActivity :
             onCover = { startActivity(CoverActivity.intent(this, it.crc32)) },
             onLibraryEmpty = { graph.shelf.ui.emptyLibrary = it }
         )
+        // B (BACK) on the library leaves the app only when pressed twice: one press is too easy to make by mistake.
+        // Registered before the content, so the Folders page's own BackHandler still goes first.
+        val exit = DoublePress()
+        onBackPressedDispatcher.addCallback(this) {
+            if (exit.press()) {
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed() // Android's own back behaviour for the app's root
+                isEnabled = true
+            } else {
+                viewModel.showMessage(PRESS_AGAIN_TO_EXIT)
+            }
+        }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 val state by viewModel.state.collectAsStateWithLifecycle()
@@ -80,8 +94,9 @@ class MainActivity :
                     TapMode(selectsFirst = shelf.onScreen, selectedKey = shelf.selection?.key)
                 )
                 val coverOffer by viewModel.coverOffer.collectAsStateWithLifecycle()
-                coverOffer?.let { games ->
-                    if (pendingSwitch == null) CoverOfferDialog(games, graph.hasScreenScraper, viewModel::answerCoverOffer)
+                val offer = coverOffer
+                if (offer != null && pendingSwitch == null) {
+                    CoverOfferDialog(offer, graph.hasScreenScraper, viewModel::answerCoverOffer)
                 }
                 pendingSwitch?.let { (current, next) ->
                     SwitchGameDialog(
@@ -188,5 +203,6 @@ class MainActivity :
     private companion object {
         const val TAG = "Library"
         const val IDLE_TIMEOUT_MS = 10_000L
+        const val PRESS_AGAIN_TO_EXIT = "Press B again to exit"
     }
 }
