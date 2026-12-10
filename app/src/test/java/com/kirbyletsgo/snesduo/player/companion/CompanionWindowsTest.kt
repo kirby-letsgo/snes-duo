@@ -87,12 +87,14 @@ class CompanionWindowsTest {
         windows.onStop()
         assertTrue(p.hiddenByUs)
         assertEquals(View.GONE, p.window!!.decorView.visibility)
+        assertFalse(windows.isShowing) // HOME: the script pauses
+        assertEquals(listOf(true, false), available)
         windows.onStart()
         idle()
         assertFalse(p.hiddenByUs)
         assertTrue(p.isShowing)
         assertEquals(View.VISIBLE, p.window!!.decorView.visibility)
-        assertEquals(listOf(true), available)
+        assertEquals(listOf(true, false, true), available)
     }
 
     @Test fun `a display removed while stopped is not shown again on start`() {
