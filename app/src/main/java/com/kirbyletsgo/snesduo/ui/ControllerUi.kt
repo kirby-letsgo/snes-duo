@@ -68,13 +68,16 @@ fun NavButton(
     }
 }
 
-/** One choice in a [ControllerDialog]. */
-class DialogButton(val text: String, val onClick: () -> Unit)
+/** One choice in a [ControllerDialog]; a button that isn't [enabled] is shown dimmed and does nothing. */
+class DialogButton(val text: String, val enabled: Boolean, val onClick: () -> Unit) {
+    constructor(text: String, onClick: () -> Unit) : this(text, true, onClick)
+}
 
 /**
  * An alert dialog a gamepad can drive. Dialogs get their own window, so the activity's [ControllerNav.translate]
  * never sees their keys; this translates gamepad A/B/Start itself and swallows other gamepad buttons. The confirm
- * button (or the dismiss button when [focusDismiss]) gets initial focus.
+ * button (or the dismiss button when [focusDismiss]) gets initial focus, unless [initialFocus] (a control in
+ * [content], such as a form's first field) takes it.
  *
  * With [armDelayMs] > 0 (a dialog that can pop up while the player is busy with something else), nothing answers it
  * for that long, and controller keys pressed before then never count ([KeyArming]).
@@ -88,6 +91,7 @@ fun ControllerDialog(
     dismiss: DialogButton? = null,
     focusDismiss: Boolean = false,
     armDelayMs: Long = 0L,
+    initialFocus: FocusRequester? = null,
     content: @Composable () -> Unit
 ) {
     var armed by remember { mutableStateOf(armDelayMs <= 0L) }
@@ -102,7 +106,7 @@ fun ControllerDialog(
     BasicAlertDialog(onDismissRequest = guard(onDismiss)) {
         val view = LocalView.current
         val initial = remember { FocusRequester() }
-        LaunchedEffect(Unit) { initial.requestFocus() }
+        LaunchedEffect(Unit) { (initialFocus ?: initial).requestFocus() }
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -130,12 +134,13 @@ fun ControllerDialog(
                     val dismissFocused = dismiss != null && focusDismiss
                     dismiss?.let {
                         val mod = if (dismissFocused) Modifier.focusRequester(initial) else Modifier
-                        NavButton(it.text, guard(it.onClick), mod)
+                        NavButton(it.text, guard(it.onClick), mod, enabled = it.enabled)
                     }
                     NavButton(
                         confirm.text,
                         guard(confirm.onClick),
-                        if (dismissFocused) Modifier else Modifier.focusRequester(initial)
+                        if (dismissFocused) Modifier else Modifier.focusRequester(initial),
+                        enabled = confirm.enabled
                     )
                 }
             }
