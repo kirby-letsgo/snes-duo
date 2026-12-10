@@ -47,6 +47,9 @@ object CompanionPlacement {
     fun candidates(displays: List<DisplayFacts>): List<Int> =
         displays.filter { !it.private }.sortedBy { !it.presentation }.map { it.id }
 
+    /** Whether a companion (or the shelf) has somewhere to go: at least two public displays. */
+    fun hasSecondScreen(displays: List<DisplayFacts>): Boolean = candidates(displays).size >= 2
+
     /**
      * [ownerDisplayId]: the display of the activity owning the window (the game's, or the library's for its shelf).
      * [presentationDisplayIds]: from [candidates] (may include the owner's own and the main display). [current] is

@@ -19,6 +19,13 @@ class CompanionPlacementTest {
         assertEquals(Target.Presentation(2), CompanionPlacement.choose(3, listOf(3, 2)))
     }
 
+    @Test fun `a second screen is a second public display`() {
+        val main = DisplayFacts(0, presentation = false, private = false)
+        assertEquals(false, CompanionPlacement.hasSecondScreen(listOf(main)))
+        assertEquals(false, CompanionPlacement.hasSecondScreen(listOf(main, DisplayFacts(5, true, private = true))))
+        assertEquals(true, CompanionPlacement.hasSecondScreen(listOf(main, DisplayFacts(2, true, private = false))))
+    }
+
     @Test fun `one display means no companion`() {
         assertEquals(Target.None, CompanionPlacement.choose(0, emptyList()))
         assertEquals(Target.None, CompanionPlacement.choose(0, listOf(0)))

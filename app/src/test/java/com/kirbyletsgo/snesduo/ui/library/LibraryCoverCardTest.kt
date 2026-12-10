@@ -29,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDisplayManager
 
 /** The library on the RP Duo's top screen (about 832×468 dp), one card with a cover and the rest with text labels. */
 @RunWith(RobolectricTestRunner::class)
@@ -57,7 +58,23 @@ class LibraryCoverCardTest {
         coverState = if (cover != null) 1 else 0
     )
 
+    @Test fun `with one screen there's no companion pack hint`() {
+        val state = LibraryUiState(
+            items = listOf(LibraryItem.Game(game(2, "F-Zero (USA)"))),
+            folders = listOf(RomFolderEntity("f", "ROMs", 1L)),
+            loaded = true
+        )
+        compose.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                LibraryApp(state, emptyFlow(), busy = false, actions = LibraryActions({}, {}, {}, {}, {}, {}, {}))
+            }
+        }
+        compose.onNode(hasText("Play")).assertExists()
+        compose.onNode(hasText("Companion pack")).assertDoesNotExist()
+    }
+
     @Test fun `a card with a cover shows the art and keeps its menu`() {
+        ShadowDisplayManager.addDisplay("w640dp-h480dp") // the RP Duo's bottom screen: the X hint shows
         val path = coverFile().path
         CoverBitmaps.load(path, 220) // CardCoverSize (220 dp) at mdpi: drawn on the first frame
         val state = LibraryUiState(

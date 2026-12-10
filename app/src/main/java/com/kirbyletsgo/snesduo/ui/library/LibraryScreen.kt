@@ -71,6 +71,7 @@ import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.library.db.ScanErrorEntity
 import com.kirbyletsgo.snesduo.player.RunningGame
 import com.kirbyletsgo.snesduo.player.menu.MenuLabels
+import com.kirbyletsgo.snesduo.secondscreen.rememberHasSecondScreen
 import com.kirbyletsgo.snesduo.ui.ButtonHint
 import com.kirbyletsgo.snesduo.ui.ControllerDialog
 import com.kirbyletsgo.snesduo.ui.DialogButton
@@ -157,7 +158,7 @@ private fun LibraryScreen(
                 }
             )
         },
-        bottomBar = { if (state.items.isNotEmpty()) HintBar() },
+        bottomBar = { if (state.items.isNotEmpty()) HintBar(companionHint = rememberHasSecondScreen()) },
         snackbarHost = { SnackbarHost(snackbar) }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -186,15 +187,16 @@ private fun List<LibraryItem>.gameWithCrc(crc: Long): GameEntity? =
 private fun List<LibraryItem>.errorForFile(uri: String): ScanErrorEntity? =
     firstNotNullOfOrNull { (it as? LibraryItem.Unreadable)?.error?.takeIf { error -> error.fileUri == uri } }
 
+/** The controller hints. Companion packs need a second screen, so X's hint only shows with one ([companionHint]). */
 @Composable
-private fun HintBar() {
+private fun HintBar(companionHint: Boolean) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(32.dp)
     ) {
         ButtonHint("A", "Play")
         ButtonHint("Y", "Game info and settings")
-        ButtonHint("X", "Companion pack")
+        if (companionHint) ButtonHint("X", "Companion pack")
     }
 }
 
