@@ -8,6 +8,10 @@ import java.io.IOException
 import java.net.URLDecoder
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -55,7 +59,7 @@ class ScreenScraperClientTest {
         it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8")
     }
 
-    @Test fun `a zipped rom is looked up by the rom inside, never the zip`() {
+    @Test fun `a zipped rom is looked up by the rom inside, never the zip`() = runTest {
         http.replies += ok()
         assertTrue(client.gameInfo(zipped) is SsResult.Ok)
         val url = http.urls.single()
@@ -74,14 +78,14 @@ class ScreenScraperClientTest {
         assertNull(p["ssid"])
     }
 
-    @Test fun `a very long rom name is cut`() {
+    @Test fun `a very long rom name is cut`() = runTest {
         val long = zipped.copy(romName = "x".repeat(300) + ".sfc")
         http.replies += ok()
         client.gameInfo(long)
         assertEquals(ScreenScraperClient.MAX_ROMNOM_CHARS, params(http.urls.single())["romnom"]!!.length)
     }
 
-    @Test fun `a login is sent when there is one`() {
+    @Test fun `a login is sent when there is one`() = runTest {
         user = SsUser("tester", "pw word")
         http.replies += ok()
         client.gameInfo(zipped)
@@ -91,11 +95,11 @@ class ScreenScraperClientTest {
         assertFalse(http.urls.single().contains(' '))
     }
 
-    @Test fun `404 is not found`() {
+    @Test fun `404 is not found`() = runTest {
         assertEquals(SsResult.NotFound, client.gameInfo(zipped))
     }
 
-    @Test fun `429 backs off and retries, then gives up`() {
+    @Test fun `429 backs off and retries, then gives up`() = runTest {
         http.replies += HttpReply(429, ByteArray(0))
         http.replies += HttpReply(429, ByteArray(0))
         http.replies += ok()
@@ -106,14 +110,14 @@ class ScreenScraperClientTest {
         assertEquals(3 + 4, http.urls.size)
     }
 
-    @Test fun `430 stops further requests`() {
+    @Test fun `430 stops further requests`() = runTest {
         http.replies += HttpReply(430, ByteArray(0))
         assertEquals(SsResult.Failed(SsFailure.QUOTA), client.gameInfo(zipped))
         assertEquals(SsResult.Failed(SsFailure.QUOTA), client.search("Test"))
         assertEquals(1, http.urls.size)
     }
 
-    @Test fun `a used-up quota in a reply stops the next request before it is sent`() {
+    @Test fun `a used-up quota in a reply stops the next request before it is sent`() = runTest {
         http.replies += ok(
             """{"response":{"ssuser":{"requeststoday":"100","maxrequestsperday":"100"},"jeu":{"id":"1"}}}"""
         )
@@ -122,7 +126,7 @@ class ScreenScraperClientTest {
         assertEquals(1, http.urls.size)
     }
 
-    @Test fun `requests are spaced by a second, or by the per-minute quota`() {
+    @Test fun `requests are spaced by a second, or by the per-minute quota`() = runTest {
         http.replies += ok()
         http.replies += ok("""{"response":{"ssuser":{"maxrequestspermin":"20"},"jeu":{"id":"1"}}}""")
         http.replies += ok()
@@ -132,7 +136,7 @@ class ScreenScraperClientTest {
         assertEquals(listOf(1_000L, 3_000L), slept)
     }
 
-    @Test fun `other refusals map to their reasons`() {
+    @Test fun `other refusals map to their reasons`() = runTest {
         val codes = mapOf(
             401 to SsFailure.MEMBERS_ONLY,
             403 to SsFailure.DEV_REFUSED,
@@ -150,7 +154,7 @@ class ScreenScraperClientTest {
         assertEquals(SsResult.Failed(SsFailure.OFFLINE), client.gameInfo(zipped))
     }
 
-    @Test fun `only https screenscraper media is downloaded`() {
+    @Test fun `only https screenscraper media is downloaded`() = runTest {
         fun media(url: String) = SsMedia("box-2D", "us", url, "png")
         val refused = SsResult.Failed(SsFailure.BAD_REPLY)
         assertEquals(refused, client.download(media("http://neoclone.screenscraper.fr/x")))
@@ -163,14 +167,34 @@ class ScreenScraperClientTest {
         assertEquals(SsResult.Failed(SsFailure.BAD_REPLY), client.download(media("https://screenscraper.fr/m")))
     }
 
-    @Test fun `a login is checked against the user ScreenScraper reports`() {
+    @Test fun `a login is checked against the user ScreenScraper reports`() = runTest {
         http.replies += ok("""{"response":{"ssuser":{"id":"Tester","maxrequestsperday":"20000"}}}""")
         assertTrue(client.checkLogin(SsUser("tester", "pw")) is SsResult.Ok)
         http.replies += ok("""{"response":{"ssuser":{"id":"someone"}}}""")
         assertEquals(SsResult.Failed(SsFailure.LOGIN), client.checkLogin(SsUser("tester", "pw")))
     }
 
-    @Test fun `credentials never show in toString`() {
+    @Test fun `a cancelled caller stops at once, in a backoff or queued, and frees the client`() = runTest {
+        val timed = ScreenScraperClient(http, dev, { null }, clock = { currentTime }) // real delay, virtual time
+        repeat(4) { http.replies += HttpReply(429, ByteArray(0)) }
+        val backingOff = launch { timed.gameInfo(zipped) }
+        val queued = launch { timed.search("Test") }
+        advanceTimeBy(500)
+        assertEquals(1, http.urls.size)
+        queued.cancel()
+        queued.join()
+        assertTrue(backingOff.isActive)
+        backingOff.cancel()
+        backingOff.join()
+        assertEquals(500L, currentTime)
+        http.replies.clear()
+        http.replies += ok()
+        assertTrue(timed.gameInfo(zipped) is SsResult.Ok)
+        assertEquals(2, http.urls.size)
+        assertEquals(1_000L, currentTime) // paced a second after the first request, no backoff left
+    }
+
+    @Test fun `credentials never show in toString`() = runTest {
         assertNull(SsDevCredentials.of(" ", "x", "SNESDuo"))
         assertNull(SsDevCredentials.of("x", "", "SNESDuo"))
         assertFalse(dev.toString().contains("devsecret"))

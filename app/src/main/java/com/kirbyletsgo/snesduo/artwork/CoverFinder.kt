@@ -91,7 +91,7 @@ class CoverFinder(
     }
 
     /** Cover › Search ScreenScraper by name. */
-    fun search(query: String): SsResult<List<SsGame>> = screenScraper?.search(query) ?: SsResult.NotFound
+    suspend fun search(query: String): SsResult<List<SsGame>> = screenScraper?.search(query) ?: SsResult.NotFound
 
     /** The box of a game the player picked from the search, in [game]'s region order. */
     suspend fun fromSsGame(game: GameEntity, picked: SsGame): CoverOutcome = guarded {
