@@ -6,6 +6,7 @@ import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
+import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
 /** ROM file names, `.zip` handling and copier headers. Pure JVM. */
@@ -13,6 +14,15 @@ object RomFiles {
     /** Larger than any SNES cartridge (the biggest are 6 MiB; hacks reach 8 MiB). */
     const val MAX_ROM_BYTES = 16 * 1024 * 1024
 
+    /**
+     * What a zip may hold in front of its first ROM: entries skipped, and bytes those entries inflate to. Real ROM
+     * zips carry a readme or two; past these limits (a zip bomb, an archive of everything) it isn't a ROM zip.
+     */
+    const val MAX_ZIP_ENTRIES = 256
+    const val MAX_SKIPPED_ZIP_BYTES = 32L * 1024 * 1024
+
+    private const val NO_ROM_IN_ZIP = "No .sfc or .smc file in that zip"
+    private const val COPY_BUFFER = 64 * 1024
     private const val COPIER_HEADER = 512
     private const val LATIN1_MAX = 0xFF
     private const val COPIER_MASK = 0x7FFFL
@@ -63,13 +73,31 @@ object RomFiles {
         if (extension(displayName) == ZIP) {
             // ISO-8859-1 never fails to decode, so zips whose names are Shift-JIS (no UTF-8 flag) still open.
             return ZipInputStream(input, Charsets.ISO_8859_1).use { zip ->
-                val entry = generateSequence { zip.nextEntry }.firstOrNull { isRomEntry(it.name) }
-                    ?: throw IllegalArgumentException("No .sfc or .smc file in that zip")
-                block(entryFileName(entry.name), zip)
+                block(entryFileName(firstRomEntry(zip).name), zip)
             }
         }
         require(isRomName(displayName)) { "Not a SNES ROM: $displayName" }
         return block(displayName.substringAfterLast('/'), input)
+    }
+
+    /**
+     * Moves [zip] to its first ROM entry. Skipped entries are drained here, counted, rather than by `nextEntry`
+     * (which would inflate them unbounded); past [MAX_ZIP_ENTRIES] or [MAX_SKIPPED_ZIP_BYTES] the zip has no ROM.
+     */
+    private fun firstRomEntry(zip: ZipInputStream): ZipEntry {
+        val buf = ByteArray(COPY_BUFFER)
+        var skipped = 0L
+        repeat(MAX_ZIP_ENTRIES) {
+            val entry = zip.nextEntry ?: throw IllegalArgumentException(NO_ROM_IN_ZIP)
+            if (isRomEntry(entry.name)) return entry
+            while (true) {
+                val n = zip.read(buf)
+                if (n < 0) break
+                skipped += n
+                require(skipped <= MAX_SKIPPED_ZIP_BYTES) { NO_ROM_IN_ZIP }
+            }
+        }
+        throw IllegalArgumentException(NO_ROM_IN_ZIP)
     }
 
     /** [withRomEntry] without the name. */
@@ -102,7 +130,7 @@ object RomFiles {
 
     /** Copies [stream] to [out], refusing more than [MAX_ROM_BYTES]. Returns the byte count. */
     fun copyBounded(stream: InputStream, out: OutputStream): Long {
-        val buf = ByteArray(64 * 1024)
+        val buf = ByteArray(COPY_BUFFER)
         var total = 0L
         while (true) {
             val n = stream.read(buf)
