@@ -7,13 +7,14 @@
  *
  * The push callbacks run inside the sandbox's protected calls, where a Lua error (out of memory)
  * unwinds with longjmp. So everything the JVM must release is done before or after them: classes
- * and method IDs are looked up up front, strings are copied with GetStringRegion into Lua-owned
- * memory (nothing to release), and array elements are local references (freed when the native
- * method returns at the latest). Once a Java exception is pending no further JNI calls are made
- * (values become nil); it is thrown when the native method returns. */
+ * and method IDs are looked up up front (once per process), strings are copied with GetStringRegion
+ * into Lua-owned memory (nothing to release), and array elements are local references (freed when
+ * the native method returns at the latest). Once a Java exception is pending no further JNI calls
+ * are made (values become nil); it is thrown when the native method returns. */
 #include <jni.h>
 #include <lauxlib.h>
 #include <lua.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -43,7 +44,7 @@ static void release_types(JNIEnv *env, struct java_types *t) {
   }
 }
 
-/* False (with a Java exception pending) when a lookup failed. */
+/* False (with a Java exception pending) when a lookup failed. Local references. */
 static bool lookup_types(JNIEnv *env, struct java_types *t) {
   memset(t, 0, sizeof(*t));
   t->string_class = (*env)->FindClass(env, "java/lang/String");
@@ -60,6 +61,50 @@ static bool lookup_types(JNIEnv *env, struct java_types *t) {
   if (t->double_value) return true;
   release_types(env, t);
   return false;
+}
+
+/* java.lang classes are never unloaded, so they are looked up once per process and kept as global
+ * references; g_types is written only under g_types_lock and never changes once g_types_ready. */
+static pthread_mutex_t g_types_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct java_types g_types;
+static bool g_types_ready;
+
+static jclass global_class(JNIEnv *env, jclass local) {
+  jclass global = (*env)->NewGlobalRef(env, local);
+  (*env)->DeleteLocalRef(env, local);
+  return global;
+}
+
+static void release_global_types(JNIEnv *env, struct java_types *t) {
+  jclass classes[] = {t->string_class, t->boolean_class, t->long_class, t->integer_class,
+                      t->number_class};
+  for (size_t i = 0; i < sizeof(classes) / sizeof(classes[0]); i++) {
+    if (classes[i]) (*env)->DeleteGlobalRef(env, classes[i]);
+  }
+}
+
+/* The cached types; NULL (with a Java exception pending) when a lookup failed. */
+static const struct java_types *java_types(JNIEnv *env) {
+  pthread_mutex_lock(&g_types_lock);
+  if (!g_types_ready) {
+    struct java_types t;
+    if (lookup_types(env, &t)) {
+      t.string_class = global_class(env, t.string_class);
+      t.boolean_class = global_class(env, t.boolean_class);
+      t.long_class = global_class(env, t.long_class);
+      t.integer_class = global_class(env, t.integer_class);
+      t.number_class = global_class(env, t.number_class);
+      if (t.string_class && t.boolean_class && t.long_class && t.integer_class && t.number_class) {
+        g_types = t;
+        g_types_ready = true;
+      } else {
+        release_global_types(env, &t); /* OutOfMemoryError pending */
+      }
+    }
+  }
+  const struct java_types *types = g_types_ready ? &g_types : NULL;
+  pthread_mutex_unlock(&g_types_lock);
+  return types;
 }
 
 static bool pending(JNIEnv *env) { return (*env)->ExceptionCheck(env) == JNI_TRUE; }
@@ -213,21 +258,20 @@ JNIEXPORT jstring JNICALL FN(tick)(JNIEnv *env, jobject thiz, jlong frame) {
 JNIEXPORT jstring JNICALL FN(action)(JNIEnv *env, jobject thiz, jstring name, jobjectArray args,
                                      jstring deny_reason) {
   (void)thiz;
-  struct java_types types;
-  if (!lookup_types(env, &types)) return NULL;
+  const struct java_types *types = java_types(env);
+  if (!types) return NULL;
   char *name_c = utf8_dup(env, name);
   char *deny_c = deny_reason ? utf8_dup(env, deny_reason) : NULL;
   char *json = NULL;
   if (name_c && !pending(env)) {
     jsize n = args ? (*env)->GetArrayLength(env, args) : 0;
-    struct java_table t = {env, &types, NULL, args, n < MAX_ARGS ? n : MAX_ARGS};
+    struct java_table t = {env, types, NULL, args, n < MAX_ARGS ? n : MAX_ARGS};
     /* A deny reason that couldn't be read still denies. */
     const char *deny = deny_reason ? (deny_c ? deny_c : "writes are not allowed") : NULL;
     json = sd_script_action(name_c, push_args, &t, (int)t.count, deny);
   }
   free(name_c);
   free(deny_c);
-  release_types(env, &types);
   if (pending(env)) {
     free(json);
     return NULL;
@@ -237,11 +281,10 @@ JNIEXPORT jstring JNICALL FN(action)(JNIEnv *env, jobject thiz, jstring name, jo
 
 static jboolean load_table(JNIEnv *env, jobjectArray keys, jobjectArray values,
                            bool (*load)(sd_push_fn, void *)) {
-  struct java_types types;
-  if (!lookup_types(env, &types)) return JNI_FALSE;
-  struct java_table t = {env, &types, keys, values, pairs(env, keys, values)};
+  const struct java_types *types = java_types(env);
+  if (!types) return JNI_FALSE;
+  struct java_table t = {env, types, keys, values, pairs(env, keys, values)};
   bool ok = load(push_table, &t);
-  release_types(env, &types);
   return ok ? JNI_TRUE : JNI_FALSE;
 }
 
