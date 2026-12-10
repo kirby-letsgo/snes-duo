@@ -3,6 +3,7 @@ package com.kirbyletsgo.snesduo.controls
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_BUTTON_A
 import android.view.KeyEvent.KEYCODE_BUTTON_B
+import android.view.KeyEvent.KEYCODE_BUTTON_L1
 import android.view.KeyEvent.KEYCODE_BUTTON_L2
 import android.view.KeyEvent.KEYCODE_BUTTON_MODE
 import android.view.KeyEvent.KEYCODE_BUTTON_R1
@@ -11,6 +12,8 @@ import android.view.KeyEvent.KEYCODE_BUTTON_SELECT
 import android.view.KeyEvent.KEYCODE_BUTTON_THUMBL
 import android.view.KeyEvent.KEYCODE_BUTTON_X
 import android.view.KeyEvent.KEYCODE_BUTTON_Y
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import com.kirbyletsgo.snesduo.engine.SnesButtons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -28,8 +31,18 @@ class ControlSchemeTest {
         assertEquals(SnesButtons.X, default.gameBitFor(KEYCODE_BUTTON_Y))
         assertEquals(HotkeyAction.FAST_FORWARD, default.singleActionFor(KEYCODE_BUTTON_R2))
         assertEquals(HotkeyAction.REWIND, default.singleActionFor(KEYCODE_BUTTON_L2))
-        assertNull(default.hotkeyButton)
         assertEquals(GAME_BUTTONS.toSet(), default.buttons.keys)
+    }
+
+    @Test fun `default hotkeys are Select plus R1 and L1 to save and load, Left and Right to change slot`() {
+        assertEquals(KEYCODE_BUTTON_SELECT, default.hotkeyButton)
+        assertEquals(HotkeyAction.QUICK_SAVE, default.hotkeyActionFor(KEYCODE_BUTTON_R1))
+        assertEquals(HotkeyAction.QUICK_LOAD, default.hotkeyActionFor(KEYCODE_BUTTON_L1))
+        assertEquals(HotkeyAction.PREV_SLOT, default.hotkeyActionFor(KEYCODE_DPAD_LEFT))
+        assertEquals(HotkeyAction.NEXT_SLOT, default.hotkeyActionFor(KEYCODE_DPAD_RIGHT))
+        assertNull(default.actions[HotkeyAction.EXIT])
+        // Select is still the SNES Select button (a press without a combo reaches the game as a tap).
+        assertEquals(SnesButtons.SELECT, default.gameBitFor(KEYCODE_BUTTON_SELECT))
     }
 
     @Test fun `assigning a button another button uses swaps them`() {
@@ -144,7 +157,8 @@ class ControlSchemeTest {
         val custom = default.assignButton(SnesButtons.SELECT, KEYCODE_BUTTON_R2).done().scheme
             .setHotkeyButton(KEYCODE_BUTTON_MODE).done().scheme
         val reset = custom.withDefaultHotkeys()
-        assertNull(reset.hotkeyButton)
+        assertEquals(KEYCODE_BUTTON_SELECT, reset.hotkeyButton)
+        assertEquals(Binding.WithHotkey(KEYCODE_BUTTON_R1), reset.actions[HotkeyAction.QUICK_SAVE])
         assertNull(reset.actions[HotkeyAction.FAST_FORWARD]) // R2 is a game button now
         assertEquals(Binding.Single(KEYCODE_BUTTON_L2), reset.actions[HotkeyAction.REWIND])
     }
@@ -161,7 +175,8 @@ class ControlSchemeTest {
     @Test fun `a combo needs a hotkey button`() {
         assertEquals(
             Change.Refused(Refusal.NO_HOTKEY_BUTTON),
-            default.assignAction(HotkeyAction.QUICK_SAVE, Binding.WithHotkey(KEYCODE_BUTTON_R1))
+            default.setHotkeyButton(null).done().scheme
+                .assignAction(HotkeyAction.QUICK_SAVE, Binding.WithHotkey(KEYCODE_BUTTON_R1))
         )
     }
 }

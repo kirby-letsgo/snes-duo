@@ -46,8 +46,16 @@ class ControlSchemeCodecTest {
         assertEquals(KEYCODE_BUTTON_MODE, decoded.hotkeyButton)
     }
 
+    @Test fun `a stored scheme without a hotkey button keeps none (new defaults don't overwrite it)`() {
+        val old = default.setHotkeyButton(null) as Change.Done
+        val decoded = ControlSchemeCodec.decode(ControlSchemeCodec.encode(old.scheme))
+        assertNull(decoded.hotkeyButton)
+        assertEquals(old.scheme.actions, decoded.actions)
+        assertNull(decoded.actions[HotkeyAction.QUICK_SAVE])
+    }
+
     @Test fun `invalid actions are dropped`() {
-        val base = ControlSchemeCodec.encode(default.copy(actions = emptyMap()))
+        val base = ControlSchemeCodec.encode(default.copy(hotkeyButton = null, actions = emptyMap()))
         val actions = "a.QUICK_SAVE=s$KEYCODE_BUTTON_A;a.QUICK_LOAD=h$KEYCODE_BUTTON_R1;" +
             "a.EXIT=s$KEYCODE_BACK;a.NEXT_SLOT=x5"
         val text = "$base;$actions"
