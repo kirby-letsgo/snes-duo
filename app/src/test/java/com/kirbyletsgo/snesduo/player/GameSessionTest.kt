@@ -408,19 +408,77 @@ class GameSessionTest {
         assertEquals("new", srm.readText())
     }
 
-    @Test fun `a newer backup replaces the older one`() {
+    @Test fun `a newer backup replaces the older one after an ordinary in-game save`() {
         srm.writeText("first")
         bak.writeText("ancient")
-        val s = backupSession(written = "second")
+        var written = "restored"
+        val s = backupSession()
+        core.onFlush = { srm.writeText(written) }
         repeat(4) { s.runFrame(0) }
         core.sramDirty = true
         s.rewindStep()
         s.flushSramIfChanged()
         assertEquals("first", bak.readText())
+        written = "second" // the game saves on its own
+        core.sramDirty = true
+        s.flushSramIfChanged()
+        written = "restored again"
         core.sramDirty = true
         s.rewindStep()
         s.flushSramIfChanged()
         assertEquals("second", bak.readText())
+    }
+
+    @Test fun `loading another state while the save on disk is restored keeps the backup of the real save`() {
+        srm.writeText("P2") // the game's own latest save
+        var written = "P1"
+        val s = backupSession()
+        core.onFlush = { srm.writeText(written) }
+        StateSlots(statesDir).write(1, byteArrayOf(7, 8, 9), savedAt = 1L, coreStateSize = 3)
+        StateSlots(statesDir).write(2, byteArrayOf(4, 5, 6), savedAt = 1L, coreStateSize = 3)
+        core.sramDirty = true
+        s.execute(EmuCommand.LoadState(1))
+        s.flushSramIfChanged()
+        assertEquals("P2", bak.readText())
+        assertEquals("P1", srm.readText())
+        written = "P0"
+        core.sramDirty = true
+        s.execute(EmuCommand.LoadState(2))
+        s.flushSramIfChanged()
+        assertEquals("P2", bak.readText())
+        assertEquals("P0", srm.readText())
+    }
+
+    @Test fun `unloading while the save on disk is restored keeps the backup of the real save`() {
+        srm.writeText("P2")
+        val s = backupSession(written = "P1")
+        repeat(8) { s.runFrame(0) }
+        core.sramDirty = true
+        s.rewindStep()
+        s.flushSramIfChanged()
+        core.sramDirty = true
+        s.rewindStep()
+        s.prepareUnload()
+        assertEquals("P2", bak.readText())
+    }
+
+    @Test fun `a failed flush of restored RAM still counts as restored once it is written`() {
+        srm.writeText("P2")
+        var written = "P1"
+        val s = backupSession()
+        core.onFlush = { if (core.flushOk) srm.writeText(written) }
+        repeat(8) { s.runFrame(0) }
+        core.sramDirty = true
+        s.rewindStep()
+        core.flushOk = false
+        s.flushSramIfChanged() // backs up P2, then the write fails
+        core.flushOk = true
+        s.flushSramIfChanged() // the retry writes P1
+        written = "P0"
+        core.sramDirty = true
+        s.rewindStep()
+        s.flushSramIfChanged()
+        assertEquals("P2", bak.readText())
     }
 
     @Test fun `unloading after a rewind that changed the battery RAM backs up first`() {
