@@ -148,6 +148,52 @@ static void test_state_size_includes_pad_trailer_and_legacy_states_load(void) {
   sd_core_unload();
 }
 
+static void put_u32le(uint8_t *p, uint32_t v) {
+  for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i));
+}
+
+/* A file state must be a synchronized bsnes state of exactly our size. bsnes trusts the blob's
+ * synchronize flag: an unsynchronized header sized like the in-process state would make it copy
+ * thread stacks from past the end of the buffer over the live coroutines. */
+static void test_crafted_state_headers_are_refused(void) {
+  CHECK(sd_core_load(smp_rom_path, save_dir));
+  for (int frame = 0; frame < 10; frame++) run_frame(frame);
+  size_t size = sd_core_state_size();
+  size_t core = size - sd_pad_state_size();
+  size_t fast = sd_bsnes_fast_state_size();
+  uint8_t *good = malloc(size);
+  uint8_t *bad = malloc(size);
+  CHECK(good && bad);
+  if (good && bad) {
+    CHECK(sd_core_state_save(good, size));
+    CHECK(fast != core);
+
+    memcpy(bad, good, size); /* unsynchronized, sized like the in-process state */
+    put_u32le(bad + 4, (uint32_t)fast);
+    bad[536] = 0;
+    CHECK(!sd_core_state_load(bad, size));
+    CHECK(!sd_core_state_load(bad, core));
+
+    memcpy(bad, good, size); /* unsynchronized flag alone */
+    bad[536] = 0;
+    CHECK(!sd_core_state_load(bad, size));
+
+    memcpy(bad, good, size); /* wrong signature */
+    bad[0] ^= 0xFF;
+    CHECK(!sd_core_state_load(bad, size));
+
+    memcpy(bad, good, size); /* wrong size field */
+    put_u32le(bad + 4, (uint32_t)core + 1);
+    CHECK(!sd_core_state_load(bad, size));
+
+    CHECK(sd_core_state_load(good, size)); /* still loads real states afterwards */
+    run_frame(10);
+  }
+  free(good);
+  free(bad);
+  sd_core_unload();
+}
+
 int main(int argc, char **argv) {
   if (argc < 2) {
     fprintf(stderr, "usage: test_savestate <tmpdir>\n");
@@ -164,6 +210,7 @@ int main(int argc, char **argv) {
   }
 
   test_state_size_includes_pad_trailer_and_legacy_states_load();
+  test_crafted_state_headers_are_refused();
   test_cpu_smp_handshake_survives_save_load_every_frame();
   test_manual_pad_read_survives_save_load_every_frame();
   TEST_EXIT("savestate");

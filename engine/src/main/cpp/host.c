@@ -464,11 +464,36 @@ bool sd_core_state_save(void *buf, size_t size) {
   return true;
 }
 
+/* System::serialize's header (sfc/system/serialization.cpp): u32 signature, u32 size, char[16]
+ * version, char[512] description, then the bool synchronize, all little-endian. */
+#define SD_STATE_SIGNATURE 0x31545342u
+#define SD_STATE_SIZE_AT 4
+#define SD_STATE_SYNCHRONIZE_AT (4 + 4 + 16 + 512)
+
+static uint32_t read_u32le(const uint8_t *p) {
+  return (uint32_t)p[0] | (uint32_t)p[1] << 8u | (uint32_t)p[2] << 16u | (uint32_t)p[3] << 24u;
+}
+
+/* System::unserialize trusts the blob's own synchronize flag and picks the expected size by it,
+ * so a crafted unsynchronized header (size == the in-process state size) would make it read
+ * thread stacks past our g_core_state_size buffer and overwrite live coroutines. States from
+ * outside the process must be synchronized ones of exactly our size. */
+static bool core_state_header_ok(const uint8_t *blob) {
+  if (g_core_state_size <= SD_STATE_SYNCHRONIZE_AT) return false;
+  return read_u32le(blob) == SD_STATE_SIGNATURE &&
+         read_u32le(blob + SD_STATE_SIZE_AT) == g_core_state_size &&
+         blob[SD_STATE_SYNCHRONIZE_AT] == 1;
+}
+
 /* Exactly sd_core_state_size() bytes, or a state saved before the gamepad trailer existed
  * (exactly the bsnes part); the latter loads with the freshly reconnected pads bsnes leaves. */
 bool sd_core_state_load(const void *buf, size_t size) {
   if (!g_loaded || g_state_size == 0) return false;
   if (size != g_state_size && size != g_core_state_size) return false;
+  if (!core_state_header_ok(buf)) {
+    log_cb(RETRO_LOG_ERROR, "state: not a synchronized bsnes state of this size; refused\n");
+    return false;
+  }
   if (!retro_unserialize(buf, g_core_state_size)) return false;
   if (size == g_state_size) sd_pad_state_load((const uint8_t *)buf + g_core_state_size);
   /* retro_unserialize ran System::power(), which rebuilt every thread: the history's in-process
@@ -495,13 +520,18 @@ bool sd_core_rewind_configure(size_t budget) {
   return true;
 }
 
+/* Pushes bsnes's buffer straight into the ring, with the pad trailer as the second piece. */
+static void push_rewind_state(const void *state, void *ctx) {
+  (void)ctx;
+  /* serialize(false) keeps the live controller devices out of the state, like retro_serialize. */
+  uint8_t *pads = g_rewind_state + g_fast_state_size;
+  sd_pad_state_save(pads);
+  sd_rewind_push_parts(g_rewind, state, g_fast_state_size, pads);
+}
+
 bool sd_core_rewind_capture(void) {
   if (!g_rewind) return false;
-  if (!sd_bsnes_fast_state_save(g_rewind_state, g_fast_state_size)) return false;
-  /* serialize(false) keeps the live controller devices out of the state, like retro_serialize. */
-  sd_pad_state_save(g_rewind_state + g_fast_state_size);
-  sd_rewind_push(g_rewind, g_rewind_state);
-  return true;
+  return sd_bsnes_fast_state_visit(g_fast_state_size, push_rewind_state, NULL);
 }
 
 bool sd_core_rewind_step(void) {

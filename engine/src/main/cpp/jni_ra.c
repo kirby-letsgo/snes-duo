@@ -8,6 +8,7 @@
  * Every thread that calls in is a Java thread (the emulation thread, the "retroachievements"
  * executor), so callbacks find their JNIEnv with GetEnv. */
 #include <jni.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -130,23 +131,48 @@ static void on_log(void *ctx, const char *message) {
   drop(env, m);
 }
 
+/* Resolves the listener's methods and pins it with a global ref, once per process. Under
+ * g_init_lock so concurrent first calls can't both create (and leak) a global ref. The callbacks
+ * read these without the lock: they only run inside sd_ra calls, which start after this returned
+ * (sd_ra's own lock orders the writes before them), and the values never change again. */
+static pthread_mutex_t g_init_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static bool bind_listener(JNIEnv *env, jobject listener) {
+  pthread_mutex_lock(&g_init_lock);
+  bool ok = g_listener != NULL;
+  if (!ok) {
+    jclass cls = (*env)->GetObjectClass(env, listener);
+    jmethodID on_request = NULL, on_event = NULL, on_log = NULL;
+    if (cls) {
+      on_request = (*env)->GetMethodID(
+          env, cls, "onRequest", "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z");
+      if (on_request)
+        on_event = (*env)->GetMethodID(
+            env, cls, "onEvent", "(IIIILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+      if (on_event) on_log = (*env)->GetMethodID(env, cls, "onLog", "(Ljava/lang/String;)V");
+      (*env)->DeleteLocalRef(env, cls);
+    }
+    JavaVM *vm = NULL;
+    /* No on_log: NoSuchMethodError pending. */
+    if (on_log && (*env)->GetJavaVM(env, &vm) == JNI_OK) {
+      jobject ref = (*env)->NewGlobalRef(env, listener);
+      if (ref) {
+        g_vm = vm;
+        g_on_request = on_request;
+        g_on_event = on_event;
+        g_on_log = on_log;
+        g_listener = ref;
+        ok = true;
+      }
+    }
+  }
+  pthread_mutex_unlock(&g_init_lock);
+  return ok;
+}
+
 JNIEXPORT jboolean JNICALL FN(init)(JNIEnv *env, jobject thiz, jobject listener) {
   (void)thiz;
-  if (!g_listener) {
-    jclass cls = (*env)->GetObjectClass(env, listener);
-    if (!cls) return JNI_FALSE;
-    g_on_request = (*env)->GetMethodID(
-        env, cls, "onRequest", "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z");
-    if (g_on_request)
-      g_on_event = (*env)->GetMethodID(
-          env, cls, "onEvent", "(IIIILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
-    if (g_on_event) g_on_log = (*env)->GetMethodID(env, cls, "onLog", "(Ljava/lang/String;)V");
-    (*env)->DeleteLocalRef(env, cls);
-    if (!g_on_log) return JNI_FALSE; /* NoSuchMethodError pending */
-    if ((*env)->GetJavaVM(env, &g_vm) != JNI_OK) return JNI_FALSE;
-    g_listener = (*env)->NewGlobalRef(env, listener);
-    if (!g_listener) return JNI_FALSE;
-  }
+  if (!bind_listener(env, listener)) return JNI_FALSE;
   struct sd_ra_callbacks callbacks = {NULL, on_request, on_event, on_log, SD_RA_LOG_WARN, NULL};
   return sd_ra_init(&callbacks, sd_mem) ? JNI_TRUE : JNI_FALSE;
 }

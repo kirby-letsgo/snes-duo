@@ -120,14 +120,26 @@ void sd_rewind_destroy(sd_rewind *r) {
 }
 
 void sd_rewind_push(sd_rewind *r, const uint8_t *state) {
+  sd_rewind_push_parts(r, state, r->state_size, NULL);
+}
+
+void sd_rewind_push_parts(sd_rewind *r, const uint8_t *first, size_t first_len,
+                          const uint8_t *rest) {
+  if (first_len > r->state_size) return;
+  size_t rest_len = r->state_size - first_len;
   if (!r->has_head) {
-    memcpy(r->head, state, r->state_size);
+    memcpy(r->head, first, first_len);
+    if (rest_len) memcpy(r->head + first_len, rest, rest_len);
     r->has_head = true;
     return;
   }
   /* The delta that turns the new head back into the current one. */
-  xor_bytes(r->delta, state, r->head, r->state_size);
-  memcpy(r->head, state, r->state_size);
+  xor_bytes(r->delta, first, r->head, first_len);
+  memcpy(r->head, first, first_len);
+  if (rest_len) {
+    xor_bytes(r->delta + first_len, rest, r->head + first_len, rest_len);
+    memcpy(r->head + first_len, rest, rest_len);
+  }
   int packed = LZ4_compress_default((const char *)r->delta, (char *)r->packed, (int)r->state_size,
                                     (int)r->packed_cap);
   if (packed <= 0 || (size_t)packed > r->cap) {

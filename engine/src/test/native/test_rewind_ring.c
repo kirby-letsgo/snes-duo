@@ -209,6 +209,34 @@ static void test_many_small_snapshots(void) {
   sd_rewind_destroy(r);
 }
 
+/* A snapshot pushed in two pieces (split anywhere, including at either end) round-trips like a
+ * whole one. */
+static void test_push_parts_matches_push(void) {
+  static uint8_t state[STATE];
+  static uint8_t pad[STATE];
+  static uint8_t out[STATE];
+  const size_t splits[] = {0, 1, 7, STATE / 2, STATE - 12, STATE};
+  for (size_t s = 0; s < sizeof splits / sizeof splits[0]; s++) {
+    size_t split = splits[s];
+    sd_rewind *r = sd_rewind_create(STATE, 1024 * 1024);
+    CHECK(r != NULL);
+    for (int k = 0; k < 10; k++) {
+      make_state(state, k, 8);
+      memcpy(pad, state + split, STATE - split); /* the second piece lives elsewhere */
+      sd_rewind_push_parts(r, state, split, pad);
+    }
+    CHECK(sd_rewind_count(r) == 10);
+    for (int k = 9; k >= 0; k--) {
+      CHECK(sd_rewind_pop(r, out));
+      make_state(state, k, 8);
+      CHECK(memcmp(out, state, STATE) == 0);
+    }
+    sd_rewind_push_parts(r, state, STATE + 1, pad); /* too long: ignored */
+    CHECK(sd_rewind_count(r) == 0);
+    sd_rewind_destroy(r);
+  }
+}
+
 int main(void) {
   test_create_rejects_zero_sizes();
   test_empty_ring();
@@ -219,5 +247,6 @@ int main(void) {
   test_delta_larger_than_budget_keeps_only_newest();
   test_clear_empties();
   test_many_small_snapshots();
+  test_push_parts_matches_push();
   TEST_EXIT("rewind_ring");
 }
