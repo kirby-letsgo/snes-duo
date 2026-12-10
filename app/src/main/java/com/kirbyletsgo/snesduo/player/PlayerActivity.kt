@@ -35,6 +35,7 @@ import com.kirbyletsgo.snesduo.graph
 import com.kirbyletsgo.snesduo.launch.LaunchTarget
 import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.packs.CompanionGame
+import com.kirbyletsgo.snesduo.packs.PACK_NONE
 import com.kirbyletsgo.snesduo.player.companion.CompanionInput
 import com.kirbyletsgo.snesduo.player.companion.CompanionSession
 import com.kirbyletsgo.snesduo.player.companion.ConsentDialog
@@ -59,6 +60,9 @@ import com.kirbyletsgo.snesduo.settings.GlobalSettings
 import com.kirbyletsgo.snesduo.settings.VideoSettings
 import com.kirbyletsgo.snesduo.ui.ControllerNav
 import com.kirbyletsgo.snesduo.ui.achievements.AchievementOverlay
+import com.kirbyletsgo.snesduo.ui.library.shelf.NoPackShelf
+import com.kirbyletsgo.snesduo.ui.library.shelf.ShelfDetails
+import com.kirbyletsgo.snesduo.ui.library.shelf.ShelfDetailsLoader
 import com.kirbyletsgo.snesduo.ui.library.shelf.ShowsGame
 import java.io.File
 import java.text.DateFormat
@@ -259,6 +263,7 @@ class PlayerActivity :
             consent
         )
         companion = session
+        libraryGame?.let { game -> session.noPackScreen = { NoPackShelf(game) { shelfDetails(game) } } }
         emu = EmuThread(
             romPath,
             saveDir,
@@ -277,7 +282,14 @@ class PlayerActivity :
         session.start(companionGame, started = isStarted()) // settings may finish loading in the background
     }
 
-    private fun isStarted() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    /** The save times the no-pack companion screen shows; null if they can't be read. */
+    private suspend fun shelfDetails(game: GameEntity): ShelfDetails? = withContext(Dispatchers.IO) {
+        runCatching { ShelfDetailsLoader(graph.savesRoot, graph.packs).load(game, PACK_NONE) }
+            .onFailure { Log.w(TAG, "Couldn't read the save times", it) }
+            .getOrNull()
+    }
+
+    private fun isStarted() =lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     private inner class Events(private val sessions: PlayerSessions, private val token: Long) : EmuEvents {
         override fun onFrame() {

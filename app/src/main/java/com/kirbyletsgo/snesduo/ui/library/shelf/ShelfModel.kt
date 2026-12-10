@@ -43,6 +43,9 @@ class ShelfUi {
     var selection: LibraryItem? by mutableStateOf(null)
     var details: ShelfDetails? by mutableStateOf(null)
 
+    /** True while the library has no games to show (no folders, or none with games): the shelf says how to add one. */
+    var emptyLibrary: Boolean by mutableStateOf(false)
+
     /** True while a shelf window is on the second screen: the library's taps then select first. */
     var onScreen: Boolean by mutableStateOf(false)
 

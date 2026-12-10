@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.compose.runtime.Composable
 import com.kirbyletsgo.snesduo.companion.CompanionController
 import com.kirbyletsgo.snesduo.companion.JsonTree
 import com.kirbyletsgo.snesduo.companion.PackStyles
@@ -19,6 +20,7 @@ import com.kirbyletsgo.snesduo.packs.PackChoiceRows
 import com.kirbyletsgo.snesduo.packs.PackLibrary
 import com.kirbyletsgo.snesduo.packs.PreparedPack
 import com.kirbyletsgo.snesduo.settings.ConsentStore
+import com.kirbyletsgo.snesduo.ui.library.shelf.ShelfTexts
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -100,6 +102,9 @@ class CompanionSession(
         windows = CompanionWindows(activity, controller, input, onAvailable = ::onAvailable).also { it.open(started) }
     }
 
+    /** What the companion screen shows when the game has no pack; set before [start]. Null: a short card. */
+    var noPackScreen: (@Composable () -> Unit)? = null
+
     /** True while the companion has a window on screen. */
     val isShowing: Boolean get() = windows?.isShowing == true
 
@@ -140,10 +145,14 @@ class CompanionSession(
             }
             if (synchronized(copyLock) { closed }) return@launch
             when (result) {
-                PreparedPack.None -> controller.showMessage(
-                    "No companion pack",
-                    "In the library: ⋮ (or Y › Game settings) › Companion pack."
-                )
+                PreparedPack.None -> {
+                    val screen = noPackScreen
+                    if (screen != null) {
+                        controller.showHost(screen)
+                    } else {
+                        controller.showMessage("No companion pack", ShelfTexts.NO_PACK_HINT)
+                    }
+                }
                 is PreparedPack.Problem -> controller.showProblem(result.packName, result.problem)
                 is PreparedPack.Ready -> {
                     controller.showPack(result.pack)

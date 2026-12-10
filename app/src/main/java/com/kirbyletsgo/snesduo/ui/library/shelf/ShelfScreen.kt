@@ -74,6 +74,9 @@ class ShelfActions(
  * pack [chooser] with the clock in its hint row. Laid out for 640×480 dp (RP Duo) down to about 472×411 dp (Thor);
  * every text is 14sp or larger. Nothing here takes focus (the window can't): the controller's position is drawn as a
  * highlight.
+ *
+ * With no [selection], [emptyLibrary] says to add a ROM folder rather than pick a game. [packNote] replaces the pack
+ * line with a plain note (in a game with no companion pack, where X belongs to the game).
  */
 @Composable
 fun ShelfScreen(
@@ -81,7 +84,9 @@ fun ShelfScreen(
     details: ShelfDetails?,
     clock: ShelfClock,
     actions: ShelfActions,
-    chooser: ChooserState? = null
+    chooser: ChooserState? = null,
+    emptyLibrary: Boolean = false,
+    packNote: String? = null
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (chooser != null) {
@@ -91,7 +96,19 @@ fun ShelfScreen(
                 ClockLine(clock, Modifier.align(Alignment.End))
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    GamePanel(selection, details, clock, actions.onPackStatus)
+                    when (selection) {
+                        null -> Message(
+                            ShelfTexts.NO_SELECTION_TITLE,
+                            if (emptyLibrary) ShelfTexts.EMPTY_LIBRARY_TEXT else ShelfTexts.NO_SELECTION_TEXT
+                        )
+                        is LibraryItem.Unreadable -> Message(selection.title, ShelfTexts.UNREADABLE_TEXT)
+                        is LibraryItem.Game -> GameDetails(selection, details, clock) {
+                            when (packNote) {
+                                null -> PackStatusRow(details?.pack, actions.onPackStatus)
+                                else -> PackNote(packNote)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -111,15 +128,6 @@ private fun ClockLine(clock: ShelfClock, modifier: Modifier = Modifier, withDate
         maxLines = 1,
         modifier = modifier
     )
-}
-
-@Composable
-private fun GamePanel(selection: LibraryItem?, details: ShelfDetails?, clock: ShelfClock, onPackStatus: () -> Unit) {
-    when (selection) {
-        null -> Message(ShelfTexts.NO_SELECTION_TITLE, ShelfTexts.NO_SELECTION_TEXT)
-        is LibraryItem.Unreadable -> Message(selection.title, ShelfTexts.UNREADABLE_TEXT)
-        is LibraryItem.Game -> GameDetails(selection, details, clock, onPackStatus)
-    }
 }
 
 @Composable
@@ -147,7 +155,12 @@ private fun Message(title: String, text: String) {
 }
 
 @Composable
-private fun GameDetails(item: LibraryItem.Game, details: ShelfDetails?, clock: ShelfClock, onPackStatus: () -> Unit) {
+private fun GameDetails(
+    item: LibraryItem.Game,
+    details: ShelfDetails?,
+    clock: ShelfClock,
+    packLine: @Composable () -> Unit
+) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val coverWidth = if (maxWidth >= WideLayout) 200.dp else 150.dp
         Column(Modifier.fillMaxSize()) {
@@ -179,8 +192,25 @@ private fun GameDetails(item: LibraryItem.Game, details: ShelfDetails?, clock: S
                 }
             }
             Spacer(Modifier.height(12.dp))
-            PackStatusRow(details?.pack, onPackStatus)
+            packLine()
         }
+    }
+}
+
+/** A note in place of the pack line, in the same box but not tappable. */
+@Composable
+private fun PackNote(text: String) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+        )
     }
 }
 
@@ -408,7 +438,7 @@ private fun ChooserLine(
                 ChooserItem.Import -> Column(Modifier.weight(1f)) {
                     Text(IMPORT_PACK_LABEL, style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "Opens on the main screen",
+                        "Opens on the other screen",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant
                     )

@@ -64,7 +64,8 @@ class MainActivity :
             onSettings = { startActivity(Intent(this, SettingsActivity::class.java)) },
             onSelect = graph.shelf::select,
             onFolders = graph.shelf::closeChooser,
-            onCover = { startActivity(CoverActivity.intent(this, it.crc32)) }
+            onCover = { startActivity(CoverActivity.intent(this, it.crc32)) },
+            onLibraryEmpty = { graph.shelf.ui.emptyLibrary = it }
         )
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {

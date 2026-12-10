@@ -9,7 +9,7 @@ import com.kirbyletsgo.snesduo.packs.PackChoiceRows
 sealed interface ChooserItem {
     data class Choice(val row: PackChoiceRow) : ChooserItem
 
-    /** "Import pack (.zip)…": opens the import on the main screen. */
+    /** "Import pack (.zip)…": opens the import on the other screen. */
     data object Import : ChooserItem
 }
 

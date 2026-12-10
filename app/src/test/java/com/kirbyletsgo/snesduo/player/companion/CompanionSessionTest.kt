@@ -256,6 +256,16 @@ class CompanionSessionTest {
         assertTrue(host.log.isEmpty())
     }
 
+    @Test fun `a game without a pack shows the host's no-pack screen when it has one`() {
+        ShadowDisplayManager.addDisplay("w480dp-h640dp")
+        session.noPackScreen = {}
+        session.start(demo.copy(crc32 = 1L))
+        idle()
+        frames(1L..10L)
+        assertTrue(session.controller.content is CompanionController.Content.Host)
+        assertTrue(host.log.isEmpty())
+    }
+
     @Test fun `started in the background, it opens and prepares only once the game starts`() {
         ShadowDisplayManager.addDisplay("w480dp-h640dp")
         session.start(demo, started = false)

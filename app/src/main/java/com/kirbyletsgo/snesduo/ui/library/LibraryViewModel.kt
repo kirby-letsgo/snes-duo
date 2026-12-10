@@ -36,7 +36,10 @@ class LibraryActions(
     val onFolders: () -> Unit = {},
 
     /** ⋮ › Cover: the game's cover page. */
-    val onCover: (GameEntity) -> Unit = {}
+    val onCover: (GameEntity) -> Unit = {},
+
+    /** Whether the library has no games to show (the second screen then says to add a ROM folder). */
+    val onLibraryEmpty: (Boolean) -> Unit = {}
 )
 
 data class LibraryUiState(

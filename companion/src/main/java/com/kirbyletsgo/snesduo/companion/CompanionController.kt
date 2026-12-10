@@ -31,6 +31,9 @@ class CompanionController(private val builtIn: Stylesheet) {
         class Pack(val pack: LoadedPack, val tree: CompanionTree, val platform: AndroidCompanionPlatform) : Content
 
         data class Problem(val packName: String, val problem: PackProblem) : Content
+
+        /** The host's own screen (e.g. the game's details when it has no pack); it draws everything itself. */
+        class Host(val content: @Composable () -> Unit) : Content
     }
 
     var content: Content by mutableStateOf(Content.Message("No companion pack", "Pick one in the game's ⋮ menu."))
@@ -81,6 +84,14 @@ class CompanionController(private val builtIn: Stylesheet) {
         notice = null
         scriptFailure = null
         content = Content.Message(title, body)
+    }
+
+    /** Shows the host's own [content] instead of a pack or message. */
+    fun showHost(content: @Composable () -> Unit) {
+        isEditingText = false
+        notice = null
+        scriptFailure = null
+        this.content = Content.Host(content)
     }
 
     fun showProblem(packName: String, problem: PackProblem) {
@@ -158,6 +169,7 @@ class CompanionController(private val builtIn: Stylesheet) {
                     PackProblemCard(c.packName, c.problem, Modifier.align(Alignment.Center).then(cardModifier))
                 is Content.Message ->
                     CompanionCard(c.title, listOf(c.body), Modifier.align(Alignment.Center).then(cardModifier))
+                is Content.Host -> c.content()
             }
         }
     }

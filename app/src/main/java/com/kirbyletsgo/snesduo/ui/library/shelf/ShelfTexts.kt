@@ -9,8 +9,15 @@ import java.time.format.DateTimeFormatter
 /** The shelf's texts, pure. */
 object ShelfTexts {
     const val NO_SELECTION_TITLE = "SNES Duo"
-    const val NO_SELECTION_TEXT = "Pick a game on the main screen."
-    const val UNREADABLE_TEXT = "This file can't be played. Select it on the main screen to see why."
+    const val NO_SELECTION_TEXT = "Pick a game on the other screen."
+    const val EMPTY_LIBRARY_TEXT = "Add a ROM folder on the other screen."
+
+    /** How to get a pack, on the companion screen of a running game without one. */
+    const val NO_PACK_HINT = "To pick one: in the library, select this game and press X (or ⋮ › Companion pack)."
+
+    /** The pack line's place on that screen. */
+    const val NO_PACK_IN_GAME = "No companion pack. $NO_PACK_HINT"
+    const val UNREADABLE_TEXT = "This file can't be played. Select it on the other screen to see why."
 
     fun pack(status: PackStatus?): String = when (status) {
         null -> "Pack: …"

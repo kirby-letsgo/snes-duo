@@ -207,6 +207,8 @@ private fun LibraryContent(
 ) {
     val showsGrid = state.loaded && state.folders.isNotEmpty() && state.items.isNotEmpty()
     if (!showsGrid) LaunchedEffect(Unit) { actions.onSelect(null) }
+    val empty = state.loaded && state.items.isEmpty() && (state.folders.isEmpty() || !state.scanning)
+    LaunchedEffect(empty) { actions.onLibraryEmpty(empty) }
     when {
         !state.loaded -> Unit
         state.folders.isEmpty() -> EmptyLibrary(
