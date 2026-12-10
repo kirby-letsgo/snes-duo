@@ -70,6 +70,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.kirbyletsgo.snesduo.library.db.GameEntity
 import com.kirbyletsgo.snesduo.library.db.ScanErrorEntity
 import com.kirbyletsgo.snesduo.player.RunningGame
+import com.kirbyletsgo.snesduo.player.menu.MenuLabels
 import com.kirbyletsgo.snesduo.ui.ButtonHint
 import com.kirbyletsgo.snesduo.ui.ControllerDialog
 import com.kirbyletsgo.snesduo.ui.DialogButton
@@ -527,8 +528,7 @@ fun SwitchGameDialog(current: RunningGame, next: GameEntity, onConfirm: () -> Un
         onDismiss = onDismiss
     ) {
         Text(
-            "${current.title} is still running. Its battery save is written when it quits; " +
-                "progress since your last in-game save or save state is lost.",
+            "${current.title} is still running. ${MenuLabels.QUIT_WARNING}",
             style = MaterialTheme.typography.bodyLarge
         )
     }
