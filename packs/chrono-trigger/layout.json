@@ -3,12 +3,12 @@
   "children": [
     { "type": "column", "class": "win waiting", "visibleIf": "$waiting", "children": [
       { "type": "text", "class": "big", "text": "Chrono Trigger" },
-      { "type": "text", "class": "dim", "text": "Your party appears once a game is loaded." }
+      { "type": "text", "class": "dim", "text": "Load a game to see your party." }
     ]},
     { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "party", "pages": [
       { "name": "party", "child": { "type": "column", "class": "page", "children": [
         { "type": "row", "class": "head", "children": [
-          { "type": "text", "class": "win place", "text": "{place} · {time}?" },
+          { "type": "text", "class": "win place", "text": "{where}" },
           { "type": "text", "class": "win gold", "text": "G {gold}" }
         ]},
         { "type": "list", "class": "members", "items": "$party", "key": "id", "template":
@@ -29,11 +29,11 @@
           ]}
         },
         { "type": "row", "class": "win reserve", "visibleIf": "$hasReserve", "children": [
-          { "type": "text", "class": "dim", "text": "Reserve ?" },
+          { "type": "text", "class": "dim", "text": "Reserve" },
           { "type": "list", "class": "reserve-list", "items": "$reserve", "key": "id", "template":
-            { "type": "text", "text": "{name} Lv {level}" } },
-          { "type": "text", "class": "dim small hint", "text": "Battle opens by itself" }
-        ]}
+            { "type": "text", "text": "{name} Lv {level}" } }
+        ]},
+        { "type": "text", "class": "dim small hint", "text": "The Battle page opens when a fight starts." }
       ]}},
       { "name": "battle", "child": { "type": "column", "class": "page", "children": [
         { "type": "text", "class": "caption", "text": "Party" },

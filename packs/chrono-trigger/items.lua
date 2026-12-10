@@ -1,5 +1,5 @@
 -- Item names for the Chrono Trigger pack. Only ids the RAM-map run saw on screen are named; the rest show their
--- kind and id (the full name table is game text and isn't copied here).
+-- kind only, such as "Weapon" (the full name table is game text and isn't copied here).
 local Items = {}
 
 local NAMES = {
@@ -16,9 +16,9 @@ function Items.name(id)
   if id == 0 then return "-" end
   if NAMES[id] then return NAMES[id] end
   for _, k in ipairs(KINDS) do
-    if id >= k[1] and id <= k[2] then return string.format("%s %02X", k[3], id) end
+    if id >= k[1] and id <= k[2] then return k[3] end
   end
-  return string.format("Item %02X", id)
+  return "Item"
 end
 
 return Items
