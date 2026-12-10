@@ -24,7 +24,7 @@
               { "type": "text", "class": "initial", "text": "{initial}" } ] },
             { "type": "column", "class": "grow card", "children": [
               { "type": "row", "class": "name-row", "children": [
-                { "type": "text", "class": "name", "text": "{name} {note}" },
+                { "type": "text", "class": "name", "text": "{name}" },
                 { "type": "text", "class": "mid", "text": "Lv {level}" }
               ]},
               { "type": "row", "class": "hp-row", "children": [
@@ -58,8 +58,7 @@
         { "type": "column", "class": "win", "children": [
           { "type": "text", "class": "mid", "text": "WEAPON {weapon}" },
           { "type": "text", "class": "mid", "text": "ARMOR {armor}" },
-          { "type": "text", "class": "mid", "text": "ACCESSORY {accessory}" },
-          { "type": "text", "class": "pale", "text": "Item names aren't bundled; ids shown." }
+          { "type": "text", "class": "mid", "text": "ACCESSORY {accessory}" }
         ]}
       ]}}
     ]},
