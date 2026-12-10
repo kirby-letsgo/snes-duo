@@ -1,6 +1,6 @@
 {
   "screen": "play", "ready": true, "waiting": false, "tab": { "status": true },
   "hp": 13, "enemy": 9, "bossHp": 288, "arena": false, "hearts": 37, "lives": "03",
-  "whipLevel": 2, "whipName": "CHAIN", "shot": "III ?", "sub": "CROSS", "subIcon": "atlas:icons#cross",
+  "whipLevel": 2, "whipName": "CHAIN", "shot": "III", "sub": "CROSS", "subIcon": "atlas:icons#cross",
   "time": 412, "score": "000012400", "stage": "3-2"
 }

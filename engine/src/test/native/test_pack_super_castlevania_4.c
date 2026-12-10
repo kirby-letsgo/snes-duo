@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
   CHECK_PATH(j, "lives", "03");
   CHECK_PATH(j, "whipLevel", "2");
   CHECK_PATH(j, "whipName", "CHAIN");
-  CHECK_PATH(j, "shot", "III ?");
+  CHECK_PATH(j, "shot", "III");
   CHECK_PATH(j, "sub", "CROSS");
   CHECK_PATH(j, "subIcon", "atlas:icons#cross");
   CHECK_PATH(j, "time", "412");
@@ -73,6 +73,32 @@ int main(int argc, char **argv) {
   CHECK_LEN(fx_tick(6), "ui", -1);
   pf_w8(0x7E00B8, 0);
   CHECK_LEN(fx_tick(7), "ui", -1);
+
+  /* Power-on noise: a nonzero mode alone isn't a game. Each implausible byte keeps the waiting card
+   * up, with the boss flag set, and switches no page. */
+  static const struct {
+    uint32_t addr;
+    unsigned value;
+  } NOISE[] = {{0x7E0070, 0x07}, {0x7E0070, 0x5A}, {0x7E13F4, 17},   {0x7E13F6, 0xC3},
+               {0x7E0092, 3},    {0x7E008E, 6},    {0x7E13F2, 0x4B}, {0x7E13F0, 0x0A},
+               {0x7E13F1, 0xF0}};
+  for (size_t i = 0; i < sizeof(NOISE) / sizeof(NOISE[0]); i++) {
+    CHECK(pf_load(argv[1], "super-castlevania-4", SD_CART_LOROM));
+    playing();
+    CHECK_PATH(fx_tick(8), "ready", "true"); /* the baseline is a plausible game */
+    pf_w8(0x7E00B8, 1);
+    pf_w8(NOISE[i].addr, NOISE[i].value);
+    j = fx_tick(9);
+    CHECK_PATH(j, "ready", "false");
+    CHECK_LEN(j, "ui", -1);
+  }
+  /* Every in-game mode from the research note is a game. */
+  static const unsigned MODES[] = {0x03, 0x04, 0x05, 0x06, 0x09, 0x0B};
+  for (size_t i = 0; i < sizeof(MODES) / sizeof(MODES[0]); i++) {
+    playing();
+    pf_w8(0x7E0070, MODES[i]);
+    CHECK_PATH(fx_tick(10), "ready", "true");
+  }
   sd_script_unload();
   TEST_EXIT("pack_super_castlevania_4");
 }
