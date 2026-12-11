@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
   CHECK_LEN(j, "gearShort", 6);
   CHECK_PATH(j, "gearShort[5].name", "SPEED");
   CHECK_PATH(j, "itemsFound", "3");
-  CHECK_PATH(j, "area", "BRINSTAR ?");
+  CHECK_PATH(j, "area", "BRINSTAR");
 
   static char map[4096];
   CHECK(pf_json_get(j, "map", map, sizeof(map)));
@@ -72,7 +72,7 @@ int main(int argc, char **argv) {
   CHECK(map[0] == '0');
 
   /* The same memory gives the same map string (it is cached between ticks). */
-  CHECK_PATH(fx_tick(2), "area", "BRINSTAR ?");
+  CHECK_PATH(fx_tick(2), "area", "BRINSTAR");
 
   /* Pausing follows the game's pause screen: the fade (0C) does nothing yet; the pause screen opens
    * on the map ($0727 = 0); R switches to equipment ($0727 = 1); unpausing returns to the page
@@ -110,13 +110,13 @@ int main(int argc, char **argv) {
   CHECK_PATH(j, "ready", "false");
   CHECK_LEN(j, "ui", -1);
 
-  /* Back in play: manual reserve (unverified) carries a "?", and moving Samus one cell right
+  /* Back in play: manual reserve, and moving Samus one cell right
    * rebuilds the cached map. */
   pf_w16(0x7E0998, 0x08);
   pf_w16(0x7E09C0, 2);
   pf_w16(0x7E0AF6, 0x0500);
   j = fx_tick(12);
-  CHECK_PATH(j, "reserve", "40/100 MANUAL ?");
+  CHECK_PATH(j, "reserve", "40/100 MANUAL");
   CHECK(pf_json_get(j, "map", map, sizeof(map)));
   CHECK(map[2 * 64 + 28] == '2' && map[2 * 64 + 27] != '2');
   pf_w16(0x7E0AF6, 0x0400);

@@ -14,13 +14,11 @@ local GEAR = {
 }
 -- The six rows the board's status page shows (indices into GEAR).
 local SHORT = { 1, 2, 3, 4, 7, 9 }
-local RESERVE = { [0] = "", "AUTO", "MANUAL ?" } -- 2 (manual) is unverified
+local RESERVE = { [0] = "", "AUTO", "MANUAL" } -- U: 2 (manual) is unverified
 
--- Only Crateria (0) and Ceres (6) were seen in the research run; the rest carry a "?".
+-- U: only Crateria (0) and Ceres (6) were seen in the research run; the others follow the game's area order.
 local function area_name(a)
-  local name = AREAS[a]
-  if not name then return "?" end
-  return (a == 0 or a == 6) and name or (name .. " ?")
+  return AREAS[a] or ""
 end
 
 local function u16(a) return mem.u16(a) or 0 end
