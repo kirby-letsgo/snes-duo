@@ -16,6 +16,16 @@ local BLOCKS = {
 
 local function u8(a) return mem.u8(a) or 0 end
 
+-- $0070 values seen in a running game (research note): 03/04 loading, 05 play, 06/0B next block, 09 stage clear.
+local MODES = { [0x03] = true, [0x04] = true, [0x05] = true, [0x06] = true, [0x09] = true, [0x0B] = true }
+
+-- WRAM holds power-on noise until the game clears it. A game is running only when the mode is a known in-game one,
+-- both HP bars are at most 16, the whip is 0-2, the subweapon 0-5, and hearts and timer are packed BCD.
+local function plausible(mode)
+  return MODES[mode] ~= nil and u8(0x7E13F4) <= 16 and u8(0x7E13F6) <= 16 and u8(0x7E0092) <= 2
+    and u8(0x7E008E) <= 5 and bcd.byte(u8(0x7E13F2)) ~= nil and bcd.read(0x7E13F0, 2) ~= nil
+end
+
 local function block(index)
   for _, b in ipairs(BLOCKS) do
     if index >= b[1] and index <= b[2] then return b[3] end
@@ -28,7 +38,7 @@ function update(ui)
   local page = ui.page or "status"
   local mode = u8(0x7E0070)
   local boss = u8(0x7E00B8) == 1
-  local ready = mode ~= 0
+  local ready = plausible(mode)
   local nav
   local e = edge("boss", ready and boss)
   if e == "rose" then nav = { navigate = "boss" } elseif e == "fell" and ready then nav = { back = true } end
@@ -56,9 +66,8 @@ function update(ui)
     hearts = bcd.byte(u8(0x7E13F2)) or 0,
     lives = string.format("%02d", math.max(0, u8(0x7E007C) - 1)),
     whipLevel = whip + 1, whipName = WHIPS[whip],
-    -- U: II/III only seen by poke; the "?" stays until a natural pickup is observed.
-    shot = SHOTS[u8(0x7E0090)] and SHOTS[u8(0x7E0090)] ~= "" and (SHOTS[u8(0x7E0090)] .. " ?") or "",
-    sub = SUBS[sub] or "?",
+    shot = SHOTS[u8(0x7E0090)] or "", -- U: II/III only seen by poke, never picked up in play
+    sub = SUBS[sub],
     subIcon = SUB_ICONS[sub] and ("atlas:icons#" .. SUB_ICONS[sub]) or "",
     time = bcd.read(0x7E13F0, 2) or 0,
     score = string.format("%09d", (bcd.read(0x7E1F40, 4) or 0) * 10),

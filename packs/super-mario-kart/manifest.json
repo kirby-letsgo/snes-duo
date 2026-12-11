@@ -1,7 +1,7 @@
 {
   "id": "super-mario-kart",
   "name": "Super Mario Kart",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "SNES Duo",
   "formatVersion": 3,
   "match": { "crc32": ["CD80DB86"], "title": ["SUPER MARIO KART"] },

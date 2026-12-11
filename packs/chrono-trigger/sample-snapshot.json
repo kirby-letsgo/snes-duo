@@ -1,13 +1,13 @@
 {
   "screen": "field", "ready": true, "waiting": false, "tab": { "party": true },
-  "gold": 1620, "place": "Gato's Clearing", "time": "1:42",
+  "gold": 1620, "place": "Gato's Clearing", "time": "1:42", "where": "Gato's Clearing · 1:42",
   "party": [
     { "id": 0, "name": "Crono", "level": 11, "hp": 205, "hpMax": 232, "mp": 18, "mpMax": 24, "next": 142,
       "helmet": "Hide Cap", "armor": "Hide Tunic", "weapon": "Iron Blade", "accessory": "Bandana" },
     { "id": 1, "name": "Marle", "level": 10, "hp": 121, "hpMax": 180, "mp": 29, "mpMax": 32, "next": 96,
-      "helmet": "Hide Cap", "armor": "Hide Tunic", "weapon": "Weapon 11", "accessory": "-" },
+      "helmet": "Hide Cap", "armor": "Hide Tunic", "weapon": "Weapon", "accessory": "-" },
     { "id": 2, "name": "Lucca", "level": 10, "hp": 64, "hpMax": 170, "mp": 12, "mpMax": 30, "next": 210,
-      "helmet": "Hide Cap", "armor": "Hide Tunic", "weapon": "Weapon 1F", "accessory": "-" }
+      "helmet": "Hide Cap", "armor": "Hide Tunic", "weapon": "Weapon", "accessory": "-" }
   ],
   "reserve": [ { "id": 3, "name": "Robo", "level": 9 } ],
   "hasReserve": true,

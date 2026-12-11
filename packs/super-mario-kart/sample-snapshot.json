@@ -1,5 +1,5 @@
 {
-  "screen": "race", "ready": true, "waiting": false, "tab": { "race": true },
+  "screen": "race", "ready": true, "waiting": false, "zero": 0, "tab": { "race": true },
   "mode": "GRAND PRIX", "cc": "100cc", "cup": "MUSHROOM CUP", "round": "ROUND 2", "course": "DONUT PLAINS 1",
   "lives": "3", "place": "2", "suffix": "nd", "lap": "3/5", "finished": false, "coins": "07", "item": "GREEN SHELL",
   "time": "0'47\"10",

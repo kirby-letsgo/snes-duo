@@ -61,6 +61,9 @@ int main(int argc, char **argv) {
   CHECK_PATH(j, "gold", "1620");
   CHECK_PATH(j, "place", "Gato's Clearing");
   CHECK_PATH(j, "time", "1:42");
+  CHECK_PATH(j, "where", "Gato's Clearing · 1:42");
+  CHECK_LEN(j, "heroes", 0); /* not in a battle */
+  CHECK_LEN(j, "enemies", 0);
   CHECK_LEN(j, "party", 2);
   CHECK_PATH(j, "party[0].name", "Crono");
   CHECK_PATH(j, "party[0].level", "11");
@@ -69,7 +72,7 @@ int main(int argc, char **argv) {
   CHECK_PATH(j, "party[0].mpMax", "24");
   CHECK_PATH(j, "party[0].next", "142");
   CHECK_PATH(j, "party[0].weapon", "Iron Blade");
-  CHECK_PATH(j, "party[0].accessory", "Accessory 9A");
+  CHECK_PATH(j, "party[0].accessory", "Accessory");
   CHECK_PATH(j, "party[1].name", "Marle");
   CHECK_LEN(j, "reserve", 1);
   CHECK_PATH(j, "reserve[0].name", "Robo");
@@ -114,6 +117,16 @@ int main(int argc, char **argv) {
   pf_w8(0x7E0117, 0x00);
   j = fx_tick(4);
   CHECK_PATH(j, "ui.back", "true");
+  /* The blocks still hold the fight, but nothing is listed after it (or on the overworld). */
+  CHECK_LEN(j, "heroes", 0);
+  CHECK_LEN(j, "enemies", 0);
+  pf_w8(0x7E0117, 0x80);
+  CHECK_LEN(fx_tick(4), "enemies", 0);
+  pf_w8(0x7E0117, 0x00);
+  /* An unnamed place shows the time alone, never a raw id. */
+  pf_w16(0x7E0100, 0x123);
+  CHECK_PATH(fx_tick(4), "where", "1:42");
+  pf_w16(0x7E0100, 0x006);
 
   /* A leader whose record isn't plausible (level 0: zeroed WRAM before a game is loaded) means no
    * game. */

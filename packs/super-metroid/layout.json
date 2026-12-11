@@ -3,7 +3,7 @@
   "children": [
     { "type": "column", "class": "panel waiting", "visibleIf": "$waiting", "children": [
       { "type": "text", "class": "big", "text": "SUPER METROID" },
-      { "type": "text", "class": "dim", "text": "STATUS APPEARS IN GAME" }
+      { "type": "text", "class": "dim", "text": "LOAD A FILE TO SEE YOUR STATUS" }
     ]},
     { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "status", "pages": [
       { "name": "status", "child": { "type": "column", "class": "page", "children": [
@@ -45,7 +45,7 @@
           { "type": "list", "class": "grid", "items": "$gear", "key": "name", "template":
             { "type": "text", "class": "row-item", "classIf": { "have": "$have", "on": "$on" }, "text": "{name}" } }
         ]},
-        { "type": "text", "class": "panel found", "text": "ITEMS FOUND {itemsFound} / 100 (?)" }
+        { "type": "text", "class": "panel found", "text": "ITEMS FOUND {itemsFound} / 100" }
       ]}},
       { "name": "map", "child": { "type": "column", "class": "page", "children": [
         { "type": "text", "class": "head", "text": "{area}" },

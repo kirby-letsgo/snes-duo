@@ -192,6 +192,20 @@ int main(int argc, char **argv) {
   CHECK_PATH(j, "newRecord", "true");
   CHECK_PATH(j, "recordRace", "1'30\\\"00");
   CHECK_PATH(j, "recordLap", "0'15\\\"00");
+  CHECK_PATH(j, "zero", "0"); /* the checkered strip's binding */
+
+  /* Records belong to a mode and class: 150cc and Time Trial on the same course have none yet. */
+  pf_w8(0x7E0030, 0x04);
+  j = fx_tick(frame++);
+  CHECK_PATH(j, "recordRace", "-'--\\\"--");
+  CHECK_LEN(j, "records", 0);
+  pf_w8(0x7E0030, 0x02);
+  pf_w8(0x7E002C, 0x04);
+  CHECK_LEN(fx_tick(frame++), "records", 0);
+  pf_w8(0x7E002C, 0x00);
+  j = fx_tick(frame++);
+  CHECK_PATH(j, "recordRace", "1'30\\\"00");
+  CHECK_LEN(j, "records", 1);
 
   /* Power-on noise (seen in the ROM smoke run): the race screen with an unknown mode, class or
    * course is no race, and switches no page. */

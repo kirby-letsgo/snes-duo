@@ -69,8 +69,23 @@ int main(int argc, char **argv) {
   j = fx_tick(2);
   CHECK_PATH(j, "time", "97");
   CHECK_PATH(j, "timeLow", "true");
-  CHECK_PATH(j, "levelName", "LEVEL 31");
+  CHECK_PATH(j, "levelName", "LEVEL 49"); /* decimal, never hex */
   CHECK_PATH(j, "reserveIcon", "");
+  CHECK_PATH(j, "player", "MARIO");
+  pf_w8(0x7E13BF, 0x15);
+  CHECK_PATH(fx_tick(2), "levelName", "DONUT PLAINS 1");
+
+  /* Luigi's turn: his own submap, score and bonus stars, and his name on the lives box. */
+  pf_w8(0x7E0DB3, 1);
+  pf_w8(0x7E1F12, 3);
+  pf_w24(0x7E0F37, 77);
+  pf_w8(0x7E0F49, 12);
+  j = fx_tick(2);
+  CHECK_PATH(j, "player", "LUIGI");
+  CHECK_PATH(j, "world", "FOREST OF ILLUSION");
+  CHECK_PATH(j, "score", "770");
+  CHECK_PATH(j, "bonus", "12");
+  pf_w8(0x7E0DB3, 0);
 
   /* Back on the map: the world page. */
   pf_w8(0x7E0100, 0x0E);

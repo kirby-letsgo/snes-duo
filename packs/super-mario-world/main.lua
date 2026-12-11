@@ -9,9 +9,14 @@ local SUBMAPS = {
   [0] = "MAIN MAP", "YOSHI'S ISLAND", "VANILLA DOME", "FOREST OF ILLUSION", "VALLEY OF BOWSER", "SPECIAL",
   "STAR WORLD",
 }
--- Only the translevels the research run identified on screen.
+-- Translevel ($13BF) names. $14 and $28-$2A were identified on screen in the research run; the others are the
+-- community level numbers (level $004-$009, $015, $101-$103) for Yoshi's Island and Donut Plains. Any other
+-- translevel shows as "LEVEL n" with n in decimal.
 local LEVELS = {
-  [0x14] = "YELLOW SWITCH PALACE", [0x28] = "YOSHI'S HOUSE", [0x29] = "YOSHI'S ISLAND 1", [0x2A] = "YOSHI'S ISLAND 2",
+  [0x04] = "DONUT GHOST HOUSE", [0x07] = "MORTON'S CASTLE", [0x08] = "GREEN SWITCH PALACE",
+  [0x09] = "DONUT PLAINS 2", [0x14] = "YELLOW SWITCH PALACE", [0x15] = "DONUT PLAINS 1",
+  [0x25] = "IGGY'S CASTLE", [0x26] = "YOSHI'S ISLAND 4", [0x27] = "YOSHI'S ISLAND 3", [0x28] = "YOSHI'S HOUSE",
+  [0x29] = "YOSHI'S ISLAND 1", [0x2A] = "YOSHI'S ISLAND 2",
 }
 local PALACES = {
   { name = "YELLOW", addr = 0x7E1F28 }, { name = "GREEN", addr = 0x7E1F27 },
@@ -69,14 +74,17 @@ function update(ui)
   for i, p in ipairs(PALACES) do palaces[i] = { name = p.name, on = u8(p.addr) ~= 0 } end
   local yoshi = u8(0x7E187A) ~= 0 and "RIDING" or (u8(0x7E0DC1) ~= 0 and "WITH YOU" or "-")
   local exits = u8(0x7E1F2E)
+  -- $0DB3: 0 Mario, 1 Luigi (U: only 0 seen). Luigi's submap, score and bonus stars are his own copies.
+  local luigi = u8(0x7E0DB3) == 1
   return {
     screen = screen, ready = true, waiting = false, tab = { [page] = true },
-    world = SUBMAPS[u8(0x7E1F11)] or "?",
-    levelName = LEVELS[level] or string.format("LEVEL %02X", level),
+    player = luigi and "LUIGI" or "MARIO",
+    world = SUBMAPS[u8(luigi and 0x7E1F12 or 0x7E1F11)] or "",
+    levelName = LEVELS[level] or ("LEVEL " .. level),
     time = time, timeLow = screen == "level" and time > 0 and time < 100,
-    lives = u8(0x7E0DBE) + 1, coins = u8(0x7E0DBF), bonus = u8(0x7E0F48),
-    score = (mem.u24(0x7E0F34) or 0) * 10,
-    power = POWER[u8(0x7E0019)] or "?",
+    lives = u8(0x7E0DBE) + 1, coins = u8(0x7E0DBF), bonus = u8(luigi and 0x7E0F49 or 0x7E0F48),
+    score = (mem.u24(luigi and 0x7E0F37 or 0x7E0F34) or 0) * 10,
+    power = POWER[u8(0x7E0019)] or "",
     reserve = reserve and string.upper(reserve) or "NONE",
     reserveIcon = reserve and ("atlas:icons#" .. reserve) or "",
     yoshi = yoshi,

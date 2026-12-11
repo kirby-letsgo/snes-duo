@@ -3,14 +3,14 @@
   "children": [
     { "type": "column", "class": "stone waiting", "visibleIf": "$waiting", "children": [
       { "type": "text", "class": "gold big", "text": "SUPER CASTLEVANIA IV" },
-      { "type": "text", "text": "PRESS START" }
+      { "type": "text", "text": "START A GAME TO SEE YOUR STATUS" }
     ]},
     { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "status", "pages": [
       { "name": "status", "child": { "type": "column", "class": "page", "children": [
         { "type": "row", "class": "stone hud", "children": [
           { "type": "column", "class": "hud-cell", "children": [ { "type": "text", "text": "SCORE" }, { "type": "text", "class": "gold", "text": "{score}" } ] },
           { "type": "column", "class": "hud-cell mid", "children": [ { "type": "text", "text": "TIME" }, { "type": "text", "class": "gold", "text": "{time}" } ] },
-          { "type": "column", "class": "hud-cell end", "children": [ { "type": "text", "text": "STAGE ?" }, { "type": "text", "class": "gold", "text": "{stage}" } ] }
+          { "type": "column", "class": "hud-cell end", "children": [ { "type": "text", "text": "BLOCK" }, { "type": "text", "class": "gold", "text": "{stage}" } ] }
         ]},
         { "type": "column", "class": "stone bars", "children": [
           { "type": "row", "class": "bar-row", "children": [
@@ -43,14 +43,14 @@
           { "type": "text", "class": "small", "text": "WHIP" },
           { "type": "pips", "class": "whip-pips", "value": "$whipLevel", "max": 3 },
           { "type": "text", "class": "gold small", "text": "{whipName}" },
-          { "type": "text", "class": "grey tiny grow", "text": "BOSS BAR OPENS ITSELF" }
+          { "type": "text", "class": "grey tiny grow", "text": "BOSS PAGE OPENS IN BOSS FIGHTS" }
         ]}
       ]}},
       { "name": "boss", "child": { "type": "column", "class": "page", "children": [
         { "type": "column", "class": "stone boss", "children": [
           { "type": "text", "class": "gold big", "text": "ENEMY" },
           { "type": "pips", "class": "foe big-pips", "value": "$enemy", "max": 16 },
-          { "type": "text", "class": "grey small", "text": "BOSS HP {bossHp} ?" },
+          { "type": "text", "class": "grey small", "text": "BOSS HP {bossHp}" },
           { "type": "text", "class": "grey small", "visibleIf": "$arena", "text": "IN THE ARENA" }
         ]},
         { "type": "column", "class": "stone boss", "children": [

@@ -32,7 +32,7 @@ local function u16(a) return mem.u16(a) or 0 end
 local function name_of(id)
   local raw = mem.bytes(NAMES + 6 * id, 6)
   local name = raw and text.decode(raw, FONT, 0) or ""
-  if name == "" then return DEFAULT_NAMES[id] or "?" end
+  if name == "" then return DEFAULT_NAMES[id] or "" end
   return name
 end
 
@@ -67,8 +67,10 @@ local function combatant(slot)
   return u8(b), u16(b + 0x03), u16(b + 0x05)
 end
 
-local function battle(active)
+-- Outside a battle ($0117 ~= $01) the combatant blocks keep the last fight, so nothing is listed.
+local function battle(active, in_battle)
   local heroes, enemies = {}, {}
+  if not in_battle then return heroes, enemies end
   for i, m in ipairs(active) do
     local _, hp, max = combatant(i - 1)
     heroes[i] = { id = m.id, name = m.name, hp = hp, hpMax = max }
@@ -116,13 +118,14 @@ function update(ui)
   if not ready then
     return { screen = "title", ready = false, waiting = true, tab = { [page] = true } } -- never switch pages here
   end
-  local heroes, enemies = battle(active)
-  local loc = u16(LOCATION)
+  local heroes, enemies = battle(active, flag == 0x01)
+  local place = PLACES[u16(LOCATION)] or "" -- only places the research run saw are named
+  local time = string.format("%d:%02d", u8(0x7E0403), u8(0x7E0402)) -- hours byte inferred (U)
   return {
     screen = screen, ready = true, waiting = false, tab = { [page] = true },
     gold = mem.u24(GOLD) or 0,
-    place = PLACES[loc] or string.format("Area %03X", loc),
-    time = string.format("%d:%02d", u8(0x7E0403), u8(0x7E0402)),
+    place = place, time = time,
+    where = place ~= "" and (place .. " · " .. time) or time,
     party = active, reserve = reserve, hasReserve = #reserve > 0,
     heroes = heroes, enemies = enemies, noEnemies = #enemies == 0,
     items = inventory(),

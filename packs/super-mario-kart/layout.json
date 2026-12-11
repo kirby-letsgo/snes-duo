@@ -4,7 +4,7 @@
     { "type": "pips", "class": "checker", "value": "$zero", "max": 30 },
     { "type": "column", "class": "waiting", "visibleIf": "$waiting", "children": [
       { "type": "text", "class": "sh yellow big", "text": "SUPER MARIO KART" },
-      { "type": "text", "text": "PICK A RACE" }
+      { "type": "text", "text": "START A RACE TO SEE THE BOARD" }
     ]},
     { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "race", "pages": [
       { "name": "race", "child": { "type": "row", "class": "race", "children": [

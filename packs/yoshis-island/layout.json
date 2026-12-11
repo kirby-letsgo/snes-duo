@@ -3,13 +3,13 @@
   "children": [
     { "type": "column", "class": "crayon waiting", "visibleIf": "$waiting", "children": [
       { "type": "text", "class": "big green", "text": "Yoshi's Island" },
-      { "type": "text", "class": "brown", "text": "Pick a file to start" }
+      { "type": "text", "class": "brown", "text": "Load a file to see your level." }
     ]},
     { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "level", "pages": [
       { "name": "level", "child": { "type": "column", "class": "page", "children": [
         { "type": "row", "class": "top", "children": [
           { "type": "row", "class": "crayon title-card", "children": [
-            { "type": "text", "class": "stage", "text": "{stage} ?" },
+            { "type": "text", "class": "stage", "text": "{stage}" },
             { "type": "text", "class": "big", "text": "{state}" }
           ]},
           { "type": "text", "class": "crayon alert", "visibleIf": "$babyLost", "text": "Baby Mario!" }
@@ -45,7 +45,7 @@
         ]}
       ]}},
       { "name": "scores", "child": { "type": "column", "class": "page", "children": [
-        { "type": "text", "class": "crayon big title-card", "text": "World {world} scores (?)" },
+        { "type": "text", "class": "crayon big title-card", "text": "World {world} scores" },
         { "type": "list", "class": "crayon score-list", "items": "$scores", "key": "label", "template":
           { "type": "row", "class": "score-line", "classIf": { "cleared": "$cleared" }, "children": [
             { "type": "text", "class": "big grow", "text": "{label}" },
