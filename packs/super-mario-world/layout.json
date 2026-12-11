@@ -3,7 +3,7 @@
   "children": [
     { "type": "column", "class": "box waiting", "visibleIf": "$waiting", "children": [
       { "type": "text", "class": "big", "text": "SUPER MARIO WORLD" },
-      { "type": "text", "text": "PICK A FILE TO START" }
+      { "type": "text", "text": "LOAD A FILE TO SEE YOUR LEVEL" }
     ]},
     { "type": "pages", "class": "body", "visibleIf": "$ready", "initial": "level", "pages": [
       { "name": "level", "child": { "type": "column", "class": "page", "children": [
@@ -21,11 +21,11 @@
           ]}
         ]},
         { "type": "box", "class": "box stats", "children": [
-          { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "MARIO" }, { "type": "text", "class": "stat", "text": "×{lives}" } ] },
+          { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "{player}" }, { "type": "text", "class": "stat", "text": "×{lives}" } ] },
           { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "COINS" }, { "type": "text", "class": "stat", "text": "{coins}" } ] },
           { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "BONUS ★" }, { "type": "text", "class": "stat", "text": "{bonus}" } ] },
           { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "POWER" }, { "type": "text", "class": "stat2 red", "text": "{power}" } ] },
-          { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "YOSHI ?" }, { "type": "text", "class": "stat2 green", "text": "{yoshi}" } ] },
+          { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "YOSHI" }, { "type": "text", "class": "stat2 green", "text": "{yoshi}" } ] },
           { "type": "column", "children": [ { "type": "text", "class": "gold small", "text": "SCORE" }, { "type": "text", "class": "stat2", "text": "{score}" } ] }
         ]},
         { "type": "row", "class": "box dragon", "visibleIf": "$inLevel", "children": [
@@ -33,15 +33,15 @@
           { "type": "pips", "class": "coins", "value": "$dragon", "max": 5,
             "icon": "atlas:icons#coin", "iconEmpty": "atlas:icons#coin-empty" },
           { "type": "text", "class": "stat", "text": "{dragonText}" },
-          { "type": "text", "class": "small dim", "visibleIf": "$allFiveBefore", "text": "5/5 BEFORE?" }
+          { "type": "text", "class": "small dim", "visibleIf": "$allFiveBefore", "text": "ALL 5 FOUND BEFORE" }
         ]},
         { "type": "row", "class": "timers", "visibleIf": "$inLevel", "children": [
           { "type": "column", "class": "box timer", "children": [
-            { "type": "text", "class": "small blue", "text": "P-SWITCH ?" },
+            { "type": "text", "class": "small blue", "text": "P-SWITCH" },
             { "type": "bar", "class": "tbar pbar", "value": "$pswitch", "maxKey": "$pswitchMax" }
           ]},
           { "type": "column", "class": "box timer", "children": [
-            { "type": "text", "class": "small gold", "text": "STAR ?" },
+            { "type": "text", "class": "small gold", "text": "STAR" },
             { "type": "bar", "class": "tbar sbar", "value": "$star", "maxKey": "$starMax" }
           ]}
         ]}
