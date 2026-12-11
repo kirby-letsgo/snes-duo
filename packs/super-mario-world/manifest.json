@@ -1,7 +1,7 @@
 {
   "id": "super-mario-world",
   "name": "Super Mario World",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "SNES Duo",
   "formatVersion": 3,
   "match": { "crc32": ["B19ED489"], "title": ["SUPER MARIOWORLD"] },

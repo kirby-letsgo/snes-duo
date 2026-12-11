@@ -1,7 +1,7 @@
 {
   "id": "super-castlevania-4",
   "name": "Super Castlevania IV",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "SNES Duo",
   "formatVersion": 3,
   "match": { "crc32": ["B64FFB12"], "title": ["SUPER CASTLEVANIA 4"] },

@@ -1,7 +1,7 @@
 {
   "id": "super-metroid",
   "name": "Super Metroid",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "SNES Duo",
   "formatVersion": 3,
   "match": { "crc32": ["D63ED5F8"], "title": ["Super Metroid"] },
