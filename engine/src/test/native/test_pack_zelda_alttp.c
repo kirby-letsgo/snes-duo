@@ -79,8 +79,6 @@ int main(int argc, char **argv) {
   CHECK_PATH(j, "world", "Light World");
   CHECK_LEN(j, "dungeons", 13);
   CHECK_PATH(j, "dungeons[0].name", "Castle");
-  CHECK_PATH(j, "dungeons[0].mark", "");
-  CHECK_PATH(j, "dungeons[1].mark", " ?");
   CHECK_PATH(j, "dungeons[0].map", "true");
   CHECK_PATH(j, "dungeons[0].compass", "true");
   CHECK_PATH(j, "dungeons[0].bigKey", "false");
@@ -145,7 +143,7 @@ int main(int argc, char **argv) {
   static const struct {
     uint32_t addr;
     unsigned value;
-  } NOISE[] = {{0x7EF36D, 0x19}, {0x7EF36D, 0x00}, {0x7EF36B, 4}, {0x7EF36E, 0x81}, {0x7E0FFF, 2}};
+  } NOISE[] = {{0x7EF36D, 0x19}, {0x7EF36B, 4}, {0x7EF36E, 0x81}, {0x7E0FFF, 2}};
   for (size_t i = 0; i < sizeof(NOISE) / sizeof(NOISE[0]); i++) {
     unsigned saved = fx_wram[NOISE[i].addr - 0x7E0000u];
     pf_w8(NOISE[i].addr, NOISE[i].value);
@@ -157,6 +155,13 @@ int main(int argc, char **argv) {
     CHECK_PATH(j, "ready", "true");
     CHECK_PATH(j, "ui.navigate", "dungeons"); /* back in the dungeon: the edge rises again */
   }
+
+  /* The death spin (or a fairy revive) runs in the dungeon module with no health left: still the
+   * same file, so the card stays and the page doesn't flip back. */
+  pf_w8(0x7EF36D, 0);
+  j = fx_tick(19);
+  CHECK_PATH(j, "ready", "true");
+  CHECK_LEN(j, "ui", -1);
 
   /* Game over keeps the file with no health left. */
   pf_w8(0x7E0010, 0x12);

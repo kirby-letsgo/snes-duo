@@ -13,12 +13,13 @@ local function u16(a) return mem.u16(a) or 0 end
 
 -- WRAM holds power-on noise for the first second or so, until the game clears it (seen in the ROM smoke run). A file
 -- is loaded only when the module is a known one, the max health is a whole number of hearts from 3 to 20, health is
--- at most that (and above 0, except on the game-over screen), heart pieces are 0-3, magic is at most $80 and the
+-- at most that, heart pieces are 0-3, magic is at most $80 and the
 -- world is light or dark.
 local function plausible(mode, max_health)
   if mode > 0x1B or max_health % 8 ~= 0 or max_health < 24 or max_health > 160 then return false end
   local health = u8(0x7EF36D)
-  if health > max_health or (health == 0 and mode ~= 0x12) then return false end
+  -- Health 0 is allowed in any module: the death spin and a fairy revive happen before module $12.
+  if health > max_health then return false end
   return u8(0x7EF36B) <= 3 and u8(0x7EF36E) <= 0x80 and u8(WORLD) <= 1
 end
 
@@ -90,7 +91,7 @@ local function dungeons(here)
       slot = slot, name = T.DUNGEONS[slot],
       map = bits.test(map, bit), compass = bits.test(compass, bit), bigKey = bits.test(big, bit),
       keys = is_here and live or u8(0x7EF37C + key_slot), here = is_here,
-      mark = slot == 1 and "" or " ?", -- only the castle's bits were verified
+      -- U: only the castle's map/compass/big-key bits were verified.
     }
   end
   return out
@@ -119,7 +120,7 @@ function update(ui)
     screen = screen, ready = true, waiting = false, tab = { [page] = true },
     health = health, healthMax = max, hearts = hearts_text(health, max),
     magic = u8(0x7EF36E), magicMax = 128,
-    magicCost = cost == 1 and "½ magic ?" or (cost == 2 and "¼ magic ?" or ""),
+    magicCost = cost == 1 and "½ magic" or (cost == 2 and "¼ magic" or ""),
     rupees = u16(0x7EF360),
     bombs = u8(0x7EF343), bombsMax = 10 + 5 * u8(0x7EF370),
     arrows = u8(0x7EF377), arrowsMax = 30 + 5 * u8(0x7EF371),

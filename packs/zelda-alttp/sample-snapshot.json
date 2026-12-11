@@ -34,19 +34,19 @@
   "crystalCount": 2,
   "world": "Light World",
   "dungeons": [
-    { "slot": 1, "name": "Castle", "map": true, "compass": true, "bigKey": false, "keys": 2, "here": false, "mark": "" },
-    { "slot": 2, "name": "Eastern", "map": true, "compass": false, "bigKey": true, "keys": 1, "here": false, "mark": " ?" },
-    { "slot": 3, "name": "Desert", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false, "mark": " ?" },
-    { "slot": 4, "name": "Aga Tower", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false, "mark": " ?" },
-    { "slot": 5, "name": "Swamp", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false, "mark": " ?" },
-    { "slot": 6, "name": "Dark Palace", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false, "mark": " ?" },
-    { "slot": 7, "name": "Mire", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false, "mark": " ?" },
-    { "slot": 8, "name": "Skull Woods", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false, "mark": " ?" },
-    { "slot": 9, "name": "Ice", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false, "mark": " ?" },
-    { "slot": 10, "name": "Hera", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false, "mark": " ?" },
-    { "slot": 11, "name": "Thieves", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false, "mark": " ?" },
-    { "slot": 12, "name": "Turtle Rock", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false, "mark": " ?" },
-    { "slot": 13, "name": "Ganon's Tower", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false, "mark": " ?" }
+    { "slot": 1, "name": "Castle", "map": true, "compass": true, "bigKey": false, "keys": 2, "here": false },
+    { "slot": 2, "name": "Eastern", "map": true, "compass": false, "bigKey": true, "keys": 1, "here": false },
+    { "slot": 3, "name": "Desert", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false },
+    { "slot": 4, "name": "Aga Tower", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false },
+    { "slot": 5, "name": "Swamp", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false },
+    { "slot": 6, "name": "Dark Palace", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false },
+    { "slot": 7, "name": "Mire", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false },
+    { "slot": 8, "name": "Skull Woods", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false },
+    { "slot": 9, "name": "Ice", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false },
+    { "slot": 10, "name": "Hera", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false },
+    { "slot": 11, "name": "Thieves", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false },
+    { "slot": 12, "name": "Turtle Rock", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false },
+    { "slot": 13, "name": "Ganon's Tower", "map": false, "compass": false, "bigKey": false, "keys": 0, "here": false }
   ],
   "dungeonName": ""
 }

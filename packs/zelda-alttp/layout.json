@@ -54,8 +54,8 @@
         ]},
         { "type": "row", "class": "frame counters", "children": [
           { "type": "text", "class": "rupees", "text": "RUPEES {rupees}" },
-          { "type": "text", "text": "BOMBS {bombs}/{bombsMax}?" },
-          { "type": "text", "text": "ARROWS {arrows}/{arrowsMax}?" }
+          { "type": "text", "text": "BOMBS {bombs}/{bombsMax}" },
+          { "type": "text", "text": "ARROWS {arrows}/{arrowsMax}" }
         ]},
         { "type": "row", "class": "columns", "children": [
           { "type": "column", "class": "frame half", "children": [
@@ -80,7 +80,7 @@
         ]},
         { "type": "list", "class": "dungeons", "items": "$dungeons", "key": "slot", "template":
           { "type": "row", "class": "dungeon", "classIf": { "here": "$here" }, "children": [
-            { "type": "text", "class": "col-name", "text": "{name}{mark}" },
+            { "type": "text", "class": "col-name", "text": "{name}" },
             { "type": "box", "class": "col", "children": [ { "type": "box", "class": "mark", "classIf": { "on": "$map" } } ] },
             { "type": "box", "class": "col", "children": [ { "type": "box", "class": "mark", "classIf": { "on": "$compass" } } ] },
             { "type": "box", "class": "col", "children": [ { "type": "box", "class": "mark", "classIf": { "on": "$bigKey" } } ] },
