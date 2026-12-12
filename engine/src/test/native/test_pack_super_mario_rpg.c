@@ -91,9 +91,8 @@ int main(int argc, char **argv) {
     uint32_t addr;
     unsigned value;
     int wide;
-  } NOISE[] = {{0x7FF800, 0, 0},     {0x7FF800, 31, 0},    {0x7FF801, 21, 1},
-               {0x7FF803, 1000, 1},  {0x7FF803, 0, 1},     {0x7FF8B1, 11, 0},
-               {0x7FF8B2, 100, 0}};
+  } NOISE[] = {{0x7FF800, 0, 0}, {0x7FF800, 31, 0}, {0x7FF801, 21, 1}, {0x7FF803, 1000, 1},
+               {0x7FF803, 0, 1}, {0x7FF8B1, 11, 0}, {0x7FF8B2, 100, 0}};
   for (size_t i = 0; i < sizeof(NOISE) / sizeof(NOISE[0]); i++) {
     field();
     CHECK_PATH(fx_tick(23), "ready", "true"); /* the baseline is a plausible game */

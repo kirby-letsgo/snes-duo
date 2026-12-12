@@ -79,9 +79,9 @@ int main(int argc, char **argv) {
   static const struct {
     uint32_t addr;
     unsigned value;
-  } NOISE[] = {{0x7E0070, 0x07}, {0x7E0070, 0x5A}, {0x7E13F4, 17},   {0x7E13F6, 0xC3},
-               {0x7E0092, 3},    {0x7E008E, 6},    {0x7E13F2, 0x4B}, {0x7E13F0, 0x0A},
-               {0x7E13F1, 0xF0}};
+  } NOISE[] = {{0x7E0070, 0x07}, {0x7E0070, 0x5A}, {0x7E13F4, 17},
+               {0x7E13F6, 0xC3}, {0x7E0092, 3},    {0x7E008E, 6},
+               {0x7E13F2, 0x4B}, {0x7E13F0, 0x0A}, {0x7E13F1, 0xF0}};
   for (size_t i = 0; i < sizeof(NOISE) / sizeof(NOISE[0]); i++) {
     CHECK(pf_load(argv[1], "super-castlevania-4", SD_CART_LOROM));
     playing();
